@@ -45,6 +45,7 @@ type Item struct{
  Private bool
 }
 type Request struct{
+ Cursor,VideoID int64
  Root string
  Op, Password, Query, Tag string
  Offset int
@@ -108,6 +109,7 @@ func(l *Library) api(w http.ResponseWriter,r *http.Request){
  }
  if t!=""&&!ok{fail();return}
  if ok{s.until=time.Now().Add(idle);l.sessions[t]=s}
+ if req.Op=="analyze"{if !ok{fail();return};reply,e:=l.analyze(t,req);if e!=nil{fail();return};json.NewEncoder(w).Encode(reply);return}
  if req.Op=="scan"{if !ok{fail();return};summary,e:=l.scan(t,req.Root);if e!=nil{w.WriteHeader(409);return};json.NewEncoder(w).Encode(summary);return}
  if req.Op=="add"||req.Op=="edit"{
   i:=req.Item

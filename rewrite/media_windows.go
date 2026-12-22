@@ -16,9 +16,10 @@ const mediaDDL=`CREATE TABLE IF NOT EXISTS roots(path TEXT PRIMARY KEY, offline 
  CREATE TABLE IF NOT EXISTS videos(path TEXT PRIMARY KEY,root TEXT,item INTEGER,bytes INTEGER,mtime INTEGER,missing INTEGER DEFAULT 0);
  CREATE INDEX IF NOT EXISTS video_item ON videos(item);
  CREATE INDEX IF NOT EXISTS video_root ON videos(root);
+ CREATE TABLE IF NOT EXISTS technical(path TEXT PRIMARY KEY,bytes INTEGER,stamp INTEGER,info TEXT);
  CREATE TABLE IF NOT EXISTS groups_media(code TEXT PRIMARY KEY,item INTEGER);`
 
-type Video struct{ Path string; Bytes,Modified int64; Missing,Offline bool }
+type Video struct{ ID int64; Info *StreamInfo; Path string; Bytes,Modified int64; Missing,Offline bool }
 type candidate struct{ Video; Code,Title,Quality string; Star bool }
 type Summary struct{ Found,Added,Changed,Unchanged,Missing,Created int; Offline bool }
 var idPattern=regexp.MustCompile(`(?i)(?:^|[^a-z0-9])([0-9]{0,2}[a-z]{2,12})[-_ ]([0-9]{3,6})(?:[^0-9]|$)`)

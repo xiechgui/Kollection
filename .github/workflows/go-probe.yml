@@ -48,6 +48,7 @@ jobs:
             ffmpeg-source.tar.gz
             rewrite/ffprobe.sh
   source:
+    needs: version
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -61,7 +62,7 @@ jobs:
           grep -q sqlcipher_extra_init sqlite3.c
       - uses: actions/upload-artifact@v4
         with:
-          name: amalgamation
+          name: amalgamation-${{ needs.version.outputs.tag }}
           path: |
             sqlite3.c
             sqlite3.h
@@ -88,7 +89,7 @@ jobs:
           cache: false
       - uses: actions/download-artifact@v4
         with:
-          name: amalgamation
+          name: amalgamation-${{ needs.version.outputs.tag }}
           path: rewrite/native
       - uses: msys2/setup-msys2@v2
         with:
@@ -156,14 +157,50 @@ jobs:
           if ((./Kollection.exe --version) -ne $env:BUILD_TAG) { throw "CLI version" }
           if ((Get-Item Kollection.exe).VersionInfo.ProductVersion -ne $env:BUILD_TAG) { throw "PE version" }
           Copy-Item Kollection.exe "Kollection-$env:BUILD_TAG-win-x64.exe"
-      - run: node smoke.cjs
+
       - uses: actions/upload-artifact@v4
         with:
-          name: Kollection-${{ env.BUILD_TAG }}-win-x64
+          name: core-${{ env.BUILD_TAG }}-win-x64
           path: |
             rewrite/Kollection-*-win-x64.exe
+            rewrite/README.md
             rewrite/go.sum
             rewrite/native/LICENSE.md
             rewrite/node_modules/vue/LICENSE
             rewrite/vendor/github.com/mattn/go-sqlite3/LICENSE
+          retention-days: 14
+  package:
+    needs: [version, tools, probe]
+    runs-on: windows-2022
+    timeout-minutes: 8
+    env:
+      BUILD_TAG: ${{ needs.version.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: core-${{ env.BUILD_TAG }}-win-x64
+          path: dist
+      - uses: actions/download-artifact@v4
+        with:
+          name: FFprobe-8.0.4-${{ env.BUILD_TAG }}
+          path: tools
+      - name: Test bundled tools and offline UI
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          Copy-Item tools/ffprobe.exe,tools/COPYING.LGPLv2.1,tools/ffprobe.sh dist/
+          Copy-Item tools/sample.mp4 .
+          npm install --no-save --ignore-scripts playwright-core@1.55.0
+          ./dist/ffprobe.exe -version
+          node rewrite/smoke.cjs
+          Set-Location dist
+          Get-FileHash *.exe | ForEach-Object { "$($_.Hash)  $(Split-Path $_.Path -Leaf)" } | Set-Content SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Kollection-${{ env.BUILD_TAG }}-win-x64
+          path: dist/
           retention-days: 14

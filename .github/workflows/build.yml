@@ -1,6 +1,7 @@
 name: Build Windows
 on:
   push:
+    branches-ignore: [rewrite/go-storage-probe]
   pull_request:
   workflow_dispatch:
 permissions:

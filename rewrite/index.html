@@ -14,8 +14,10 @@
 <form @submit.prevent="scan" autocomplete="off"><div class="line"><input required placeholder="文件夹路径" list="recent" v-model="root" :disabled="busy"><datalist id="recent"><option v-for="p in roots" :value="p"></option></datalist><button class="primary" :disabled="busy">{{busy?'正在扫描…':'扫描到私密库'}}</button></div></form>
 <button class="mini" style="overflow-wrap:anywhere" v-for="p in roots" :disabled="busy" @click="root=p">{{p}}</button>
 <p role="status">{{report}}</p>
+<div class="line"><button @click="analyze(0)" :disabled="busy||!roots.includes(root)">分析此目录待处理视频</button><button v-if="analyzing" @click="stop=true">本文件结束后停止</button></div>
+<small>批量分析使用已索引目录，跳过已有参数的文件。请先重扫更新过的目录。</small>
 </section>
-<div class="layout"><aside><button :class="{active:!tag}" @click="filter('')">全部收藏</button><small>标签目录</small>
+<p role="status" v-if="token&&progress">{{progress}}</p><div class="layout"><aside><button :class="{active:!tag}" @click="filter('')">全部收藏</button><small>标签目录</small>
 <button v-for="p in paths" :key="p" :title="p" :class="{active:tag===p}" :style="{paddingLeft:12+14*(p.split('/').length-1)+'px'}" @click="filter(p)">{{p.split('/').pop()}}</button></aside>
 <div class="content">
 <div class="line"><h2 class="grow">{{tag||'全部收藏'}}</h2><small>{{total}} 条收藏</small></div>
@@ -39,7 +41,7 @@
 <div v-for="l in i.Links"><small>{{l.Role}} → #{{l.Target}}</small> {{l.Title}}</div>
 <details v-if="i.Videos?.length" style="margin-top:12px">
 <summary style="cursor:pointer">视频文件 · {{i.Videos.length}} 个 · {{size(i.Videos.reduce((n,v)=>n+v.Bytes,0))}} <span v-if="i.Videos.some(v=>v.Missing||v.Offline)" class="chip private">存在离线或缺失文件</span></summary>
-<p v-for="v in i.Videos"><small>{{v.Offline?'目录离线':v.Missing?'文件缺失':'扫描时存在'}} · {{size(v.Bytes)}}</small><br>{{v.Path}}</p>
+<div v-for="v in i.Videos" style="margin:12px 0;border-top:1px solid #dae1db;padding-top:10px"><small>{{v.Offline?'目录离线':v.Missing?'文件缺失':'扫描时存在'}} · {{size(v.Bytes)}}</small><br>{{v.Path}}<div class="line" style="margin-top:6px"><span class="chip" v-if="v.Info">{{describe(v.Info)}}</span><button class="mini" :disabled="busy||v.Offline||v.Missing" @click="analyze(v.ID)">{{v.Info?'重新分析':'读取视频参数'}}</button></div></div>
 </details></article>
 <section class="center" v-if="!rows.length&&!msg&&!edit">{{q||tag?'没有匹配的收藏':'还没有收藏，点击右上角新建。'}}</section>
 <footer v-if="total>30"><button :disabled="!offset" @click="offset-=30;refresh()">上一页</button>{{offset/30+1}} / {{Math.ceil(total/30)}}<button :disabled="offset+30>=total" @click="offset+=30;refresh()">下一页</button></footer>
@@ -48,6 +50,30 @@
 <script>
 Vue.createApp({setup(){
  const {ref}=Vue,q=ref(''),rows=ref([]),draft=ref({}),edit=ref(false),pw=ref(''),auth=ref(false),token=ref(''),msg=ref('')
+ const progress=ref(''),analyzing=ref(false),stop=ref(false)
+ function describe(i){
+  return [i.Width+'×'+i.Height,i.Codec.toUpperCase(),i.FPS?Number(i.FPS.toFixed(3))+' fps':'',i.Pixel,i.Seconds?Math.round(i.Seconds)+' 秒':'',i.Mbps?'总码率 '+i.Mbps.toFixed(2)+' Mbps':''].filter(Boolean).join(' · ')
+ }
+ async function analyze(id){
+  if(busy.value||!token.value)return
+  const g=generation,dir=root.value
+  busy.value=analyzing.value=true;stop.value=false;progress.value='正在读取视频参数…'
+  let cursor=0,good=0,bad=0
+  try{
+   do{
+    const r=await api('analyze',{Root:dir,VideoID:id,Cursor:cursor})
+    if(g!==generation)return
+    if(r.Status==='tool'){progress.value='请将随包的 ffprobe.exe 放在主程序同一目录。';return}
+    if(r.Status==='busy'){progress.value='已有任务正在运行。';return}
+    if(r.Status==='done')break
+    if(r.Status==='ok')good++;else bad++
+    cursor=r.Cursor;progress.value='已分析 '+good+' 个，失败 '+bad+' 个'
+   }while(!id&&!stop.value)
+   progress.value=(stop.value?'已停止':'分析完成')+' · 成功 '+good+' · 失败 '+bad+(bad?'。请重扫或检查视频格式。':'')
+   await refresh()
+  }catch{if(g===generation)progress.value='无法分析，请重新解锁或重试。'}
+  finally{if(g===generation)busy.value=analyzing.value=false}
+ }
  const root=ref(''),panel=ref(false),busy=ref(false),report=ref(''),roots=ref([])
  function size(n){return n>=1073741824?(n/1073741824).toFixed(2)+' GiB':n>=1048576?(n/1048576).toFixed(1)+' MiB':n+' B'}
  async function scan(){
@@ -72,7 +98,7 @@ Vue.createApp({setup(){
  return r.status===204?null:r.json()
  }
  function reset(){
- root.value=report.value='';roots.value=[];panel.value=busy.value=false;tag.value='';paths.value=[];total.value=offset.value=0;generation++;clearTimeout(timer);token.value=pw.value=q.value=msg.value='';rows.value=[];draft.value={};edit.value=auth.value=false
+ analyzing.value=false;stop.value=true;progress.value=root.value=report.value='';roots.value=[];panel.value=busy.value=false;tag.value='';paths.value=[];total.value=offset.value=0;generation++;clearTimeout(timer);token.value=pw.value=q.value=msg.value='';rows.value=[];draft.value={};edit.value=auth.value=false
  }
  function arm(){clearTimeout(timer);if(token.value)timer=setTimeout(lock,595000)}
  async function refresh(){
@@ -98,6 +124,6 @@ Vue.createApp({setup(){
  addEventListener('keydown',e=>{if((e.ctrlKey&&e.shiftKey&&e.code==='KeyL')||(e.altKey&&e.code==='KeyK')){e.preventDefault();if(token.value||auth.value)lock();else{edit.value=false;draft.value={};auth.value=true}}})
  addEventListener('pagehide',()=>{const t=token.value;reset();if(t)api('lock',{},t).catch(()=>{})})
  addEventListener('pageshow',()=>refresh());refresh()
- return {scan,size,roots,panel,root,busy,report,begin,clear,filter,tag,paths,total,offset,q,rows,draft,edit,pw,auth,token,msg,add,refresh,lock,unlock}
+ return {analyze,describe,stop,progress,analyzing,scan,size,roots,panel,root,busy,report,begin,clear,filter,tag,paths,total,offset,q,rows,draft,edit,pw,auth,token,msg,add,refresh,lock,unlock}
 }}).mount('#app')
 </script></html>

@@ -107,6 +107,7 @@ func collect(db *sql.DB,private bool,r Request,out *Result)error{
  const filter=` FROM items i WHERE (?1='' OR EXISTS(SELECT 1 FROM membership WHERE item=i.id AND path=?1))
  AND (?2='' OR instr(lower(i.title||' '||i.tags||' '||i.note),lower(?2))>0
  OR EXISTS(SELECT 1 FROM videos WHERE item=i.id AND instr(lower(path),lower(?2))>0)
+ OR EXISTS(SELECT 1 FROM videos v JOIN technical t ON t.path=v.path AND t.bytes=v.bytes AND t.stamp=v.mtime WHERE v.item=i.id AND instr(lower(json_extract(t.info,'$.Codec')||' '||json_extract(t.info,'$.Width')||'x'||json_extract(t.info,'$.Height')||' '||json_extract(t.info,'$.Pixel')),lower(replace(?2,'×','x')))>0)
  OR EXISTS(SELECT 1 FROM fields WHERE item=i.id AND instr(lower(name||' '||value),lower(?2))>0)
  OR EXISTS(SELECT 1 FROM links l JOIN items t ON t.id=l.target WHERE l.item=i.id AND instr(lower(l.role||' '||t.title),lower(?2))>0))`
  var count int
@@ -114,7 +115,7 @@ func collect(db *sql.DB,private bool,r Request,out *Result)error{
  offset:=max(0,r.Offset-out.Total);out.Total+=count
  if offset>=count||len(out.Items)>=30{return nil}
  rows,e=db.Query(`SELECT i.id,i.rev,i.title,i.tags,i.note,
- (SELECT json_group_array(json_object('Path',v.path,'Bytes',v.bytes,'Missing',json(CASE WHEN v.missing THEN 'true' ELSE 'false' END),'Offline',json(CASE WHEN r.offline THEN 'true' ELSE 'false' END))) FROM videos v JOIN roots r ON r.path=v.root WHERE v.item=i.id),
+ (SELECT json_group_array(json_object('ID',v.rowid,'Info',json(t.info),'Path',v.path,'Bytes',v.bytes,'Missing',json(CASE WHEN v.missing THEN 'true' ELSE 'false' END),'Offline',json(CASE WHEN r.offline THEN 'true' ELSE 'false' END))) FROM videos v JOIN roots r ON r.path=v.root LEFT JOIN technical t ON t.path=v.path AND t.bytes=v.bytes AND t.stamp=v.mtime WHERE v.item=i.id),
  (SELECT json_group_array(json_object('Name',name,'Kind',kind,'Value',value)) FROM (SELECT * FROM fields WHERE item=i.id ORDER BY rowid)),
  (SELECT json_group_array(json_object('Role',role,'Target',target,'Title',title)) FROM (SELECT l.role,l.target,t.title FROM links l JOIN items t ON t.id=l.target WHERE l.item=i.id ORDER BY l.rowid))`+filter+" ORDER BY i.id DESC LIMIT ?3 OFFSET ?4",r.Tag,r.Query,30-len(out.Items),offset)
  if e!=nil{return e};defer rows.Close()
