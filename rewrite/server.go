@@ -2,6 +2,7 @@ package main
 
 import (
  "crypto/rand"
+ "context"
  "database/sql"
  _ "embed"
  "encoding/hex"
@@ -26,6 +27,8 @@ const idle=10*time.Minute
 type Session struct{ db *sql.DB; until time.Time }
 type Library struct{
  sync.Mutex
+ cancel context.CancelFunc
+ owner string
  folder string
  public *sql.DB
  sessions map[string]Session
@@ -36,10 +39,12 @@ type Item struct{
  Rev int64
  Fields []Field
  Links []Link
+ Videos []Video
  Related int64
  Private bool
 }
 type Request struct{
+ Root string
  Op, Password, Query, Tag string
  Offset int
  Item Item
@@ -51,7 +56,7 @@ func schema(db *sql.DB) error{
  CREATE VIRTUAL TABLE IF NOT EXISTS idx USING fts5(title,tags,note);
  CREATE TRIGGER IF NOT EXISTS insert_idx AFTER INSERT ON items BEGIN
  INSERT INTO idx(rowid,title,tags,note) VALUES(new.id,new.title,new.tags,new.note); END;`)
- if err!=nil{return err};return upgrade(db)
+ if err!=nil{return err};if err=upgrade(db);err!=nil{return err};_,err=db.Exec(mediaDDL);return err
 }
 func newLibrary(folder string)(*Library,error){
  db,e:=open(filepath.Join(folder,"public.db"),"")
@@ -60,6 +65,7 @@ func newLibrary(folder string)(*Library,error){
  return &Library{folder:folder,public:db,sessions:map[string]Session{}},nil
 }
 func(l *Library) lock(token string){
+ if l.owner==token&&l.cancel!=nil{l.cancel()}
  if s,ok:=l.sessions[token];ok{delete(l.sessions,token);s.db.Close()}
 }
 func(l *Library) expire(){
@@ -101,6 +107,7 @@ func(l *Library) api(w http.ResponseWriter,r *http.Request){
  }
  if t!=""&&!ok{fail();return}
  if ok{s.until=time.Now().Add(idle);l.sessions[t]=s}
+ if req.Op=="scan"{if !ok{fail();return};summary,e:=l.scan(t,req.Root);if e!=nil{w.WriteHeader(409);return};json.NewEncoder(w).Encode(summary);return}
  if req.Op=="add"||req.Op=="edit"{
   i:=req.Item
   db:=l.public
@@ -125,7 +132,7 @@ func main(){
  host:=ln.Addr().String()
  fmt.Println("Kollection preview   http://"+host)
  go func(){for range time.Tick(time.Second){l.expire()}}()
- server:=http.Server{ReadTimeout:10*time.Second,WriteTimeout:15*time.Second,Handler:http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){
+ server:=http.Server{ReadTimeout:10*time.Second,WriteTimeout:10*time.Minute,Handler:http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){
   w.Header().Set("Cache-Control","no-store")
   w.Header().Set("Content-Security-Policy","default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'")
   if r.Host!=host{w.WriteHeader(403);return}

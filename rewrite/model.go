@@ -12,7 +12,7 @@ import (
 
 type Field struct{ Name, Kind, Value string }
 type Link struct{ Role string; Target int64; Title string }
-type Result struct{ Items []Item; Tags []string; Total int }
+type Result struct{ Roots []string; Items []Item; Tags []string; Total int }
 var invalid=errors.New("invalid or stale item")
 
 func tags(raw string)([]string,error){
@@ -96,11 +96,17 @@ func save(db *sql.DB,i Item)error{
  return tx.Commit()
 }
 func collect(db *sql.DB,private bool,r Request,out *Result)error{
+ if private{
+  roots,err:=db.Query("SELECT path FROM roots ORDER BY path");if err!=nil{return err}
+  for roots.Next(){var p string;if err=roots.Scan(&p);err!=nil{roots.Close();return err};out.Roots=append(out.Roots,p)}
+  roots.Close();if err=roots.Err();err!=nil{return err}
+ }
  rows,e:=db.Query("SELECT DISTINCT path FROM membership ORDER BY path");if e!=nil{return e}
  for rows.Next(){var p string;if e=rows.Scan(&p);e!=nil{rows.Close();return e};out.Tags=append(out.Tags,p)}
  rows.Close();if e=rows.Err();e!=nil{return e}
  const filter=` FROM items i WHERE (?1='' OR EXISTS(SELECT 1 FROM membership WHERE item=i.id AND path=?1))
  AND (?2='' OR instr(lower(i.title||' '||i.tags||' '||i.note),lower(?2))>0
+ OR EXISTS(SELECT 1 FROM videos WHERE item=i.id AND instr(lower(path),lower(?2))>0)
  OR EXISTS(SELECT 1 FROM fields WHERE item=i.id AND instr(lower(name||' '||value),lower(?2))>0)
  OR EXISTS(SELECT 1 FROM links l JOIN items t ON t.id=l.target WHERE l.item=i.id AND instr(lower(l.role||' '||t.title),lower(?2))>0))`
  var count int
@@ -108,13 +114,14 @@ func collect(db *sql.DB,private bool,r Request,out *Result)error{
  offset:=max(0,r.Offset-out.Total);out.Total+=count
  if offset>=count||len(out.Items)>=30{return nil}
  rows,e=db.Query(`SELECT i.id,i.rev,i.title,i.tags,i.note,
+ (SELECT json_group_array(json_object('Path',v.path,'Bytes',v.bytes,'Missing',json(CASE WHEN v.missing THEN 'true' ELSE 'false' END),'Offline',json(CASE WHEN r.offline THEN 'true' ELSE 'false' END))) FROM videos v JOIN roots r ON r.path=v.root WHERE v.item=i.id),
  (SELECT json_group_array(json_object('Name',name,'Kind',kind,'Value',value)) FROM (SELECT * FROM fields WHERE item=i.id ORDER BY rowid)),
  (SELECT json_group_array(json_object('Role',role,'Target',target,'Title',title)) FROM (SELECT l.role,l.target,t.title FROM links l JOIN items t ON t.id=l.target WHERE l.item=i.id ORDER BY l.rowid))`+filter+" ORDER BY i.id DESC LIMIT ?3 OFFSET ?4",r.Tag,r.Query,30-len(out.Items),offset)
  if e!=nil{return e};defer rows.Close()
  for rows.Next(){
-  i:=Item{Private:private};var a,b string
-  if e=rows.Scan(&i.ID,&i.Rev,&i.Title,&i.Tags,&i.Note,&a,&b);e!=nil{return e}
-  if json.Unmarshal([]byte(a),&i.Fields)!=nil||json.Unmarshal([]byte(b),&i.Links)!=nil{return invalid}
+  i:=Item{Private:private};var a,b,v string
+  if e=rows.Scan(&i.ID,&i.Rev,&i.Title,&i.Tags,&i.Note,&v,&a,&b);e!=nil{return e}
+  if json.Unmarshal([]byte(v),&i.Videos)!=nil||json.Unmarshal([]byte(a),&i.Fields)!=nil||json.Unmarshal([]byte(b),&i.Links)!=nil{return invalid}
   out.Items=append(out.Items,i)
  }
  return rows.Err()
