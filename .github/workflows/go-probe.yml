@@ -1,0 +1,53 @@
+name: Windows storage probe
+on:
+  push:
+    branches: [rewrite/go-storage-probe]
+    paths: ['rewrite/**', '.github/workflows/go-probe.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: windows-2022
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: rewrite
+        shell: pwsh
+    env:
+      CGO_ENABLED: '1'
+      CC: gcc
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.25.x'
+          cache: false
+      - name: Build Windows x64
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          gcc --version
+          go mod tidy
+          go mod verify
+          go build -tags sqlite_fts5 -trimpath -ldflags '-s -w -extldflags=-static' -o StorageProbe.exe .
+          objdump -p StorageProbe.exe | Select-String 'DLL Name'
+      - name: Run with system PATH only
+        run: |
+          $dest = Join-Path $env:RUNNER_TEMP 'standalone'
+          New-Item -ItemType Directory -Path $dest
+          Copy-Item StorageProbe.exe $dest
+          Set-Location $dest
+          $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
+          ./StorageProbe.exe
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          (Get-Item StorageProbe.exe).Length
+          Get-FileHash StorageProbe.exe
+      - uses: actions/upload-artifact@v4
+        with:
+          name: StorageProbe-win-x64
+          path: |
+            rewrite/StorageProbe.exe
+            rewrite/go.sum
+          retention-days: 14
