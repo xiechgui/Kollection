@@ -10,19 +10,27 @@ import (
 	"fmt"
 	"os"
 
-	_ "github.com/mutecomm/go-sqlcipher/v4"
+	"context"
+	"database/sql/driver"
+	"github.com/mattn/go-sqlite3"
 )
 
 const marker = "privateIndexCanary9463"
 
-func connect(key string) (*sql.DB, error) {
-	dsn := "probe.db"
-	if key != "" {
-		dsn += "?_pragma_key=" + key
-	}
-	db, err := sql.Open("sqlite3", dsn)
-	if err != nil { return nil, err }
-	db.SetMaxOpenConns(1)
+type connector struct { path, key string }
+func (c connector) Driver() driver.Driver {
+    return &sqlite3.SQLiteDriver{ConnectHook: func(db *sqlite3.SQLiteConn) error {
+        if c.key == "" {return nil}
+        _,err:=db.Exec("PRAGMA key = '"+hex.EncodeToString([]byte(c.key))+"'",nil)
+        return err
+    }}
+}
+func (c connector) Connect(ctx context.Context)(driver.Conn,error){return c.Driver().Open(c.path)}
+
+func open(path,key string)(*sql.DB,error){
+    db:=sql.OpenDB(connector{path,key})
+    var err error
+    db.SetMaxOpenConns(1)
 	var count int
 	if err = db.QueryRow("SELECT count(*) FROM sqlite_master").Scan(&count); err != nil {
 		db.Close()
@@ -32,7 +40,7 @@ func connect(key string) (*sql.DB, error) {
 }
 
 func populate(key string) error {
-	db, err := connect(key)
+	db, err := open("probe.db", key)
 	if err != nil { return err }
 	defer db.Close()
 	var cipher, sqlite string
@@ -71,13 +79,13 @@ func probe() error {
 		return errors.New("unexpected file content")
 	}
 	for _, candidate := range []string{"", "invalid"} {
-		if db, e := connect(candidate); e == nil {
+		if db, e := open("probe.db", candidate); e == nil {
 			db.Close()
 			return errors.New("unauthorized schema read")
 		}
 	}
 	fmt.Println("PASS header, marker, no key and wrong key")
-	db, err := connect(key)
+	db, err := open("probe.db", key)
 	if err != nil { return err }
 	defer db.Close()
 	for _, term := range []string{"demo013", "测试資料", "サンプル", marker} {

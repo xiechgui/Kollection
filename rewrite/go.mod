@@ -2,4 +2,4 @@ module github.com/xiechgui/Kollection/rewrite
 
 go 1.24.0
 
-require github.com/mutecomm/go-sqlcipher/v4 v4.4.2
+require github.com/mattn/go-sqlite3 v1.14.32

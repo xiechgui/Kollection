@@ -7,7 +7,27 @@ on:
 permissions:
   contents: read
 jobs:
+  source:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: sqlcipher/sqlcipher
+          ref: v4.22.0
+          persist-credentials: false
+      - run: |
+          ./configure --with-tempstore=yes --enable-fts5 --disable-tcl
+          make -j2 sqlite3.c
+          grep -q sqlcipher_extra_init sqlite3.c
+      - uses: actions/upload-artifact@v4
+        with:
+          name: amalgamation
+          path: |
+            sqlite3.c
+            sqlite3.h
+            LICENSE.md
   probe:
+    needs: source
     runs-on: windows-2022
     timeout-minutes: 15
     defaults:
@@ -25,14 +45,29 @@ jobs:
         with:
           go-version: '1.25.x'
           cache: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: amalgamation
+          path: rewrite/native
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          install: mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-openssl
+          path-type: inherit
       - name: Build Windows x64
+        shell: msys2 {0}
+        env:
+          CGO_CFLAGS: -O1 -DSQLITE_HAS_CODEC -DSQLITE_TEMP_STORE=3 -DSQLITE_EXTRA_INIT=sqlcipher_extra_init -DSQLITE_EXTRA_SHUTDOWN=sqlcipher_extra_shutdown
+          CGO_LDFLAGS: -lcrypto -lws2_32 -lcrypt32 -ladvapi32 -luser32 -lbcrypt
         run: |
-          $PSNativeCommandUseErrorActionPreference = $true
+          set -eo pipefail
           gcc --version
           go mod tidy
           go mod verify
+          go mod vendor
+          python prepare.py
           go build -tags sqlite_fts5 -trimpath -ldflags '-s -w -extldflags=-static' -o StorageProbe.exe .
-          objdump -p StorageProbe.exe | Select-String 'DLL Name'
+          objdump -p StorageProbe.exe | grep 'DLL Name'
       - name: Run with system PATH only
         run: |
           $dest = Join-Path $env:RUNNER_TEMP 'standalone'
