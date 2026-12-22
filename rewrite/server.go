@@ -33,11 +33,15 @@ type Library struct{
 type Item struct{
  ID int64
  Title, Tags, Note string
+ Rev int64
+ Fields []Field
+ Links []Link
  Related int64
  Private bool
 }
 type Request struct{
- Op, Password, Query string
+ Op, Password, Query, Tag string
+ Offset int
  Item Item
 }
 func schema(db *sql.DB) error{
@@ -47,7 +51,7 @@ func schema(db *sql.DB) error{
  CREATE VIRTUAL TABLE IF NOT EXISTS idx USING fts5(title,tags,note);
  CREATE TRIGGER IF NOT EXISTS insert_idx AFTER INSERT ON items BEGIN
  INSERT INTO idx(rowid,title,tags,note) VALUES(new.id,new.title,new.tags,new.note); END;`)
- return err
+ if err!=nil{return err};return upgrade(db)
 }
 func newLibrary(folder string)(*Library,error){
  db,e:=open(filepath.Join(folder,"public.db"),"")
@@ -73,22 +77,13 @@ func(l *Library) unlock(password string,create bool)(string,error){
  if e!=nil{return "",e}
  var v string
  if db.QueryRow("PRAGMA cipher_version").Scan(&v)!=nil||!strings.HasPrefix(v,"4.22."){db.Close();return "",errors.New("cipher")}
- if create{e=schema(db)}else{var n int;e=db.QueryRow("SELECT count(*) FROM items").Scan(&n)}
+ if !create{var n int;e=db.QueryRow("SELECT count(*) FROM items").Scan(&n)};if e==nil{e=schema(db)}
  if e!=nil{db.Close();return "",e}
  var b [32]byte
  if _,e=rand.Read(b[:]);e!=nil{db.Close();return "",e}
  token:=hex.EncodeToString(b[:])
  l.sessions[token]=Session{db,time.Now().Add(idle)}
  return token,nil
-}
-func list(db *sql.DB,private bool,q string)([]Item,error){
- rows,e:=db.Query(`SELECT id,title,tags,note,coalesce(related,0) FROM items
- WHERE instr(lower(title||' '||tags||' '||note),lower(?))>0 ORDER BY id DESC LIMIT 100`,q)
- if e!=nil{return nil,e}
- defer rows.Close()
- out:=[]Item{}
- for rows.Next(){i:=Item{Private:private};if e=rows.Scan(&i.ID,&i.Title,&i.Tags,&i.Note,&i.Related);e!=nil{return nil,e};out=append(out,i)}
- return out,rows.Err()
 }
 func(l *Library) api(w http.ResponseWriter,r *http.Request){
  var req Request
@@ -106,20 +101,19 @@ func(l *Library) api(w http.ResponseWriter,r *http.Request){
  }
  if t!=""&&!ok{fail();return}
  if ok{s.until=time.Now().Add(idle);l.sessions[t]=s}
- if req.Op=="add"{
+ if req.Op=="add"||req.Op=="edit"{
   i:=req.Item
   db:=l.public
   if i.Private{if !ok{fail();return};db=s.db}
-  if strings.TrimSpace(i.Title)==""{fail();return}
-  if i.Related!=0{var id int64;if db.QueryRow("SELECT id FROM items WHERE id=?",i.Related).Scan(&id)!=nil{fail();return}}
-  if _,e:=db.Exec("INSERT INTO items(title,tags,note,related) VALUES(?,?,?,NULLIF(?,0))",i.Title,i.Tags,i.Note,i.Related);e!=nil{fail();return}
+  if (req.Op=="edit")!=(i.ID>0)||i.ID<0{fail();return}
+  if err:=save(db,i);err!=nil{w.WriteHeader(409);return}
   w.WriteHeader(204);return
  }
- if req.Op!="list"{fail();return}
- items,e:=list(l.public,false,req.Query)
- if e!=nil{fail();return}
- if ok{extra,e:=list(s.db,true,req.Query);if e!=nil{fail();return};items=append(extra,items...)}
- json.NewEncoder(w).Encode(items)
+ if req.Op!="list"||req.Offset<0{fail();return}
+ out:=Result{Items:[]Item{},Tags:[]string{}}
+ if ok{if collect(s.db,true,req,&out)!=nil{fail();return}}
+ if collect(l.public,false,req,&out)!=nil{fail();return}
+ json.NewEncoder(w).Encode(out)
 }
 func main(){
  if len(os.Args)==2&&os.Args[1]=="--probe"{selfTest();return}

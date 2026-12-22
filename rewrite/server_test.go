@@ -34,3 +34,21 @@ func TestIsolation(t *testing.T){
  s:=l.sessions[token];s.until=time.Now().Add(-time.Second);l.sessions[token]=s
  l.expire();call("list",token,empty,403)
 }
+
+func TestCatalog(t *testing.T){
+ l,e:=newLibrary(t.TempDir());if e!=nil{t.Fatal(e)}
+ db:=l.public;defer db.Close()
+ add:=func(i Item){if err:=save(db,i);err!=nil{t.Fatal(err)}}
+ add(Item{Title:"作者甲"});add(Item{Title:"出版社"})
+ add(Item{Title:"原题",Tags:"图书/技术/编程 收藏",Fields:[]Field{{"年份","数字","2026"},{"首版","日期","2026-02-01"},{"已读","布尔","是"},{"语种","文本","日文"}},Links:[]Link{{"作者",1,""},{"出版",2,""}}})
+ get:=func(q,tag string)Result{var r Result;if err:=collect(db,false,Request{Query:q,Tag:tag},&r);err!=nil{t.Fatal(err)};return r}
+ r:=get("作者甲","图书")
+ if r.Total!=1||len(r.Items[0].Fields)!=4||len(r.Items[0].Links)!=2||get("日文","图书/技术").Total!=1{t.Fatal(r)}
+ i:=r.Items[0];i.Title="新版";i.Tags="书籍";add(i)
+ if save(db,i)==nil||get("","图书").Total!=0{t.Fatal("stale edit")}
+ i.Rev++;i.Links[0].Target=999
+ if save(db,i)==nil||get("作者甲","书籍").Total!=1{t.Fatal("link rollback")}
+ i.Links=nil;i.Fields[0].Value="not-number";if save(db,i)==nil{t.Fatal("number")}
+ for n:=0;n<31;n++{add(Item{Title:"分页"})}
+ var page Result;if e=collect(db,false,Request{Query:"分页",Offset:30},&page);e!=nil||len(page.Items)!=1||page.Total!=31{t.Fatal(page,e)}
+}

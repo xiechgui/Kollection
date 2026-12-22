@@ -1,0 +1,121 @@
+package main
+
+import (
+ "database/sql"
+ "encoding/json"
+ "errors"
+ "math"
+ "strconv"
+ "strings"
+ "time"
+)
+
+type Field struct{ Name, Kind, Value string }
+type Link struct{ Role string; Target int64; Title string }
+type Result struct{ Items []Item; Tags []string; Total int }
+var invalid=errors.New("invalid or stale item")
+
+func tags(raw string)([]string,error){
+ seen:=map[string]bool{}
+ paths:=[]string{}
+ for _,path:=range strings.Fields(strings.NewReplacer("，"," ",","," ").Replace(raw)){
+  if seen[path]{continue}
+  parts:=strings.Split(path,"/")
+  if len(parts)>12{return nil,invalid}
+  for _,p:=range parts{if p==""{return nil,invalid}}
+  paths=append(paths,path);seen[path]=true
+ }
+ return paths,nil
+}
+func indexTags(tx *sql.Tx,id int64,paths []string)error{
+ for _,path:=range paths{
+  parts:=strings.Split(path,"/")
+  for n:=range parts{
+   if _,e:=tx.Exec("INSERT OR IGNORE INTO membership(item,path) VALUES(?,?)",id,strings.Join(parts[:n+1],"/"));e!=nil{return e}
+  }
+ }
+ return nil
+}
+func upgrade(db *sql.DB)error{
+ tx,e:=db.Begin();if e!=nil{return e};defer tx.Rollback()
+ var version int
+ if e=tx.QueryRow("PRAGMA user_version").Scan(&version);e!=nil{return e}
+ if version==1{return tx.Commit()};if version!=0{return invalid}
+ _,e=tx.Exec(`ALTER TABLE items ADD COLUMN rev INTEGER NOT NULL DEFAULT 1;
+ CREATE TABLE membership(item INTEGER,path TEXT,PRIMARY KEY(item,path));
+ CREATE INDEX tag_lookup ON membership(path,item);
+ CREATE TABLE fields(item INTEGER,name TEXT,kind TEXT,value TEXT,PRIMARY KEY(item,name));
+ CREATE TABLE links(item INTEGER,role TEXT,target INTEGER,PRIMARY KEY(item,role,target));
+ CREATE INDEX incoming ON links(target);
+ INSERT INTO links SELECT id,'关联',related FROM items WHERE related IS NOT NULL;
+ CREATE TRIGGER update_idx AFTER UPDATE ON items BEGIN
+ UPDATE idx SET title=new.title,tags=new.tags,note=new.note WHERE rowid=new.id; END;
+ PRAGMA user_version=1;`)
+ if e!=nil{return e}
+ rows,e:=tx.Query("SELECT id,tags FROM items");if e!=nil{return e}
+ old:=map[int64]string{}
+ for rows.Next(){var id int64;var raw string;if e=rows.Scan(&id,&raw);e!=nil{rows.Close();return e};old[id]=raw}
+ rows.Close();if e=rows.Err();e!=nil{return e}
+ for id,raw:=range old{p,err:=tags(raw);if err!=nil{p=strings.Fields(raw)};if e=indexTags(tx,id,p);e!=nil{return e}}
+ return tx.Commit()
+}
+func save(db *sql.DB,i Item)error{
+ i.Title=strings.TrimSpace(i.Title)
+ paths,e:=tags(i.Tags)
+ if e!=nil||i.Title==""||len(paths)>100||len(i.Fields)>100||len(i.Links)>100{return invalid}
+ i.Tags=strings.Join(paths," ")
+ tx,e:=db.Begin();if e!=nil{return e};defer tx.Rollback()
+ if i.ID==0{
+  r,err:=tx.Exec("INSERT INTO items(title,tags,note) VALUES(?,?,?)",i.Title,i.Tags,i.Note)
+  if err!=nil{return err};i.ID,e=r.LastInsertId();if e!=nil{return e}
+ }else{
+  r,err:=tx.Exec("UPDATE items SET title=?,tags=?,note=?,related=NULL,rev=rev+1 WHERE id=? AND rev=?",i.Title,i.Tags,i.Note,i.ID,i.Rev)
+  if err!=nil{return err};if n,_:=r.RowsAffected();n!=1{return invalid}
+  for _,table:=range []string{"membership","fields","links"}{
+   if _,e=tx.Exec("DELETE FROM "+table+" WHERE item=?",i.ID);e!=nil{return e}
+  }
+ }
+ if e=indexTags(tx,i.ID,paths);e!=nil{return e}
+ for _,f:=range i.Fields{
+  f.Name=strings.TrimSpace(f.Name);if f.Name==""{return invalid}
+  switch f.Kind{
+  case "文本":
+  case "数字":v,err:=strconv.ParseFloat(f.Value,64);if err!=nil||math.IsInf(v,0)||math.IsNaN(v){return invalid}
+  case "日期":if _,err:=time.Parse("2006-01-02",f.Value);err!=nil{return invalid}
+  case "布尔":if f.Value!="是"&&f.Value!="否"{return invalid}
+  default:return invalid
+  }
+  if _,e=tx.Exec("INSERT INTO fields VALUES(?,?,?,?)",i.ID,f.Name,f.Kind,f.Value);e!=nil{return e}
+ }
+ for _,l:=range i.Links{
+  l.Role=strings.TrimSpace(l.Role)
+  if l.Target==i.ID||l.Role==""{return invalid}
+  r,err:=tx.Exec("INSERT INTO links SELECT ?,?,id FROM items WHERE id=?",i.ID,l.Role,l.Target)
+  if err!=nil{return err};if n,_:=r.RowsAffected();n!=1{return invalid}
+ }
+ return tx.Commit()
+}
+func collect(db *sql.DB,private bool,r Request,out *Result)error{
+ rows,e:=db.Query("SELECT DISTINCT path FROM membership ORDER BY path");if e!=nil{return e}
+ for rows.Next(){var p string;if e=rows.Scan(&p);e!=nil{rows.Close();return e};out.Tags=append(out.Tags,p)}
+ rows.Close();if e=rows.Err();e!=nil{return e}
+ const filter=` FROM items i WHERE (?1='' OR EXISTS(SELECT 1 FROM membership WHERE item=i.id AND path=?1))
+ AND (?2='' OR instr(lower(i.title||' '||i.tags||' '||i.note),lower(?2))>0
+ OR EXISTS(SELECT 1 FROM fields WHERE item=i.id AND instr(lower(name||' '||value),lower(?2))>0)
+ OR EXISTS(SELECT 1 FROM links l JOIN items t ON t.id=l.target WHERE l.item=i.id AND instr(lower(l.role||' '||t.title),lower(?2))>0))`
+ var count int
+ if e=db.QueryRow("SELECT count(*)"+filter,r.Tag,r.Query).Scan(&count);e!=nil{return e}
+ offset:=max(0,r.Offset-out.Total);out.Total+=count
+ if offset>=count||len(out.Items)>=30{return nil}
+ rows,e=db.Query(`SELECT i.id,i.rev,i.title,i.tags,i.note,
+ (SELECT json_group_array(json_object('Name',name,'Kind',kind,'Value',value)) FROM (SELECT * FROM fields WHERE item=i.id ORDER BY rowid)),
+ (SELECT json_group_array(json_object('Role',role,'Target',target,'Title',title)) FROM (SELECT l.role,l.target,t.title FROM links l JOIN items t ON t.id=l.target WHERE l.item=i.id ORDER BY l.rowid))`+filter+" ORDER BY i.id DESC LIMIT ?3 OFFSET ?4",r.Tag,r.Query,30-len(out.Items),offset)
+ if e!=nil{return e};defer rows.Close()
+ for rows.Next(){
+  i:=Item{Private:private};var a,b string
+  if e=rows.Scan(&i.ID,&i.Rev,&i.Title,&i.Tags,&i.Note,&a,&b);e!=nil{return e}
+  if json.Unmarshal([]byte(a),&i.Fields)!=nil||json.Unmarshal([]byte(b),&i.Links)!=nil{return invalid}
+  out.Items=append(out.Items,i)
+ }
+ return rows.Err()
+}
