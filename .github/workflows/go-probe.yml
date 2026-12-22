@@ -54,6 +54,10 @@ jobs:
           msystem: UCRT64
           install: mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-openssl
           path-type: inherit
+      - name: Prepare offline UI
+        run: |
+          npm install --no-save --ignore-scripts vue@3.5.22 playwright-core@1.55.0
+          Copy-Item node_modules/vue/dist/vue.global.prod.js .
       - name: Build Windows x64
         shell: msys2 {0}
         env:
@@ -66,23 +70,28 @@ jobs:
           go mod verify
           go mod vendor
           python prepare.py
-          go build -tags sqlite_fts5 -trimpath -ldflags '-s -w -extldflags=-static' -o StorageProbe.exe .
-          objdump -p StorageProbe.exe | grep 'DLL Name'
+          go test -v -tags sqlite_fts5 -ldflags '-extldflags=-static' .
+          go build -tags sqlite_fts5 -ldflags '-s -w -extldflags=-static' -o Kollection.exe .
+          objdump -p Kollection.exe | grep 'DLL Name'
       - name: Run with system PATH only
         run: |
           $dest = Join-Path $env:RUNNER_TEMP 'standalone'
           New-Item -ItemType Directory -Path $dest
-          Copy-Item StorageProbe.exe $dest
+          Copy-Item Kollection.exe $dest
           Set-Location $dest
           $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
-          ./StorageProbe.exe
+          ./Kollection.exe --probe
           if ($LASTEXITCODE -ne 0) { exit 1 }
-          (Get-Item StorageProbe.exe).Length
-          Get-FileHash StorageProbe.exe
+          (Get-Item Kollection.exe).Length
+          Get-FileHash Kollection.exe
+      - run: node smoke.cjs
       - uses: actions/upload-artifact@v4
         with:
-          name: StorageProbe-win-x64
+          name: Kollection-win-x64
           path: |
-            rewrite/StorageProbe.exe
+            rewrite/Kollection.exe
             rewrite/go.sum
+            rewrite/native/LICENSE.md
+            rewrite/node_modules/vue/LICENSE
+            rewrite/vendor/github.com/mattn/go-sqlite3/LICENSE
           retention-days: 14

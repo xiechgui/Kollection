@@ -1,4 +1,4 @@
-// Storage feasibility probe only. Never opens user databases.
+// SQLCipher connector and isolated storage self-test.
 package main
 
 import (
@@ -97,7 +97,7 @@ func probe() error {
 	return nil
 }
 
-func main() {
+func selfTest() {
 	if err := probe(); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)

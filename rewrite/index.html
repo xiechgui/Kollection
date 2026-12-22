@@ -1,0 +1,54 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>拾藏 · Kollection</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f5f5ef;color:#213c35;font:15px/1.6 system-ui}main{max-width:920px;margin:auto;padding:5vh 5vw}header,form,nav{display:flex;align-items:center;gap:10px;flex-wrap:wrap}h1{font-size:26px;margin-right:auto}small{color:#6d7975}button,input{font:inherit;padding:10px 14px;border-radius:9px;border:1px solid #d8dfd9}input{min-width:0;flex:1 1 150px}button{cursor:pointer;color:white;background:#176751;border:none}button.alt{background:#e1e9e2;color:#26473c}article,section{background:white;padding:18px 22px;margin:14px 0;border-radius:14px;overflow-wrap:anywhere}article b{font-size:18px}article span{float:right;color:#647c73}p{margin:5px 0}section{border:1px solid #cfdad1}nav{margin:18px 0}[v-cloak]{display:none}
+</style>
+<main id="app" v-cloak>
+<header><h1>拾藏 <small>Kollection</small></h1><button v-if="token" @click="lock">立即锁定</button><button @click="edit=!edit">＋ 新建收藏</button></header>
+<section v-if="auth"><form @submit.prevent="unlock('unlock')"><input type="password" autocomplete="off" placeholder="密码（至少 12 位）" v-model="pw" required><button>解锁</button><button type="button" class="alt" @click="unlock('create')">首次创建</button><button type="button" class="alt" @click="auth=false;pw=''">取消</button></form></section>
+<section v-if="edit"><form @submit.prevent="add" autocomplete="off"><input v-model="draft.Title" required placeholder="标题"><input v-model="draft.Tags" placeholder="标签（空格分隔）"><input v-model="draft.Note" placeholder="备注"><input v-model.number="draft.Related" type="number" min="1" placeholder="同库关联编号"><button>保存到{{token?'私密库':'普通库'}}</button></form></section>
+<nav><input type="search" placeholder="搜索标题、标签或备注" v-model="q" @input="refresh" autocomplete="off"><small>每库最多 100 条</small></nav>
+<p role="alert">{{msg}}</p>
+<article v-for="i in rows" :key="String(i.Private)+i.ID"><span>{{i.Private?'私密 · ':''}}#{{i.ID}}</span><b>{{i.Title}}</b><p>{{i.Note}}</p><small>{{i.Tags}} {{i.Related?' · 关联 #'+i.Related:''}}</small></article>
+<section v-if="!rows.length&&!msg">{{q?'没有匹配的收藏':'还没有收藏，点击右上角新建。'}}</section>
+</main>
+<script src="/vue.js"></script>
+<script>
+Vue.createApp({setup(){
+ const {ref}=Vue,q=ref(''),rows=ref([]),draft=ref({}),edit=ref(false),pw=ref(''),auth=ref(false),token=ref(''),msg=ref('')
+ let generation=0,timer,seq=0
+ async function api(Op,data={},t=token.value){
+ const r=await fetch('/api',{method:'POST',headers:{'Content-Type':'application/json','X-Session':t},body:JSON.stringify({Op,...data}),keepalive:Op==='lock'})
+ if(!r.ok)throw Error()
+ return r.status===204?null:r.json()
+ }
+ function reset(){
+ generation++;clearTimeout(timer);token.value=pw.value=q.value=msg.value='';rows.value=[];draft.value={};edit.value=auth.value=false
+ }
+ function arm(){clearTimeout(timer);if(token.value)timer=setTimeout(lock,595000)}
+ async function refresh(){
+ const n=++seq,g=generation
+ try{const data=await api('list',{Query:q.value});if(g===generation&&n===seq){rows.value=data;msg.value='';arm()}}
+ catch{if(g===generation&&n===seq){reset();msg.value='读取失败或会话已过期，请重试。'}}
+ }
+ function lock(){const t=token.value;reset();if(t)api('lock',{},t).catch(()=>{});refresh()}
+ async function unlock(op){
+ if(Array.from(pw.value).length<12){msg.value='请输入至少 12 位密码';return}
+ if(op==='create'&&promptConfirm()===false)return
+ const g=++generation,p=pw.value;pw.value=''
+ try{const t=await api(op,{Password:p});if(g!==generation){api('lock',{},t).catch(()=>{});return}
+ reset();token.value=t;arm();refresh()}catch{if(g===generation)msg.value='操作失败，请检查密码或空间状态。'}
+ }
+ function promptConfirm(){return confirm('创建加密空间？请妥善保管密码，遗失无法恢复。')}
+ async function add(){
+ const g=generation
+ try{await api('add',{Item:{...draft.value,Related:draft.value.Related||0,Private:!!token.value}})
+ if(g===generation){edit.value=false;draft.value={};q.value='';refresh()}}
+ catch{if(g===generation)msg.value='保存失败，请检查关联编号或重新解锁。'}
+ }
+ addEventListener('keydown',e=>{if((e.ctrlKey&&e.shiftKey&&e.code==='KeyL')||(e.altKey&&e.code==='KeyK')){e.preventDefault();if(token.value||auth.value)lock();else{edit.value=false;draft.value={};auth.value=true}}})
+ addEventListener('pagehide',()=>{const t=token.value;reset();if(t)api('lock',{},t).catch(()=>{})})
+ addEventListener('pageshow',()=>refresh());refresh()
+ return {q,rows,draft,edit,pw,auth,token,msg,add,refresh,lock,unlock}
+}}).mount('#app')
+</script></html>
