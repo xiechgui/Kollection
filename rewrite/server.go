@@ -23,6 +23,7 @@ var page string
 //go:embed vue.global.prod.js
 var vue string
 
+var version="dev"
 const idle=10*time.Minute
 type Session struct{ db *sql.DB; until time.Time }
 type Library struct{
@@ -123,6 +124,7 @@ func(l *Library) api(w http.ResponseWriter,r *http.Request){
  json.NewEncoder(w).Encode(out)
 }
 func main(){
+ if len(os.Args)==2&&os.Args[1]=="--version"{fmt.Println(version);return}
  if len(os.Args)==2&&os.Args[1]=="--probe"{selfTest();return}
  dir,e:=os.UserConfigDir();if e!=nil{panic(e)}
  dir=filepath.Join(dir,"KollectionPreview")
@@ -130,14 +132,14 @@ func main(){
  l,e:=newLibrary(dir);if e!=nil{panic("cannot open library")}
  ln,e:=net.Listen("tcp4","127.0.0.1:0");if e!=nil{panic("cannot listen")}
  host:=ln.Addr().String()
- fmt.Println("Kollection preview   http://"+host)
+ fmt.Println("Kollection "+version+"   http://"+host)
  go func(){for range time.Tick(time.Second){l.expire()}}()
  server:=http.Server{ReadTimeout:10*time.Second,WriteTimeout:10*time.Minute,Handler:http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){
   w.Header().Set("Cache-Control","no-store")
   w.Header().Set("Content-Security-Policy","default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'")
   if r.Host!=host{w.WriteHeader(403);return}
   switch r.URL.Path{
-  case "/":w.Header().Set("Content-Type","text/html; charset=utf-8");fmt.Fprint(w,page)
+  case "/":w.Header().Set("Content-Type","text/html; charset=utf-8");fmt.Fprint(w,strings.ReplaceAll(page,"__VERSION__",version))
   case "/vue.js":w.Header().Set("Content-Type","text/javascript");fmt.Fprint(w,vue)
   case "/api":w.Header().Set("Content-Type","application/json");l.api(w,r)
   default:w.WriteHeader(404)
