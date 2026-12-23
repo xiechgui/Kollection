@@ -12,7 +12,8 @@ import (
 
 type Field struct{ Name, Kind, Value string }
 type Link struct{ Role string; Target int64; Title string }
-type Result struct{ Roots []string; Items []Item; Tags []string; Total int }
+type Actor struct{ ID int64; Name string; Count int }
+type Result struct{ Actors []Actor; Roots []string; Items []Item; Tags []string; Total int }
 var invalid=errors.New("invalid or stale item")
 
 func tags(raw string)([]string,error){
@@ -87,6 +88,18 @@ func save(db *sql.DB,i Item)error{
   }
   if _,e=tx.Exec("INSERT INTO fields VALUES(?,?,?,?)",i.ID,f.Name,f.Kind,f.Value);e!=nil{return e}
  }
+ if len(i.Cast)>64{return invalid}
+ for _,name:=range i.Cast{
+  name=strings.TrimSpace(name);if name==""||len(name)>256{return invalid}
+  var target int64
+  err:=tx.QueryRow("SELECT id FROM items JOIN membership ON item=id WHERE path='人物/演员' AND title=? ORDER BY id LIMIT 1",name).Scan(&target)
+  if err==sql.ErrNoRows{
+   r,err:=tx.Exec("INSERT INTO items(title,tags,note) VALUES(?,'人物/演员','')",name);if err!=nil{return err}
+   target,err=r.LastInsertId();if err!=nil{return err}
+   if err=indexTags(tx,target,[]string{"人物/演员"});err!=nil{return err}
+  }else if err!=nil{return err}
+  i.Links=append(i.Links,Link{Role:"演员",Target:target})
+ }
  for _,l:=range i.Links{
   l.Role=strings.TrimSpace(l.Role)
   if l.Target==i.ID||l.Role==""{return invalid}
@@ -97,6 +110,9 @@ func save(db *sql.DB,i Item)error{
 }
 func collect(db *sql.DB,private bool,r Request,out *Result)error{
  if private{
+  actors,e:=db.Query("SELECT t.id,t.title,count(DISTINCT l.item) FROM links l JOIN items t ON t.id=l.target WHERE l.role='演员' GROUP BY t.id ORDER BY 3 DESC,t.title");if e!=nil{return e}
+  for actors.Next(){var a Actor;if e=actors.Scan(&a.ID,&a.Name,&a.Count);e!=nil{actors.Close();return e};out.Actors=append(out.Actors,a)}
+  actors.Close();if e=actors.Err();e!=nil{return e}
   roots,err:=db.Query("SELECT path FROM roots ORDER BY path");if err!=nil{return err}
   for roots.Next(){var p string;if err=roots.Scan(&p);err!=nil{roots.Close();return err};out.Roots=append(out.Roots,p)}
   roots.Close();if err=roots.Err();err!=nil{return err}
@@ -104,24 +120,24 @@ func collect(db *sql.DB,private bool,r Request,out *Result)error{
  rows,e:=db.Query("SELECT DISTINCT path FROM membership ORDER BY path");if e!=nil{return e}
  for rows.Next(){var p string;if e=rows.Scan(&p);e!=nil{rows.Close();return e};out.Tags=append(out.Tags,p)}
  rows.Close();if e=rows.Err();e!=nil{return e}
- const filter=` FROM items i WHERE (?1='' OR EXISTS(SELECT 1 FROM membership WHERE item=i.id AND path=?1))
+ const filter=` FROM items i WHERE (?3=0 OR EXISTS(SELECT 1 FROM links x WHERE x.item=i.id AND x.role='演员' AND x.target=?3)) AND (?1='' OR EXISTS(SELECT 1 FROM membership WHERE item=i.id AND path=?1))
  AND (?2='' OR instr(lower(i.title||' '||i.tags||' '||i.note),lower(?2))>0
  OR EXISTS(SELECT 1 FROM videos WHERE item=i.id AND instr(lower(path),lower(?2))>0)
  OR EXISTS(SELECT 1 FROM videos v JOIN technical t ON t.path=v.path AND t.bytes=v.bytes AND t.stamp=v.mtime WHERE v.item=i.id AND instr(lower(json_extract(t.info,'$.Codec')||' '||json_extract(t.info,'$.Width')||'x'||json_extract(t.info,'$.Height')||' '||json_extract(t.info,'$.Pixel')),lower(replace(?2,'×','x')))>0)
  OR EXISTS(SELECT 1 FROM fields WHERE item=i.id AND instr(lower(name||' '||value),lower(?2))>0)
  OR EXISTS(SELECT 1 FROM links l JOIN items t ON t.id=l.target WHERE l.item=i.id AND instr(lower(l.role||' '||t.title),lower(?2))>0))`
  var count int
- if e=db.QueryRow("SELECT count(*)"+filter,r.Tag,r.Query).Scan(&count);e!=nil{return e}
+ if e=db.QueryRow("SELECT count(*)"+filter,r.Tag,r.Query,r.Actor).Scan(&count);e!=nil{return e}
  offset:=max(0,r.Offset-out.Total);out.Total+=count
  if offset>=count||len(out.Items)>=30{return nil}
- rows,e=db.Query(`SELECT i.id,i.rev,i.title,i.tags,i.note,
+ rows,e=db.Query(`SELECT i.id,i.rev,i.title,i.tags,i.note,EXISTS(SELECT 1 FROM artwork WHERE item=i.id),
  (SELECT json_group_array(json_object('ID',v.rowid,'Info',json(t.info),'Path',v.path,'Bytes',v.bytes,'Missing',json(CASE WHEN v.missing THEN 'true' ELSE 'false' END),'Offline',json(CASE WHEN r.offline THEN 'true' ELSE 'false' END))) FROM videos v JOIN roots r ON r.path=v.root LEFT JOIN technical t ON t.path=v.path AND t.bytes=v.bytes AND t.stamp=v.mtime WHERE v.item=i.id),
  (SELECT json_group_array(json_object('Name',name,'Kind',kind,'Value',value)) FROM (SELECT * FROM fields WHERE item=i.id ORDER BY rowid)),
- (SELECT json_group_array(json_object('Role',role,'Target',target,'Title',title)) FROM (SELECT l.role,l.target,t.title FROM links l JOIN items t ON t.id=l.target WHERE l.item=i.id ORDER BY l.rowid))`+filter+" ORDER BY i.id DESC LIMIT ?3 OFFSET ?4",r.Tag,r.Query,30-len(out.Items),offset)
+ (SELECT json_group_array(json_object('Role',role,'Target',target,'Title',title)) FROM (SELECT l.role,l.target,t.title FROM links l JOIN items t ON t.id=l.target WHERE l.item=i.id ORDER BY l.rowid))`+filter+" ORDER BY i.id DESC LIMIT ?4 OFFSET ?5",r.Tag,r.Query,r.Actor,30-len(out.Items),offset)
  if e!=nil{return e};defer rows.Close()
  for rows.Next(){
   i:=Item{Private:private};var a,b,v string
-  if e=rows.Scan(&i.ID,&i.Rev,&i.Title,&i.Tags,&i.Note,&v,&a,&b);e!=nil{return e}
+  if e=rows.Scan(&i.ID,&i.Rev,&i.Title,&i.Tags,&i.Note,&i.HasCover,&v,&a,&b);e!=nil{return e}
   if json.Unmarshal([]byte(v),&i.Videos)!=nil||json.Unmarshal([]byte(a),&i.Fields)!=nil||json.Unmarshal([]byte(b),&i.Links)!=nil{return invalid}
   out.Items=append(out.Items,i)
  }

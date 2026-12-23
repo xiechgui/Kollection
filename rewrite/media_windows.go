@@ -12,7 +12,8 @@ import (
  "time"
 )
 
-const mediaDDL=`CREATE TABLE IF NOT EXISTS roots(path TEXT PRIMARY KEY, offline INTEGER DEFAULT 0);
+const mediaDDL=`CREATE TABLE IF NOT EXISTS artwork(item INTEGER PRIMARY KEY,data BLOB NOT NULL);
+CREATE TABLE IF NOT EXISTS roots(path TEXT PRIMARY KEY, offline INTEGER DEFAULT 0);
  CREATE TABLE IF NOT EXISTS videos(path TEXT PRIMARY KEY,root TEXT,item INTEGER,bytes INTEGER,mtime INTEGER,missing INTEGER DEFAULT 0);
  CREATE INDEX IF NOT EXISTS video_item ON videos(item);
  CREATE INDEX IF NOT EXISTS video_root ON videos(root);

@@ -39,13 +39,17 @@ type Item struct{
  Title, Tags, Note string
  Rev int64
  Fields []Field
+ Cast []string
  Links []Link
  Videos []Video
  Related int64
+ HasCover bool
  Private bool
 }
 type Request struct{
+ Actor int64
  Cursor,VideoID int64
+ Provider,Code string
  Root string
  Op, Password, Query, Tag string
  Offset int
@@ -109,6 +113,12 @@ func(l *Library) api(w http.ResponseWriter,r *http.Request){
  }
  if t!=""&&!ok{fail();return}
  if ok{s.until=time.Now().Add(idle);l.sessions[t]=s}
+ if req.Op=="cover"||req.Op=="cacheCover"{
+  if !ok{fail();return}
+  data,e:=l.cover(t,req);if e!=nil{w.WriteHeader(404);return}
+  w.Header().Set("Content-Type","image/jpeg");w.Write(data);return
+ }
+ if req.Op=="metadata"{if !ok{fail();return};reply,e:=l.metadata(t,req);if e!=nil{w.WriteHeader(422);return};json.NewEncoder(w).Encode(reply);return}
  if req.Op=="analyze"{if !ok{fail();return};reply,e:=l.analyze(t,req);if e!=nil{fail();return};json.NewEncoder(w).Encode(reply);return}
  if req.Op=="scan"{if !ok{fail();return};summary,e:=l.scan(t,req.Root);if e!=nil{w.WriteHeader(409);return};json.NewEncoder(w).Encode(summary);return}
  if req.Op=="add"||req.Op=="edit"{
@@ -122,7 +132,7 @@ func(l *Library) api(w http.ResponseWriter,r *http.Request){
  if req.Op!="list"||req.Offset<0{fail();return}
  out:=Result{Items:[]Item{},Tags:[]string{}}
  if ok{if collect(s.db,true,req,&out)!=nil{fail();return}}
- if collect(l.public,false,req,&out)!=nil{fail();return}
+ if req.Actor==0{if collect(l.public,false,req,&out)!=nil{fail();return}}
  json.NewEncoder(w).Encode(out)
 }
 func main(){
@@ -138,7 +148,7 @@ func main(){
  go func(){for range time.Tick(time.Second){l.expire()}}()
  server:=http.Server{ReadTimeout:10*time.Second,WriteTimeout:10*time.Minute,Handler:http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){
   w.Header().Set("Cache-Control","no-store")
-  w.Header().Set("Content-Security-Policy","default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'")
+  w.Header().Set("Content-Security-Policy","default-src 'self'; img-src 'self' blob:; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'")
   if r.Host!=host{w.WriteHeader(403);return}
   switch r.URL.Path{
   case "/":w.Header().Set("Content-Type","text/html; charset=utf-8");fmt.Fprint(w,strings.ReplaceAll(page,"__VERSION__",version))
