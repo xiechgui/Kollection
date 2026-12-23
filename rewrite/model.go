@@ -120,12 +120,13 @@ func collect(db *sql.DB,private bool,r Request,out *Result)error{
  rows,e:=db.Query("SELECT DISTINCT path FROM membership ORDER BY path");if e!=nil{return e}
  for rows.Next(){var p string;if e=rows.Scan(&p);e!=nil{rows.Close();return e};out.Tags=append(out.Tags,p)}
  rows.Close();if e=rows.Err();e!=nil{return e}
- const filter=` FROM items i WHERE (?3=0 OR EXISTS(SELECT 1 FROM links x WHERE x.item=i.id AND x.role='演员' AND x.target=?3)) AND (?1='' OR EXISTS(SELECT 1 FROM membership WHERE item=i.id AND path=?1))
+ filter:=` FROM items i WHERE (?3=0 OR EXISTS(SELECT 1 FROM links x WHERE x.item=i.id AND x.role='演员' AND x.target=?3)) AND (?1='' OR EXISTS(SELECT 1 FROM membership WHERE item=i.id AND path=?1))
  AND (?2='' OR instr(lower(i.title||' '||i.tags||' '||i.note),lower(?2))>0
  OR EXISTS(SELECT 1 FROM videos WHERE item=i.id AND instr(lower(path),lower(?2))>0)
  OR EXISTS(SELECT 1 FROM videos v JOIN technical t ON t.path=v.path AND t.bytes=v.bytes AND t.stamp=v.mtime WHERE v.item=i.id AND instr(lower(json_extract(t.info,'$.Codec')||' '||json_extract(t.info,'$.Width')||'x'||json_extract(t.info,'$.Height')||' '||json_extract(t.info,'$.Pixel')),lower(replace(?2,'×','x')))>0)
  OR EXISTS(SELECT 1 FROM fields WHERE item=i.id AND instr(lower(name||' '||value),lower(?2))>0)
  OR EXISTS(SELECT 1 FROM links l JOIN items t ON t.id=l.target WHERE l.item=i.id AND instr(lower(l.role||' '||t.title),lower(?2))>0))`
+ if r.Wall{filter+=" AND EXISTS(SELECT 1 FROM videos WHERE item=i.id)"}
  var count int
  if e=db.QueryRow("SELECT count(*)"+filter,r.Tag,r.Query,r.Actor).Scan(&count);e!=nil{return e}
  offset:=max(0,r.Offset-out.Total);out.Total+=count

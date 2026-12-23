@@ -15,3 +15,23 @@
 ## 版本和视频分析
 解压整个 Kollection-v…-win-x64 包，运行同名 EXE。请保留同目录的 ffprobe.exe。版本来自 rewrite/VERSION，附加 GitHub Actions 运行编号和重试编号，可用 --version 核对。解锁后展开视频文件，点击读取视频参数，或在“索引影片”中选已扫描目录，分析待处理视频。标称清晰度源于路径，实际宽高、平均帧率（缺失时用标称帧率）、像素格式、编码、时长及容器总码率来自首个非封面视频流及容器。可搜索 h264、hevc 或 3840x2160。变更文件请先重扫。仅分析可信文件。单文件超时 20 秒。锁定会取消任务，未完成可再运行。磁盘路径可能在本机进程命令行中短暂可见。
 FFprobe 来自 FFmpeg 8.0.4，使用 LGPL 2.1 或更高版本，关闭网络并精简格式。构建脚本 ffprobe.sh 和许可证随附，完整对应源码可从同次 Actions 运行的 FFprobe-8.0.4-source 包获取。请保留源码包与程序一起分发。
+
+## 0.5 影片资料
+解锁后编辑已索引的影片。候选演员从标题中的编号与清晰度之间提取；清晰度在前时仅取后面的第一个候选。可改名或删除候选，保存后建为“人物/演员”并用演员关系关联。只有被关联的演员出现在侧栏，点击可筛选；同名默认合并，不做身份鉴定。可在编辑表单的关联区移除关系。
+
+### 本地来源
+“插件名”留空，读取元数据按第一个可用视频的同名 .nfo、.json、目录 movie.nfo、movie.json 顺序查找。支持 UTF-8，最大 512 KiB。解析 movie 下的 title、studio、premiered 或 releasedate、set/name、genre 和 actor/name。JSON 可用 title、actors、date、studio、series、genres。补充空缺字段和演员候选，保存前可以修改。
+缓存封面按同名 jpg/png/jpeg、cover.jpg、poster.jpg、folder.jpg、cover.png、poster.png、folder.png 顺序读取。仅 JPEG、PNG，最大 12 MiB、2400 万像素。缓存操作立即替换加密库中的缩略图，取消编辑不会撤销。原图及原始视频依然保持原样。
+
+### 配置式 HTTPS 插件
+在 EXE 同目录的 plugins 文件夹创建 demo.json，界面输入 demo。每次请求时重读配置，不必重启。仅使用自己信任且有权访问的服务，以下域名为占位符，没有内置第三方账号或密钥。
+
+```json
+{
+  "URL":"https://example.invalid/movies/{code}",
+  "Cover":"https://example.invalid/covers/{code}.jpg",
+  "Map":{"title":"movie.title","actors":"movie.cast","date":"movie.release","studio":"movie.studio","series":"movie.series","genres":"movie.genres"}
+}
+```
+
+URL 必须返回 JSON。Map 省略的字段读同名顶层键，actors、genres 可为字符串数组或带 name 的对象数组。Cover 直接返回图片。只有点击并确认才会请求模板中的 HTTPS 地址，编号必须与扫描时一致，不跟随重定向。配置文件为明文，不要在其中写入敏感资料。服务能看见编号和网络来源。没有批量联网功能。

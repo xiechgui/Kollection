@@ -47,6 +47,7 @@ type Item struct{
  Private bool
 }
 type Request struct{
+ Wall bool
  Actor int64
  Cursor,VideoID int64
  Provider,Code string
@@ -132,7 +133,7 @@ func(l *Library) api(w http.ResponseWriter,r *http.Request){
  if req.Op!="list"||req.Offset<0{fail();return}
  out:=Result{Items:[]Item{},Tags:[]string{}}
  if ok{if collect(s.db,true,req,&out)!=nil{fail();return}}
- if req.Actor==0{if collect(l.public,false,req,&out)!=nil{fail();return}}
+ if req.Actor==0&&!req.Wall{if collect(l.public,false,req,&out)!=nil{fail();return}}
  json.NewEncoder(w).Encode(out)
 }
 func main(){

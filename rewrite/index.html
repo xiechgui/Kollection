@@ -3,6 +3,7 @@
 <style>
 *{box-sizing:border-box}body{margin:0;background:#f5f6f2;color:#20342f;font:15px/1.6 system-ui,"Microsoft YaHei",sans-serif}main{max-width:1250px;padding:0 4vw 44px;margin:auto}header,nav,.line,footer{display:flex;align-items:center;gap:10px;flex-wrap:wrap}header{height:84px;border-bottom:1px solid #dae1db;margin-bottom:28px}h1,h2,h3,p{margin:0}h1{letter-spacing:2px;font-size:24px}h2{font-size:21px}h3{font-size:17px;overflow-wrap:anywhere}small,.muted{color:#66786f;font-size:13px}.grow,h1{flex:1}button,input,select,textarea{font:inherit;padding:9px 13px;border:1px solid #d9e0dc;border-radius:9px;background:white;color:inherit;min-width:0}button{cursor:pointer;font-weight:550}button:hover{border-color:#13735d}button:disabled{opacity:.4;cursor:default}.primary{background:#116650;color:white;border-color:#116650}input,textarea{flex:1 1 130px}textarea{width:100%;resize:vertical}section,article{border:1px solid #e0e5df;border-radius:14px;background:white;padding:20px;margin:12px 0}aside{width:215px;flex-shrink:0}aside button{display:block;text-align:left;width:100%;border:none;background:transparent;overflow-wrap:anywhere}aside .active{color:#135e4c;background:#dfede6}aside small{display:block;padding:12px}.layout{display:flex;gap:32px}.content{flex:1;min-width:0}nav{margin:14px 0 20px}article{overflow-wrap:anywhere}article p{white-space:pre-wrap;margin-top:10px}article .line+div{margin-top:12px}.chip{display:inline-block;font-size:13px;padding:3px 9px;margin:4px 6px 0 0;border-radius:6px;color:#176350;background:#e7f3ed}.attr{background:#f3f4f0;color:#46544f}.private{color:#87591a;background:#fbefd5}form .line,form textarea{margin:8px 0}footer{justify-content:flex-end;margin-top:18px}.error{color:#a03420}section.editor{border-top:4px solid #176350}button.mini{padding:5px 10px;font-size:13px}.center{text-align:center;padding:50px 12px} [v-cloak]{display:none}
 @media(max-width:720px){.layout{display:block}aside{width:100%;display:flex;overflow:auto;margin-bottom:20px}aside button{width:auto;white-space:nowrap;padding:8px!important}aside small,h1 small{display:none}header{height:68px;margin-bottom:12px}section,article{padding:14px}button{padding:8px}form .line input{flex-basis:100px}}
+.people{margin:12px 0}.people summary{cursor:pointer;padding:8px}.gallery{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,260px),1fr));gap:16px;align-items:start}.gallery article{margin:0;padding:0 14px 14px;min-width:0;overflow:hidden;box-shadow:0 3px 8px #182c2310}.poster{border:0;padding:0;width:calc(100% + 28px);margin:0 -14px 12px;position:relative;display:grid;place-items:center;aspect-ratio:16/10;border-radius:0;background:linear-gradient(145deg,#142f2c,#326758);color:#e3f6e9;overflow:hidden}.poster img{width:100%;height:100%;object-fit:contain;position:absolute;background:#172524}.poster strong{font:600 21px monospace;letter-spacing:1px}.poster span{position:absolute;left:10px;bottom:10px;color:white;background:#101f1ddd;border-radius:5px;font:12px system-ui;padding:4px 7px}.gallery h3{font-size:15px;line-height:1.55}.brief{font-size:13px;color:#537366;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}.gallery article.open{grid-column:1/-1}.open .poster{max-height:420px}.gallery article:not(.open) h3{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 </style>
 <main id="app" v-cloak>
 <header><h1>拾藏 <small>Kollection __VERSION__</small></h1><button v-if="token" class="mini" @click="panel=!panel">索引影片</button><button v-if="token" @click="lock">立即锁定</button><button class="primary" @click="begin()" :disabled="edit||auth">＋ 新建收藏</button></header>
@@ -21,7 +22,7 @@
 <button v-for="p in paths" :key="p" :title="p" :class="{active:tag===p}" :style="{paddingLeft:12+14*(p.split('/').length-1)+'px'}" @click="filter(p)">{{p.split('/').pop()}}</button></aside>
 <div class="content">
 <div class="line"><h2 class="grow">{{tag||'全部收藏'}}</h2><small>{{total}} 条收藏</small></div>
-<button v-if="actor" @click="selectActor(0)">演员 · {{actors.find(a=>a.ID===actor)?.Name}} ×</button><nav><input type="search" placeholder="搜索标题、标签、属性、关联对象或路径" autocomplete="off" v-model="q" @input="filter(tag)"></nav>
+<button v-if="actor" @click="selectActor(0)">演员 · {{actors.find(a=>a.ID===actor)?.Name}} ×</button><nav><input type="search" placeholder="搜索标题、标签、属性、关联对象或路径" autocomplete="off" v-model="q" @input="filter(tag)"><button v-if="token" type="button" :class="{primary:wall}" :aria-pressed="wall" @click="wall=!wall;expanded=0;filter(tag)">{{wall?'列表视图':'海报墙'}}</button></nav>
 <section class="editor" v-if="edit"><form @submit.prevent="add" autocomplete="off">
 <div class="line"><h3 class="grow">{{draft.ID?'编辑收藏 #'+draft.ID:'新建收藏'}}</h3><small>{{draft.Private?'私密库':'普通库'}}</small></div>
 <div class="line"><input required placeholder="标题" v-model="draft.Title"><input placeholder="标签，如 影视/纪录片 摄影" v-model="draft.Tags"></div>
@@ -35,16 +36,20 @@
 <footer><button type="button" @click="clear">取消</button><button class="primary">保存到{{draft.Private?'私密库':'普通库'}}</button></footer>
 </form></section>
 <p class="error" role="alert">{{msg}}</p>
-<article v-for="i in rows" :key="String(i.Private)+i.ID">
+<div :class="{gallery:wall}"><article :class="{open:wall&&expanded===i.ID}" v-for="i in rows" :key="String(i.Private)+i.ID">
+<button v-if="wall" class="poster" :aria-expanded="expanded===i.ID" @click="expanded=expanded===i.ID?0:i.ID" :aria-label="'查看 '+i.Title">
+<img v-if="i.Private&&covers[i.ID]" :src="covers[i.ID]" alt="影片封面"><strong v-else>{{product(i)||'#'+i.ID}}</strong>
+<span>{{product(i)||'待识别'}} · {{i.Videos.length}} 个文件</span></button>
 <div class="line"><small>#{{i.ID}}</small><span v-if="i.Private" class="chip private">私密</span><h3 class="grow">{{i.Title}}</h3><button class="mini" :disabled="edit||auth" @click="begin(i)">编辑</button></div>
-<img v-if="i.Private&&covers[i.ID]" :src="covers[i.ID]" alt="影片封面" style="width:200px;max-width:100%;border-radius:8px;margin-top:12px"><div v-if="i.Tags"><button class="chip" v-for="p in i.Tags.split(' ')" @click="filter(p)">{{p}}</button></div>
+<p class="brief" v-if="wall">{{i.Links.filter(x=>x.Role==='演员').map(x=>x.Title).join(' · ')||'暂无演员资料'}}</p>
+<template v-if="!wall||expanded===i.ID"><img v-if="!wall&&i.Private&&covers[i.ID]" :src="covers[i.ID]" alt="影片封面" style="width:200px;max-width:100%;border-radius:8px;margin-top:12px"><div v-if="i.Tags"><button class="chip" v-for="p in i.Tags.split(' ')" @click="filter(p)">{{p}}</button></div>
 <p v-if="i.Note">{{i.Note}}</p>
 <div><span class="chip attr" v-for="a in i.Fields">{{a.Name}} · {{a.Value}}</span></div>
 <div v-for="l in i.Links"><small>{{l.Role}} → #{{l.Target}}</small> {{l.Title}}</div>
 <details v-if="i.Videos?.length" style="margin-top:12px">
 <summary style="cursor:pointer">视频文件 · {{i.Videos.length}} 个 · {{size(i.Videos.reduce((n,v)=>n+v.Bytes,0))}} <span v-if="i.Videos.some(v=>v.Missing||v.Offline)" class="chip private">存在离线或缺失文件</span></summary>
 <div v-for="v in i.Videos" style="margin:12px 0;border-top:1px solid #dae1db;padding-top:10px"><small>{{v.Offline?'目录离线':v.Missing?'文件缺失':'扫描时存在'}} · {{size(v.Bytes)}}</small><br>{{v.Path}}<div class="line" style="margin-top:6px"><span class="chip" v-if="v.Info">{{describe(v.Info)}}</span><button class="mini" :disabled="busy||v.Offline||v.Missing" @click="analyze(v.ID)">{{v.Info?'重新分析':'读取视频参数'}}</button></div></div>
-</details></article>
+</details></template></article></div>
 <section class="center" v-if="!rows.length&&!msg&&!edit">{{q||tag?'没有匹配的收藏':'还没有收藏，点击右上角新建。'}}</section>
 <footer v-if="total>30"><button :disabled="!offset" @click="offset-=30;refresh()">上一页</button>{{offset/30+1}} / {{Math.ceil(total/30)}}<button :disabled="offset+30>=total" @click="offset+=30;refresh()">下一页</button></footer>
 </div></div></main>
@@ -120,6 +125,7 @@ Vue.createApp({setup(){
   }catch{if(g===generation)report.value='扫描失败。请检查路径、权限、目录重叠或解锁状态。'}
   finally{if(g===generation)busy.value=false}
  }
+ const wall=ref(false),expanded=ref(0)
  const covers=ref({}),coverMessage=ref('')
  function release(){for(const url of Object.values(covers.value))URL.revokeObjectURL(url);covers.value={}}
  async function cover(i,fetchNew=false){
@@ -161,13 +167,13 @@ Vue.createApp({setup(){
  if(!r.ok)throw Error()
  return r.status===204?null:r.json()
  }
- function reset(){release();coverMessage.value='';
+ function reset(){wall.value=false;expanded.value=0;release();coverMessage.value='';
  provider.value=feedback.value='';actors.value=[];actor.value=0;cast.value=personSearch.value='';analyzing.value=false;stop.value=true;progress.value=root.value=report.value='';roots.value=[];panel.value=busy.value=false;tag.value='';paths.value=[];total.value=offset.value=0;generation++;clearTimeout(timer);token.value=pw.value=q.value=msg.value='';rows.value=[];draft.value={};edit.value=auth.value=false
  }
  function arm(){clearTimeout(timer);if(token.value)timer=setTimeout(lock,595000)}
  async function refresh(){
  const n=++seq,g=generation
- try{const data=await api('list',{Query:q.value,Actor:actor.value,Tag:tag.value,Offset:offset.value});if(g===generation&&n===seq){actors.value=data.Actors||[];roots.value=data.Roots||[];release();rows.value=data.Items;for(const i of rows.value)if(i.Private&&i.HasCover)cover(i);total.value=data.Total;paths.value=[...new Set(data.Tags)].sort();msg.value='';arm()}}
+ try{const data=await api('list',{Query:q.value,Wall:wall.value,Actor:actor.value,Tag:tag.value,Offset:offset.value});if(g===generation&&n===seq){actors.value=data.Actors||[];roots.value=data.Roots||[];release();rows.value=data.Items;for(const i of rows.value)if(i.Private&&i.HasCover)cover(i);total.value=data.Total;paths.value=[...new Set(data.Tags)].sort();msg.value='';arm()}}
  catch{if(g===generation&&n===seq){reset();msg.value='读取失败或会话已过期，请重试。'}}
  }
  function lock(){const t=token.value;reset();if(t)api('lock',{},t).catch(()=>{});refresh()}
@@ -188,6 +194,6 @@ Vue.createApp({setup(){
  addEventListener('keydown',e=>{if((e.ctrlKey&&e.shiftKey&&e.code==='KeyL')||(e.altKey&&e.code==='KeyK')){e.preventDefault();if(token.value||auth.value)lock();else{edit.value=false;draft.value={};auth.value=true}}})
  addEventListener('pagehide',()=>{const t=token.value;reset();if(t)api('lock',{},t).catch(()=>{})})
  addEventListener('pageshow',()=>refresh());refresh()
- return {cover,covers,coverMessage,provider,metadata,feedback,actors,actor,personSearch,cast,selectActor,suggest,analyze,describe,stop,progress,analyzing,scan,size,roots,panel,root,busy,report,begin,clear,filter,tag,paths,total,offset,q,rows,draft,edit,pw,auth,token,msg,add,refresh,lock,unlock}
+ return {product,wall,expanded,cover,covers,coverMessage,provider,metadata,feedback,actors,actor,personSearch,cast,selectActor,suggest,analyze,describe,stop,progress,analyzing,scan,size,roots,panel,root,busy,report,begin,clear,filter,tag,paths,total,offset,q,rows,draft,edit,pw,auth,token,msg,add,refresh,lock,unlock}
 }}).mount('#app')
 </script></html>
