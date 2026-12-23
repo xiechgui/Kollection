@@ -12,6 +12,7 @@ import (
 
 type Field struct{ Name, Kind, Value string }
 type Link struct{ Role string; Target int64; Title string }
+type Criteria struct{ Exclude,Studio,Cover,Codec,Status string; From,To,Width int; FPS float64 }
 type Actor struct{ ID int64; Name string; Count int }
 type Result struct{ Actors []Actor; Roots []string; Items []Item; Tags []string; Total int }
 var invalid=errors.New("invalid or stale item")
@@ -127,14 +128,29 @@ func collect(db *sql.DB,private bool,r Request,out *Result)error{
  OR EXISTS(SELECT 1 FROM fields WHERE item=i.id AND instr(lower(name||' '||value),lower(?2))>0)
  OR EXISTS(SELECT 1 FROM links l JOIN items t ON t.id=l.target WHERE l.item=i.id AND instr(lower(l.role||' '||t.title),lower(?2))>0))`
  if r.Wall{filter+=" AND EXISTS(SELECT 1 FROM videos WHERE item=i.id)"}
+ c:=r.Criteria
+ filter+=` AND (?4='' OR NOT EXISTS(SELECT 1 FROM membership WHERE item=i.id AND path=?4))
+ AND (?5='' OR EXISTS(SELECT 1 FROM fields WHERE item=i.id AND name='片商' AND instr(lower(value),lower(?5))>0))
+ AND ((?6=0 AND ?7=0) OR EXISTS(SELECT 1 FROM fields WHERE item=i.id AND name='发行日期' AND substr(value,1,4) GLOB '[0-9][0-9][0-9][0-9]' AND CAST(substr(value,1,4) AS INTEGER) BETWEEN ?6 AND CASE WHEN ?7=0 THEN 9999 ELSE ?7 END))
+ AND (?8='' OR (?8='yes')=EXISTS(SELECT 1 FROM artwork WHERE item=i.id))
+ AND ((?9='' AND ?10=0 AND ?11=0 AND ?12='') OR EXISTS(
+ SELECT 1 FROM videos v JOIN roots z ON z.path=v.root
+ LEFT JOIN technical t ON t.path=v.path AND t.stamp=v.mtime AND t.bytes=v.bytes
+ WHERE v.item=i.id
+ AND (?9='' OR lower(json_extract(t.info,'$.Codec'))=lower(?9))
+ AND (?10=0 OR json_extract(t.info,'$.Width')>=?10)
+ AND (?11=0 OR json_extract(t.info,'$.FPS')>=?11)
+ AND (?12='' OR (?12='online' AND v.missing=0 AND z.offline=0) OR (?12='offline' AND z.offline=1) OR (?12='missing' AND v.missing=1 AND z.offline=0) OR (?12='todo' AND t.path IS NULL))
+ ))`
+ args:=[]any{r.Tag,r.Query,r.Actor,c.Exclude,c.Studio,c.From,c.To,c.Cover,c.Codec,c.Width,c.FPS,c.Status}
  var count int
- if e=db.QueryRow("SELECT count(*)"+filter,r.Tag,r.Query,r.Actor).Scan(&count);e!=nil{return e}
+ if e=db.QueryRow("SELECT count(*)"+filter,args...).Scan(&count);e!=nil{return e}
  offset:=max(0,r.Offset-out.Total);out.Total+=count
  if offset>=count||len(out.Items)>=30{return nil}
  rows,e=db.Query(`SELECT i.id,i.rev,i.title,i.tags,i.note,EXISTS(SELECT 1 FROM artwork WHERE item=i.id),
  (SELECT json_group_array(json_object('ID',v.rowid,'Info',json(t.info),'Path',v.path,'Bytes',v.bytes,'Missing',json(CASE WHEN v.missing THEN 'true' ELSE 'false' END),'Offline',json(CASE WHEN r.offline THEN 'true' ELSE 'false' END))) FROM videos v JOIN roots r ON r.path=v.root LEFT JOIN technical t ON t.path=v.path AND t.bytes=v.bytes AND t.stamp=v.mtime WHERE v.item=i.id),
  (SELECT json_group_array(json_object('Name',name,'Kind',kind,'Value',value)) FROM (SELECT * FROM fields WHERE item=i.id ORDER BY rowid)),
- (SELECT json_group_array(json_object('Role',role,'Target',target,'Title',title)) FROM (SELECT l.role,l.target,t.title FROM links l JOIN items t ON t.id=l.target WHERE l.item=i.id ORDER BY l.rowid))`+filter+" ORDER BY i.id DESC LIMIT ?4 OFFSET ?5",r.Tag,r.Query,r.Actor,30-len(out.Items),offset)
+ (SELECT json_group_array(json_object('Role',role,'Target',target,'Title',title)) FROM (SELECT l.role,l.target,t.title FROM links l JOIN items t ON t.id=l.target WHERE l.item=i.id ORDER BY l.rowid))`+filter+" ORDER BY i.id DESC LIMIT ?13 OFFSET ?14",append(args,30-len(out.Items),offset)...)
  if e!=nil{return e};defer rows.Close()
  for rows.Next(){
   i:=Item{Private:private};var a,b,v string

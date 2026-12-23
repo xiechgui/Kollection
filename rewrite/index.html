@@ -4,6 +4,7 @@
 *{box-sizing:border-box}body{margin:0;background:#f5f6f2;color:#20342f;font:15px/1.6 system-ui,"Microsoft YaHei",sans-serif}main{max-width:1250px;padding:0 4vw 44px;margin:auto}header,nav,.line,footer{display:flex;align-items:center;gap:10px;flex-wrap:wrap}header{height:84px;border-bottom:1px solid #dae1db;margin-bottom:28px}h1,h2,h3,p{margin:0}h1{letter-spacing:2px;font-size:24px}h2{font-size:21px}h3{font-size:17px;overflow-wrap:anywhere}small,.muted{color:#66786f;font-size:13px}.grow,h1{flex:1}button,input,select,textarea{font:inherit;padding:9px 13px;border:1px solid #d9e0dc;border-radius:9px;background:white;color:inherit;min-width:0}button{cursor:pointer;font-weight:550}button:hover{border-color:#13735d}button:disabled{opacity:.4;cursor:default}.primary{background:#116650;color:white;border-color:#116650}input,textarea{flex:1 1 130px}textarea{width:100%;resize:vertical}section,article{border:1px solid #e0e5df;border-radius:14px;background:white;padding:20px;margin:12px 0}aside{width:215px;flex-shrink:0}aside button{display:block;text-align:left;width:100%;border:none;background:transparent;overflow-wrap:anywhere}aside .active{color:#135e4c;background:#dfede6}aside small{display:block;padding:12px}.layout{display:flex;gap:32px}.content{flex:1;min-width:0}nav{margin:14px 0 20px}article{overflow-wrap:anywhere}article p{white-space:pre-wrap;margin-top:10px}article .line+div{margin-top:12px}.chip{display:inline-block;font-size:13px;padding:3px 9px;margin:4px 6px 0 0;border-radius:6px;color:#176350;background:#e7f3ed}.attr{background:#f3f4f0;color:#46544f}.private{color:#87591a;background:#fbefd5}form .line,form textarea{margin:8px 0}footer{justify-content:flex-end;margin-top:18px}.error{color:#a03420}section.editor{border-top:4px solid #176350}button.mini{padding:5px 10px;font-size:13px}.center{text-align:center;padding:50px 12px} [v-cloak]{display:none}
 @media(max-width:720px){.layout{display:block}aside{width:100%;display:flex;overflow:auto;margin-bottom:20px}aside button{width:auto;white-space:nowrap;padding:8px!important}aside small,h1 small{display:none}header{height:68px;margin-bottom:12px}section,article{padding:14px}button{padding:8px}form .line input{flex-basis:100px}}
 .people{margin:12px 0}.people summary{cursor:pointer;padding:8px}.gallery{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,260px),1fr));gap:16px;align-items:start}.gallery article{margin:0;padding:0 14px 14px;min-width:0;overflow:hidden;box-shadow:0 3px 8px #182c2310}.poster{border:0;padding:0;width:calc(100% + 28px);margin:0 -14px 12px;position:relative;display:grid;place-items:center;aspect-ratio:16/10;border-radius:0;background:linear-gradient(145deg,#142f2c,#326758);color:#e3f6e9;overflow:hidden}.poster img{width:100%;height:100%;object-fit:contain;position:absolute;background:#172524}.poster strong{font:600 21px monospace;letter-spacing:1px}.poster span{position:absolute;left:10px;bottom:10px;color:white;background:#101f1ddd;border-radius:5px;font:12px system-ui;padding:4px 7px}.gallery h3{font-size:15px;line-height:1.55}.brief{font-size:13px;color:#537366;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}.gallery article.open{grid-column:1/-1}.open .poster{max-height:420px}.gallery article:not(.open) h3{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.filters{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(min(160px,100%),1fr))}.filters label{font-size:13px;color:#4c685e}.filters input,.filters select{font-size:14px;display:block;width:100%;margin-top:4px}.people>button{overflow-wrap:anywhere}
 </style>
 <main id="app" v-cloak>
 <header><h1>拾藏 <small>Kollection __VERSION__</small></h1><button v-if="token" class="mini" @click="panel=!panel">索引影片</button><button v-if="token" @click="lock">立即锁定</button><button class="primary" @click="begin()" :disabled="edit||auth">＋ 新建收藏</button></header>
@@ -18,11 +19,25 @@
 <div class="line"><button @click="analyze(0)" :disabled="busy||!roots.includes(root)">分析此目录待处理视频</button><button v-if="analyzing" @click="stop=true">本文件结束后停止</button></div>
 <small>批量分析使用已索引目录，跳过已有参数的文件。请先重扫更新过的目录。</small>
 </section>
-<p role="status" v-if="token&&progress">{{progress}}</p><div class="layout"><aside><button :class="{active:!tag}" @click="selectActor(0)">全部收藏</button><details v-if="token&&actors.length" class="people"><summary>演员库 · {{actors.length}}</summary><input placeholder="筛选演员" autocomplete="off" v-model="personSearch" style="width:100%"><button v-for="a in actors.filter(a=>a.Name.includes(personSearch))" :class="{active:actor===a.ID}" @click="selectActor(a.ID)">{{a.Name}} · {{a.Count}}</button></details><small>标签目录</small>
+<p role="status" v-if="token&&progress">{{progress}}</p><div class="layout"><aside><button :class="{active:!tag}" @click="resetFilters">全部收藏</button><details v-if="token&&actors.length" class="people"><summary>演员库 · {{actors.length}}</summary><input placeholder="筛选演员" autocomplete="off" v-model="personSearch" style="width:100%"><button v-for="a in actors.filter(a=>a.Name.includes(personSearch))" :class="{active:actor===a.ID}" @click="selectActor(a.ID)">{{a.Name}} · {{a.Count}}</button></details><small>标签目录</small>
 <button v-for="p in paths" :key="p" :title="p" :class="{active:tag===p}" :style="{paddingLeft:12+14*(p.split('/').length-1)+'px'}" @click="filter(p)">{{p.split('/').pop()}}</button></aside>
 <div class="content">
 <div class="line"><h2 class="grow">{{tag||'全部收藏'}}</h2><small>{{total}} 条收藏</small></div>
-<button v-if="actor" @click="selectActor(0)">演员 · {{actors.find(a=>a.ID===actor)?.Name}} ×</button><nav><input type="search" placeholder="搜索标题、标签、属性、关联对象或路径" autocomplete="off" v-model="q" @input="filter(tag)"><button v-if="token" type="button" :class="{primary:wall}" :aria-pressed="wall" @click="wall=!wall;expanded=0;filter(tag)">{{wall?'列表视图':'海报墙'}}</button></nav>
+<button v-if="actor" @click="selectActor(0)">演员 · {{actors.find(a=>a.ID===actor)?.Name}} ×</button><nav><input type="search" placeholder="搜索标题、标签、属性、关联对象或路径" autocomplete="off" v-model="q" @input="filter(tag)"><button :class="{primary:active}" type="button" @click="advanced=!advanced">{{active?'组合筛选中':'组合筛选'}}</button><button v-if="token" type="button" :class="{primary:wall}" :aria-pressed="wall" @click="wall=!wall;expanded=0;filter(tag)">{{wall?'列表视图':'海报墙'}}</button></nav>
+<section v-if="advanced"><form style="display:block" @submit.prevent="applyFilters">
+<div class="filters">
+<label>包含标签<select v-model="pending.Tag"><option value="">不限</option><option v-for="p in paths">{{p}}</option></select></label>
+<label>排除标签<select v-model="pending.Exclude"><option value="">不限</option><option v-for="p in paths">{{p}}</option></select></label>
+<label v-if="token">演员<select v-model="pending.Actor"><option :value="0">不限</option><option v-for="a in actors" :value="a.ID">{{a.Name}}</option></select></label>
+<label>片商<input placeholder="片商关键词" v-model.trim="pending.Studio" autocomplete="off"></label>
+<label>发行年份起<input type="number" min="1" max="9999" v-model="pending.From"></label>
+<label>发行年份止<input type="number" min="1" max="9999" v-model="pending.To"></label>
+<label>封面<select v-model="pending.Cover"><option value="">不限</option><option value="yes">已有封面</option><option value="no">缺少封面</option></select></label>
+<label>编码<select v-model="pending.Codec"><option value="">不限</option><option value="hevc">H.265</option><option value="h264">H.264</option><option value="av1">AV1</option><option value="vp9">VP9</option></select></label>
+<label>最低像素宽度<input type="number" min="0" placeholder="例如 7680" v-model="pending.Width"></label>
+<label>最低帧率<input type="number" min="0" step="any" placeholder="例如 59.94" v-model="pending.FPS"></label>
+<label>文件状态<select v-model="pending.Status"><option value="">不限</option><option value="online">上次扫描存在</option><option value="missing">文件缺失</option><option value="offline">目录离线</option><option value="todo">未分析</option></select></label>
+</div><footer><button type="button" @click="resetFilters">清空条件</button><button class="primary">应用筛选</button></footer></form></section>
 <section class="editor" v-if="edit"><form @submit.prevent="add" autocomplete="off">
 <div class="line"><h3 class="grow">{{draft.ID?'编辑收藏 #'+draft.ID:'新建收藏'}}</h3><small>{{draft.Private?'私密库':'普通库'}}</small></div>
 <div class="line"><input required placeholder="标题" v-model="draft.Title"><input placeholder="标签，如 影视/纪录片 摄影" v-model="draft.Tags"></div>
@@ -125,6 +140,15 @@ Vue.createApp({setup(){
   }catch{if(g===generation)report.value='扫描失败。请检查路径、权限、目录重叠或解锁状态。'}
   finally{if(g===generation)busy.value=false}
  }
+ function blank(){return {Actor:0,Tag:'',Exclude:'',Studio:'',Cover:'',Codec:'',Status:'',From:'',To:'',Width:'',FPS:''}}
+ const advanced=ref(false),pending=ref(blank()),criteria=ref({}),active=ref(false)
+ function applyFilters(){
+  const {Tag,Actor,...c}=pending.value
+  for(const k of ['From','To','Width','FPS'])c[k]=Number(c[k])||0
+  if(c.To&&c.From>c.To){msg.value='起始年份不能晚于截止年份';return}
+  actor.value=Actor;criteria.value=c;active.value=!!(Actor||Tag||Object.values(c).some(Boolean));filter(Tag)
+ }
+ function resetFilters(){pending.value=blank();criteria.value={};active.value=false;actor.value=0;q.value='';filter('')}
  const wall=ref(false),expanded=ref(0)
  const covers=ref({}),coverMessage=ref('')
  function release(){for(const url of Object.values(covers.value))URL.revokeObjectURL(url);covers.value={}}
@@ -158,7 +182,7 @@ Vue.createApp({setup(){
  const actors=ref([]),actor=ref(0),cast=ref(''),personSearch=ref('')
  function selectActor(id){actor.value=id;q.value='';filter('')}
  const tag=ref(''),paths=ref([]),total=ref(0),offset=ref(0)
- function filter(p){tag.value=p;offset.value=0;refresh()}
+ function filter(p){pending.value.Tag=tag.value=p;pending.value.Actor=actor.value;offset.value=0;refresh()}
  function begin(i){coverMessage.value=provider.value=feedback.value=cast.value='';draft.value=i?JSON.parse(JSON.stringify(i)):{Title:'',Tags:tag.value,Note:'',Private:!!token.value,Fields:[],Links:[]};edit.value=true;msg.value=''}
  function clear(){edit.value=false;draft.value={};msg.value=''}
  let generation=0,timer,seq=0
@@ -167,13 +191,13 @@ Vue.createApp({setup(){
  if(!r.ok)throw Error()
  return r.status===204?null:r.json()
  }
- function reset(){wall.value=false;expanded.value=0;release();coverMessage.value='';
+ function reset(){pending.value=blank();criteria.value={};active.value=advanced.value=false;wall.value=false;expanded.value=0;release();coverMessage.value='';
  provider.value=feedback.value='';actors.value=[];actor.value=0;cast.value=personSearch.value='';analyzing.value=false;stop.value=true;progress.value=root.value=report.value='';roots.value=[];panel.value=busy.value=false;tag.value='';paths.value=[];total.value=offset.value=0;generation++;clearTimeout(timer);token.value=pw.value=q.value=msg.value='';rows.value=[];draft.value={};edit.value=auth.value=false
  }
  function arm(){clearTimeout(timer);if(token.value)timer=setTimeout(lock,595000)}
  async function refresh(){
  const n=++seq,g=generation
- try{const data=await api('list',{Query:q.value,Wall:wall.value,Actor:actor.value,Tag:tag.value,Offset:offset.value});if(g===generation&&n===seq){actors.value=data.Actors||[];roots.value=data.Roots||[];release();rows.value=data.Items;for(const i of rows.value)if(i.Private&&i.HasCover)cover(i);total.value=data.Total;paths.value=[...new Set(data.Tags)].sort();msg.value='';arm()}}
+ try{const data=await api('list',{Query:q.value,Criteria:criteria.value,Wall:wall.value,Actor:actor.value,Tag:tag.value,Offset:offset.value});if(g===generation&&n===seq){actors.value=data.Actors||[];roots.value=data.Roots||[];release();rows.value=data.Items;for(const i of rows.value)if(i.Private&&i.HasCover)cover(i);total.value=data.Total;paths.value=[...new Set(data.Tags)].sort();msg.value='';arm()}}
  catch{if(g===generation&&n===seq){reset();msg.value='读取失败或会话已过期，请重试。'}}
  }
  function lock(){const t=token.value;reset();if(t)api('lock',{},t).catch(()=>{});refresh()}
@@ -194,6 +218,6 @@ Vue.createApp({setup(){
  addEventListener('keydown',e=>{if((e.ctrlKey&&e.shiftKey&&e.code==='KeyL')||(e.altKey&&e.code==='KeyK')){e.preventDefault();if(token.value||auth.value)lock();else{edit.value=false;draft.value={};auth.value=true}}})
  addEventListener('pagehide',()=>{const t=token.value;reset();if(t)api('lock',{},t).catch(()=>{})})
  addEventListener('pageshow',()=>refresh());refresh()
- return {product,wall,expanded,cover,covers,coverMessage,provider,metadata,feedback,actors,actor,personSearch,cast,selectActor,suggest,analyze,describe,stop,progress,analyzing,scan,size,roots,panel,root,busy,report,begin,clear,filter,tag,paths,total,offset,q,rows,draft,edit,pw,auth,token,msg,add,refresh,lock,unlock}
+ return {advanced,pending,active,applyFilters,resetFilters,product,wall,expanded,cover,covers,coverMessage,provider,metadata,feedback,actors,actor,personSearch,cast,selectActor,suggest,analyze,describe,stop,progress,analyzing,scan,size,roots,panel,root,busy,report,begin,clear,filter,tag,paths,total,offset,q,rows,draft,edit,pw,auth,token,msg,add,refresh,lock,unlock}
 }}).mount('#app')
 </script></html>

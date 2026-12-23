@@ -47,6 +47,7 @@ type Item struct{
  Private bool
 }
 type Request struct{
+ Criteria Criteria
  Wall bool
  Actor int64
  Cursor,VideoID int64
