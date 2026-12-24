@@ -38,6 +38,8 @@ func merge(db *sql.DB,r Request)error{
   "INSERT OR IGNORE INTO fields SELECT ?1,name,kind,value FROM fields WHERE item=?2",
   "UPDATE items SET rev=rev+1 WHERE id IN (SELECT item FROM links WHERE target=?2) AND id<>?1",
   "INSERT OR IGNORE INTO links SELECT CASE WHEN item=?2 THEN ?1 ELSE item END,role,CASE WHEN target=?2 THEN ?1 ELSE target END FROM links WHERE (item=?2 OR target=?2) AND item<>?1 AND target<>?1",
+  "UPDATE watched SET item=?1 WHERE item=?2",
+  "UPDATE personal SET item=?1 WHERE item=?2",
   "UPDATE videos SET item=?1 WHERE item=?2",
   "UPDATE groups_media SET item=?1 WHERE item=?2",
   "UPDATE artwork SET item=?1 WHERE item=?2",

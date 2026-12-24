@@ -12,9 +12,9 @@ import (
 
 type Field struct{ Name, Kind, Value string }
 type Link struct{ Role string; Target int64; Title string }
-type Criteria struct{ Exclude,Studio,Cover,Codec,Status string; From,To,Width int; FPS float64 }
+type Criteria struct{ Favorite bool;Rating int;State string; Exclude,Studio,Cover,Codec,Status string; From,To,Width int; FPS float64 }
 type Actor struct{ ID int64; Name string; Count int }
-type Result struct{ Actors []Actor; Roots []string; Items []Item; Tags []string; Total int }
+type Result struct{ Selected []Selection; Actors []Actor; Roots []string; Items []Item; Tags []string; Total int }
 var invalid=errors.New("invalid or stale item")
 
 func tags(raw string)([]string,error){
@@ -147,19 +147,29 @@ func collect(db *sql.DB,private bool,r Request,out *Result)error{
  AND (?12='' OR (?12='online' AND v.missing=0 AND z.offline=0) OR (?12='offline' AND z.offline=1) OR (?12='missing' AND v.missing=1 AND z.offline=0) OR (?12='todo' AND t.path IS NULL))
  ))`
  args:=[]any{r.Tag,r.Query,r.Actor,c.Exclude,c.Studio,c.From,c.To,c.Cover,c.Codec,c.Width,c.FPS,c.Status}
+ if c.Favorite{filter+=" AND (EXISTS(SELECT 1 FROM personal WHERE item=i.id AND favorite=1) OR (NOT EXISTS(SELECT 1 FROM personal WHERE item=i.id) AND EXISTS(SELECT 1 FROM membership WHERE item=i.id AND path='收藏')))"}
+ if c.Rating>0{filter+=" AND EXISTS(SELECT 1 FROM personal WHERE item=i.id AND rating>=?)";args=append(args,c.Rating)}
+ if c.State!=""{filter+=" AND EXISTS(SELECT 1 FROM personal WHERE item=i.id AND state=?)";args=append(args,c.State)}
+ if r.Op=="matches"{
+  hits,e:=db.Query("SELECT i.id,i.rev"+filter+" ORDER BY i.id",args...);if e!=nil{return e};defer hits.Close()
+  for hits.Next(){var v Selection;if e=hits.Scan(&v.ID,&v.Rev);e!=nil{return e};out.Selected=append(out.Selected,v)}
+  return hits.Err()
+ }
  var count int
  if e=db.QueryRow("SELECT count(*)"+filter,args...).Scan(&count);e!=nil{return e}
  offset:=max(0,r.Offset-out.Total);out.Total+=count
  if offset>=count||len(out.Items)>=30{return nil}
- rows,e=db.Query(`SELECT i.id,i.rev,i.title,i.tags,i.note,EXISTS(SELECT 1 FROM artwork WHERE item=i.id),
- (SELECT json_group_array(json_object('ID',v.rowid,'Info',json(t.info),'Path',v.path,'Bytes',v.bytes,'Missing',json(CASE WHEN v.missing THEN 'true' ELSE 'false' END),'Offline',json(CASE WHEN r.offline THEN 'true' ELSE 'false' END))) FROM videos v JOIN roots r ON r.path=v.root LEFT JOIN technical t ON t.path=v.path AND t.bytes=v.bytes AND t.stamp=v.mtime WHERE v.item=i.id),
+ rows,e=db.Query(`SELECT i.id,i.rev,i.title,i.tags,i.note,
+ coalesce((SELECT rating FROM personal WHERE item=i.id),0),coalesce((SELECT state FROM personal WHERE item=i.id),''),coalesce((SELECT favorite FROM personal WHERE item=i.id),EXISTS(SELECT 1 FROM membership WHERE item=i.id AND path='收藏')),
+ (SELECT json_group_array(stamp) FROM (SELECT stamp FROM watched WHERE item=i.id ORDER BY rowid DESC LIMIT 50)),EXISTS(SELECT 1 FROM artwork WHERE item=i.id),
+ (SELECT json_group_array(json_object('Label',coalesce((SELECT label FROM variants WHERE video=v.rowid),''),'ID',v.rowid,'Info',json(t.info),'Path',v.path,'Bytes',v.bytes,'Missing',json(CASE WHEN v.missing THEN 'true' ELSE 'false' END),'Offline',json(CASE WHEN r.offline THEN 'true' ELSE 'false' END))) FROM videos v JOIN roots r ON r.path=v.root LEFT JOIN technical t ON t.path=v.path AND t.bytes=v.bytes AND t.stamp=v.mtime WHERE v.item=i.id),
  (SELECT json_group_array(json_object('Name',name,'Kind',kind,'Value',value)) FROM (SELECT * FROM fields WHERE item=i.id ORDER BY rowid)),
- (SELECT json_group_array(json_object('Role',role,'Target',target,'Title',title)) FROM (SELECT l.role,l.target,t.title FROM links l JOIN items t ON t.id=l.target WHERE l.item=i.id ORDER BY l.rowid))`+filter+" ORDER BY i.id DESC LIMIT ?13 OFFSET ?14",append(args,30-len(out.Items),offset)...)
+ (SELECT json_group_array(json_object('Role',role,'Target',target,'Title',title)) FROM (SELECT l.role,l.target,t.title FROM links l JOIN items t ON t.id=l.target WHERE l.item=i.id ORDER BY l.rowid))`+filter+" ORDER BY i.id DESC LIMIT ? OFFSET ?",append(args,30-len(out.Items),offset)...)
  if e!=nil{return e};defer rows.Close()
  for rows.Next(){
-  i:=Item{Private:private};var a,b,v string
-  if e=rows.Scan(&i.ID,&i.Rev,&i.Title,&i.Tags,&i.Note,&i.HasCover,&v,&a,&b);e!=nil{return e}
-  if json.Unmarshal([]byte(v),&i.Videos)!=nil||json.Unmarshal([]byte(a),&i.Fields)!=nil||json.Unmarshal([]byte(b),&i.Links)!=nil{return invalid}
+  i:=Item{Private:private};var a,b,v,hist string
+  if e=rows.Scan(&i.ID,&i.Rev,&i.Title,&i.Tags,&i.Note,&i.Profile.Rating,&i.Profile.State,&i.Profile.Favorite,&hist,&i.HasCover,&v,&a,&b);e!=nil{return e}
+  if json.Unmarshal([]byte(hist),&i.Profile.History)!=nil||json.Unmarshal([]byte(v),&i.Videos)!=nil||json.Unmarshal([]byte(a),&i.Fields)!=nil||json.Unmarshal([]byte(b),&i.Links)!=nil{return invalid}
   out.Items=append(out.Items,i)
  }
  return rows.Err()

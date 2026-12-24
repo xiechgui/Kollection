@@ -12,16 +12,25 @@ import (
  "time"
 )
 
-const mediaDDL=`CREATE TABLE IF NOT EXISTS aliases(name TEXT PRIMARY KEY,item INTEGER NOT NULL);
+const mediaDDL=`CREATE TABLE IF NOT EXISTS disabled(name TEXT PRIMARY KEY COLLATE NOCASE);
+CREATE TABLE IF NOT EXISTS personal(item INTEGER PRIMARY KEY,rating INTEGER,favorite INTEGER,state TEXT);
+CREATE TABLE IF NOT EXISTS watched(item INTEGER,stamp TEXT);
+CREATE INDEX IF NOT EXISTS watched_item ON watched(item);
+CREATE TABLE IF NOT EXISTS fingerprints(video INTEGER PRIMARY KEY,bytes INTEGER,stamp INTEGER,hash TEXT);
+CREATE TABLE IF NOT EXISTS variants(video INTEGER PRIMARY KEY,label TEXT);
+CREATE TABLE IF NOT EXISTS volumes(root TEXT PRIMARY KEY,guid TEXT);
+CREATE TABLE IF NOT EXISTS jobs(id INTEGER PRIMARY KEY,kind TEXT,root TEXT,state TEXT,cursor INTEGER,done INTEGER,failed INTEGER);
+CREATE TABLE IF NOT EXISTS aliases(name TEXT PRIMARY KEY,item INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS artwork(item INTEGER PRIMARY KEY,data BLOB NOT NULL);
 CREATE TABLE IF NOT EXISTS roots(path TEXT PRIMARY KEY, offline INTEGER DEFAULT 0);
  CREATE TABLE IF NOT EXISTS videos(path TEXT PRIMARY KEY,root TEXT,item INTEGER,bytes INTEGER,mtime INTEGER,missing INTEGER DEFAULT 0);
+ CREATE INDEX IF NOT EXISTS video_bytes ON videos(bytes);
  CREATE INDEX IF NOT EXISTS video_item ON videos(item);
  CREATE INDEX IF NOT EXISTS video_root ON videos(root);
  CREATE TABLE IF NOT EXISTS technical(path TEXT PRIMARY KEY,bytes INTEGER,stamp INTEGER,info TEXT);
  CREATE TABLE IF NOT EXISTS groups_media(code TEXT PRIMARY KEY,item INTEGER);`
 
-type Video struct{ ID int64; Info *StreamInfo; Path string; Bytes,Modified int64; Missing,Offline bool }
+type Video struct{ Label string; ID int64; Info *StreamInfo; Path string; Bytes,Modified int64; Missing,Offline bool }
 type candidate struct{ Video; Code,Title,Quality string; Star bool }
 type Summary struct{ Found,Added,Changed,Unchanged,Missing,Created int; Offline bool }
 var idPattern=regexp.MustCompile(`(?i)(?:^|[^a-z0-9])([0-9]{0,2}[a-z]{2,12})[-_ ]([0-9]{3,6})(?:[^0-9]|$)`)
@@ -104,6 +113,7 @@ func syncFiles(ctx context.Context,db *sql.DB,root string,files []candidate)(Sum
  }
  rows.Close();if e=rows.Err();e!=nil{return s,e}
  if _,e=tx.Exec("INSERT INTO roots(path) VALUES(?) ON CONFLICT(path) DO UPDATE SET offline=0",root);e!=nil{return s,e}
+ if e=bindRoot(tx,root);e!=nil{return s,e}
  old:=map[string]Video{}
  rows,e=tx.Query("SELECT path,bytes,mtime,missing FROM videos WHERE root=?",root);if e!=nil{return s,e}
  for rows.Next(){var v Video;if e=rows.Scan(&v.Path,&v.Bytes,&v.Modified,&v.Missing);e!=nil{rows.Close();return s,e};old[strings.ToLower(v.Path)]=v}

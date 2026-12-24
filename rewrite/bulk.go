@@ -4,7 +4,7 @@ import("database/sql";"strings")
 
 type Selection struct{ID,Rev int64}
 func batch(db *sql.DB,r Request)error{
- if len(r.Selected)==0||len(r.Selected)>30{return invalid}
+ if len(r.Selected)==0{return invalid}
  plus,e:=tags(r.AddTags);if e!=nil{return e}
  minus,e:=tags(r.RemoveTags);if e!=nil{return e}
  key:=strings.TrimSpace(r.Key)

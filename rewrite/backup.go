@@ -11,7 +11,7 @@ import(
 )
 
 // Use a fresh SQLCipher connection for private snapshots. Do not export plaintext.
-var tables=[]string{"items","membership","fields","links","aliases","roots","videos","groups_media","technical","artwork"}
+var tables=[]string{"items","membership","fields","links","aliases","roots","videos","groups_media","technical","artwork","volumes","variants","fingerprints","personal","watched","disabled"}
 func copyLibrary(src,dst *sql.DB)error{
  from,e:=src.Begin();if e!=nil{return e};defer from.Rollback()
  var check string
@@ -19,9 +19,10 @@ func copyLibrary(src,dst *sql.DB)error{
  var version int
  if e=from.QueryRow("PRAGMA user_version").Scan(&version);e!=nil||version!=1{return invalid}
  tx,e:=dst.Begin();if e!=nil{return e};defer tx.Rollback()
- if _,e=tx.Exec("PRAGMA defer_foreign_keys=ON; DELETE FROM idx");e!=nil{return e}
+ if _,e=tx.Exec("PRAGMA defer_foreign_keys=ON; DELETE FROM jobs; DELETE FROM idx");e!=nil{return e}
  for n:=len(tables)-1;n>=0;n--{if _,e=tx.Exec("DELETE FROM "+tables[n]);e!=nil{return e}}
  for _,name:=range tables{
+  if name=="volumes"||name=="variants"||name=="fingerprints"||name=="personal"||name=="watched"||name=="disabled"{var n int;if e=from.QueryRow("SELECT count(*) FROM sqlite_master WHERE name=?",name).Scan(&n);e!=nil{return e};if n==0{continue}}
   cols:="rowid,*";if name=="items"{cols="*"}
   rows,err:=from.Query("SELECT "+cols+" FROM "+name+" ORDER BY rowid");if err!=nil{return err}
   columns,err:=rows.Columns();if err!=nil{rows.Close();return err}

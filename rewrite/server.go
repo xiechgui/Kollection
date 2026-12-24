@@ -29,12 +29,16 @@ type Session struct{ db *sql.DB; until time.Time }
 type Library struct{
  sync.Mutex
  cancel context.CancelFunc
+ selections map[string][]Selection
+ worker string
  owner string
  folder string
  public *sql.DB
  sessions map[string]Session
 }
+type Personal struct{Rating int;Favorite bool;State string;History []string}
 type Item struct{
+ Profile Personal
  ID int64
  Title, Tags, Note string
  Rev int64
@@ -47,6 +51,8 @@ type Item struct{
  Private bool
 }
 type Request struct{
+ All bool
+ Kind string
  Snapshot string
  Selected []Selection
  AddTags,RemoveTags,Key,Value,Note string
@@ -80,6 +86,8 @@ func newLibrary(folder string)(*Library,error){
  return &Library{folder:folder,public:db,sessions:map[string]Session{}},nil
 }
 func(l *Library) lock(token string){
+ delete(l.selections,token)
+ if l.worker==token{l.worker=""}
  if l.owner==token&&l.cancel!=nil{l.cancel()}
  if s,ok:=l.sessions[token];ok{delete(l.sessions,token);s.db.Close()}
 }
@@ -100,6 +108,7 @@ func(l *Library) unlock(password string,create bool)(string,error){
  if db.QueryRow("PRAGMA cipher_version").Scan(&v)!=nil||!strings.HasPrefix(v,"4.22."){db.Close();return "",errors.New("cipher")}
  if !create{var n int;e=db.QueryRow("SELECT count(*) FROM items").Scan(&n)};if e==nil{e=schema(db)}
  if e!=nil{db.Close();return "",e}
+ if l.worker==""&&l.cancel==nil{reconnect(db)}
  var b [32]byte
  if _,e=rand.Read(b[:]);e!=nil{db.Close();return "",e}
  token:=hex.EncodeToString(b[:])
@@ -121,17 +130,39 @@ func(l *Library) api(w http.ResponseWriter,r *http.Request){
   l.lock(t);json.NewEncoder(w).Encode(token);return
  }
  if t!=""&&!ok{fail();return}
- if ok{s.until=time.Now().Add(idle);l.sessions[t]=s}
+ if ok&&req.Op!="jobStatus"{s.until=time.Now().Add(idle);l.sessions[t]=s}
+ if req.Op=="personal"{
+  if !ok||saveProfile(s.db,req)!=nil{fail();return};w.WriteHeader(204);return
+ }
+ if req.Op=="stats"{if !ok{fail();return};o,e:=overview(s.db);if e!=nil{fail();return};json.NewEncoder(w).Encode(o);return}
+ if req.Op=="duplicates"{if !ok{fail();return};out,e:=duplicates(s.db);if e!=nil{fail();return};json.NewEncoder(w).Encode(out);return}
+ if req.Op=="variant"{if !ok||len(req.Value)>200{fail();return};_,e:=s.db.Exec("INSERT OR REPLACE INTO variants SELECT rowid,? FROM videos WHERE rowid=?",strings.TrimSpace(req.Value),req.VideoID);if e!=nil{fail();return};w.WriteHeader(204);return}
+ if req.Op=="drives"{if !ok||l.cancel!=nil||l.worker!=""{fail();return};reconnect(s.db);w.WriteHeader(204);return}
+ if strings.HasPrefix(req.Op,"job"){
+  if !ok{fail();return};j,e:=l.job(t,req);if e!=nil{w.WriteHeader(409);return};json.NewEncoder(w).Encode(j);return
+ }
+ if l.worker!=""&&(req.Op=="scan"||req.Op=="analyze"||req.Op=="restore"){w.WriteHeader(409);return}
  if req.Op=="backups"||req.Op=="backup"||req.Op=="restore"{
   names,e:=l.backups(t,req);if e!=nil{w.WriteHeader(409);return}
   json.NewEncoder(w).Encode(names);return
  }
+ if req.Op=="plugins"||req.Op=="toggle"{
+  if !ok{fail();return}
+  if req.Op=="toggle"{
+   if !providerID.MatchString(req.Provider){fail();return}
+   q:="DELETE FROM disabled WHERE name=?";if req.Replace{q="INSERT OR IGNORE INTO disabled VALUES(?)"}
+   if _,e:=s.db.Exec(q,req.Provider);e!=nil{fail();return}
+  }
+  json.NewEncoder(w).Encode(plugins(s.db));return
+ }
+ if req.Provider!=""&&(req.Op=="metadata"||req.Op=="cacheCover")&&(!ok||!enabled(s.db,req.Provider)){fail();return}
  if req.Op=="cover"||req.Op=="cacheCover"{
   if !ok{fail();return}
   data,e:=l.cover(t,req);if e!=nil{w.WriteHeader(404);return}
   w.Header().Set("Content-Type","image/jpeg");w.Write(data);return
  }
- if req.Op=="batch"{if !ok||batch(s.db,req)!=nil{w.WriteHeader(409);return};w.WriteHeader(204);return}
+ if req.Op=="matches"{if !ok{fail();return};out:=Result{Selected:[]Selection{}};if collect(s.db,true,req,&out)!=nil{fail();return};if l.selections==nil{l.selections=map[string][]Selection{}};l.selections[t]=out.Selected;json.NewEncoder(w).Encode(out.Selected);return}
+ if req.Op=="batch"{if req.All{req.Selected=l.selections[t]};if !ok||batch(s.db,req)!=nil{w.WriteHeader(409);return};w.WriteHeader(204);return}
  if req.Op=="play"||req.Op=="locate"{if !ok||launch(s.db,req.VideoID,req.Op)!=nil{fail();return};w.WriteHeader(204);return}
  if req.Op=="aliases"||req.Op=="merge"{
   if !ok||l.cancel!=nil{fail();return}
@@ -193,5 +224,6 @@ func main(){
   default:w.WriteHeader(404)
   }
  })}
- if server.Serve(ln)!=nil{panic("server stopped")}
+ if len(os.Args)<2||os.Args[1]!="--headless"{go desktop(&server,"http://"+host,len(os.Args)<2||os.Args[1]!="--tray")}
+ if e:=server.Serve(ln);e!=nil&&e!=http.ErrServerClosed{panic("server stopped")}
 }

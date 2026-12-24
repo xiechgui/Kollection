@@ -26,6 +26,7 @@ var providerID=regexp.MustCompile("^[a-zA-Z0-9_-]{1,48}$")
 var validCode=regexp.MustCompile("^[A-Za-z0-9]{2,20}-[0-9]{3,6}$")
 func provider(name string)(Provider,error){
  var p Provider
+ if name=="javbus"{return Provider{Name:name,URL:"https://www.javbus.com/{code}"},nil}
  if name=="fanza"{
   a,b:=os.Getenv("KOLLECTION_DMM_API_ID"),os.Getenv("KOLLECTION_DMM_AFFILIATE_ID")
   if a==""||b==""{return p,invalid}
@@ -83,7 +84,7 @@ func(l *Library) metadata(t string,r Request)(SourceReply,error){
  }else{
   p,err:=provider(r.Provider);if err!=nil{return result,err}
   if code!=r.Code{return result,invalid}
-  result.Name=r.Provider;result.Format=".json";if r.Provider=="fanza"{result.Format="fanza:"+code};result.Map=p.Map
+  result.Name=r.Provider;result.Format=".json";if r.Provider=="fanza"{result.Format="fanza:"+code};if r.Provider=="javbus"{result.Format="javbus:"+code};result.Map=p.Map
   l.Unlock()
   data,e=remote(context.Background(),p.URL,code,512<<10)
   l.Lock()
@@ -91,4 +92,28 @@ func(l *Library) metadata(t string,r Request)(SourceReply,error){
  }
  result.Body=string(data)
  return result,e
+}
+
+type Plugin struct{Name,Host string;Ready,Disabled bool}
+func plugins(db *sql.DB)[]Plugin{
+ names:=[]string{"javbus","fanza"}
+ exe,_:=os.Executable()
+ files,_:=os.ReadDir(filepath.Join(filepath.Dir(exe),"plugins"))
+ for _,v:=range files{
+  name:=strings.TrimSuffix(v.Name(),".json")
+  if !v.IsDir()&&name!=v.Name()&&providerID.MatchString(name)&&name!="javbus"&&name!="fanza"{names=append(names,name)}
+ }
+ out:=[]Plugin{}
+ for _,name:=range names{
+  cfg,e:=provider(name)
+  p:=Plugin{Name:name}
+  if u,err:=url.Parse(cfg.URL);e==nil&&err==nil&&u.Scheme=="https"&&u.Hostname()!=""&&strings.Contains(cfg.URL,"{code}"){p.Ready=true;p.Host=u.Hostname()}
+  p.Disabled=!enabled(db,name)
+  out=append(out,p)
+ }
+ return out
+}
+func enabled(db *sql.DB,name string)bool{
+ var n int
+ return db.QueryRow("SELECT count(*) FROM disabled WHERE name=? COLLATE NOCASE",name).Scan(&n)==nil&&n==0
 }
