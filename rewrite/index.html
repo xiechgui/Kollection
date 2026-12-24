@@ -317,7 +317,7 @@ Vue.createApp({setup(){
    const m=readSource(r);fillMissing(i,m,r.Name)
    cast.value=names([cast.value,...m.actors].join('、')).join('、')
    feedback.value='已补充空缺字段，请核对后保存。'
-  }catch{if(g===generation&&draft.value===i)feedback.value='没有匹配资料。请检查同目录文件、插件配置或编号。'}
+  }catch(e){if(g===generation&&draft.value===i)feedback.value=e.status===424?'请配置 KOLLECTION_DMM_API_ID 和 KOLLECTION_DMM_AFFILIATE_ID 后重启。':'没有匹配资料。请检查同目录文件、插件配置或编号。'}
  }
  const actors=ref([]),actor=ref(0),cast=ref(''),personSearch=ref('')
  function selectActor(id){actor.value=id;q.value='';filter('')}
@@ -328,7 +328,7 @@ Vue.createApp({setup(){
  let generation=0,timer,seq=0
  async function api(Op,data={},t=token.value){
  const r=await fetch('/api',{method:'POST',headers:{'Content-Type':'application/json','X-Session':t},body:JSON.stringify({Op,...data}),keepalive:Op==='lock'})
- if(!r.ok)throw Error()
+ if(!r.ok)throw Object.assign(Error(),{permanent:r.status===424||r.status===403,status:r.status})
  return r.status===204?null:r.json()
  }
  function reset(){clearBackup();patch.value={};closeDetail();bulk.value=false;picked.value=[];source.value=queue.value='';failed.value=[];cancelled.value=true;pending.value=blank();criteria.value={};active.value=advanced.value=false;wall.value=false;expanded.value=0;release();coverMessage.value='';

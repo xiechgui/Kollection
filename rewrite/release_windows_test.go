@@ -1,5 +1,5 @@
 package main
-import("testing";"path/filepath";"os";"bytes")
+import("testing";"strings";"path/filepath";"os";"bytes")
 func TestPrivateRoundTrip(t *testing.T){
  l,e:=newLibrary(t.TempDir());if e!=nil{t.Fatal(e)};defer l.public.Close()
  key:="test-only-credential"
@@ -32,4 +32,13 @@ func TestPrivateRoundTrip(t *testing.T){
  db=l.sessions[token].db
  if e=db.QueryRow("SELECT count(*) FROM items WHERE note=?",marker).Scan(&n);e!=nil||n!=2{t.Fatal(n,e)}
  if e=db.QueryRow("SELECT count(*) FROM aliases WHERE item=2").Scan(&n);e!=nil||n!=2{t.Fatal(n,e)}
+}
+
+func TestFanzaConfiguration(t *testing.T){
+ t.Setenv("KOLLECTION_DMM_API_ID","")
+ t.Setenv("KOLLECTION_DMM_AFFILIATE_ID","test-990")
+ if _,e:=provider("fanza");e==nil{t.Fatal("missing credential accepted")}
+ t.Setenv("KOLLECTION_DMM_API_ID","demo&encoded")
+ p,e:=provider("fanza")
+ if e!=nil||!strings.HasPrefix(p.URL,"https://api.dmm.com/affiliate/v3/ItemList?")||!strings.Contains(p.URL,"api_id=demo%26encoded")||!strings.Contains(p.URL,"site=FANZA")||!strings.Contains(p.URL,"keyword={code}"){t.Fatal("provider URL")}
 }

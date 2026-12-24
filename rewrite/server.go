@@ -154,7 +154,7 @@ func(l *Library) api(w http.ResponseWriter,r *http.Request){
   for rs.Next(){var x Link;if rs.Scan(&x.Role,&x.Target,&x.Title)!=nil{fail();return};titles=append(titles,x)}
   json.NewEncoder(w).Encode(map[string]any{"Entry":out.Items[0],"Incoming":titles,"Aliases":aliases});return
  }
- if req.Op=="metadata"{if !ok{fail();return};reply,e:=l.metadata(t,req);if e!=nil{w.WriteHeader(422);return};json.NewEncoder(w).Encode(reply);return}
+ if req.Op=="metadata"{if !ok{fail();return};if req.Provider=="fanza"{if _,err:=provider("fanza");err!=nil{w.WriteHeader(424);return}};reply,e:=l.metadata(t,req);if e!=nil{w.WriteHeader(422);return};json.NewEncoder(w).Encode(reply);return}
  if req.Op=="analyze"{if !ok{fail();return};reply,e:=l.analyze(t,req);if e!=nil{fail();return};json.NewEncoder(w).Encode(reply);return}
  if req.Op=="scan"{if !ok{fail();return};summary,e:=l.scan(t,req.Root);if e!=nil{w.WriteHeader(409);return};json.NewEncoder(w).Encode(summary);return}
  if req.Op=="add"||req.Op=="edit"{
