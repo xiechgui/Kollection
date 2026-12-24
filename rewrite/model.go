@@ -71,7 +71,7 @@ func save(db *sql.DB,i Item)error{
   r,err:=tx.Exec("INSERT INTO items(title,tags,note) VALUES(?,?,?)",i.Title,i.Tags,i.Note)
   if err!=nil{return err};i.ID,e=r.LastInsertId();if e!=nil{return e}
  }else{
-  r,err:=tx.Exec("UPDATE items SET title=?,tags=?,note=?,related=NULL,rev=rev+1 WHERE id=? AND rev=?",i.Title,i.Tags,i.Note,i.ID,i.Rev)
+  r,err:=tx.Exec("UPDATE items SET title=?,tags=?,note=?,related=NULL,rev=rev+1 WHERE id=? AND rev=? AND id NOT IN (SELECT item FROM trash)",i.Title,i.Tags,i.Note,i.ID,i.Rev)
   if err!=nil{return err};if n,_:=r.RowsAffected();n!=1{return invalid}
   for _,table:=range []string{"membership","fields","links"}{
    if _,e=tx.Exec("DELETE FROM "+table+" WHERE item=?",i.ID);e!=nil{return e}
@@ -93,7 +93,7 @@ func save(db *sql.DB,i Item)error{
  for _,name:=range i.Cast{
   name=strings.TrimSpace(name);if name==""||len(name)>256{return invalid}
   var target int64
-  err:=tx.QueryRow("SELECT id FROM items JOIN membership ON item=id WHERE path='人物/演员' AND (title=?1 OR id IN (SELECT item FROM aliases WHERE name=?1)) ORDER BY id LIMIT 1",name).Scan(&target)
+  err:=tx.QueryRow("SELECT id FROM items JOIN membership ON item=id WHERE path='人物/演员' AND id NOT IN (SELECT item FROM trash) AND (title=?1 OR id IN (SELECT item FROM aliases WHERE name=?1)) ORDER BY id LIMIT 1",name).Scan(&target)
   if err==sql.ErrNoRows{
    r,err:=tx.Exec("INSERT INTO items(title,tags,note) VALUES(?,'人物/演员','')",name);if err!=nil{return err}
    target,err=r.LastInsertId();if err!=nil{return err}
@@ -105,7 +105,7 @@ func save(db *sql.DB,i Item)error{
  for _,l:=range i.Links{
   l.Role=strings.TrimSpace(l.Role)
   if l.Target==i.ID||l.Role==""{return invalid}
-  r,err:=tx.Exec("INSERT INTO links SELECT ?,?,id FROM items WHERE id=?",i.ID,l.Role,l.Target)
+  r,err:=tx.Exec("INSERT INTO links SELECT ?,?,id FROM items WHERE id=? AND id NOT IN (SELECT item FROM trash)",i.ID,l.Role,l.Target)
   if err!=nil{return err};if n,_:=r.RowsAffected();n!=1{return invalid}
  }
  return tx.Commit()

@@ -1,7 +1,7 @@
 package main
 import("bytes";"context";"encoding/json";"os";"os/exec";"path/filepath";"strings";"syscall";"time")
-type bounded struct{bytes.Buffer}
-func(b *bounded)Write(p []byte)(int,error){if b.Len()+len(p)>524288{return 0,invalid};return b.Buffer.Write(p)}
+type bounded struct{data bytes.Buffer}
+func(b *bounded)Write(p []byte)(int,error){if b.data.Len()+len(p)>524288{return 0,invalid};return b.data.Write(p)}
 func pythonSource(name,code string)([]byte,error){
  dir,tool:=os.Getenv("KOLLECTION_PY_DIR"),os.Getenv("KOLLECTION_PYTHON")
  id:=strings.TrimPrefix(name,"py:")
@@ -15,6 +15,6 @@ func pythonSource(name,code string)([]byte,error){
  data,_:=json.Marshal(map[string]string{"code":code})
  cmd.Stdin=bytes.NewReader(data)
  var buf bounded;cmd.Stdout=&buf;cmd.WaitDelay=time.Second
- if e:=cmd.Run();e!=nil||!json.Valid(buf.Bytes()){return nil,invalid}
- return buf.Bytes(),nil
+ if e:=cmd.Run();e!=nil||!json.Valid(buf.data.Bytes()){return nil,invalid}
+ return buf.data.Bytes(),nil
 }

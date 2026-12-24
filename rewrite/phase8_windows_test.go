@@ -24,6 +24,9 @@ func TestLANAndTrash(t *testing.T){
  if e=save(db,Item{Title:"Recycle"});e!=nil{t.Fatal(e)}
  if e=recycle(db,Item{ID:1,Rev:1},true);e!=nil{t.Fatal(e)}
  var out Result;if e=collect(db,true,Request{},&out);e!=nil||out.Total!=0{t.Fatal(e)}
+ if save(db,Item{ID:1,Rev:2,Title:"Hidden edit"})==nil{t.Fatal("edited recycled item")}
+ if save(db,Item{Title:"Bad reference",Links:[]Link{{Role:"test",Target:1}}})==nil{t.Fatal("linked recycled item")}
+ if recycle(db,Item{ID:1,Rev:1},false)==nil{t.Fatal("stale undo")}
  if e=recycle(db,Item{ID:1,Rev:2},false);e!=nil{t.Fatal(e)}
  if e=collect(db,true,Request{},&out);e!=nil||out.Total!=1{t.Fatal(e)}
 }
@@ -35,6 +38,11 @@ func TestPythonReload(t *testing.T){
   b,e:=pythonSource("py:demo","TEST-999")
   if e!=nil||!strings.Contains(string(b),v+" TEST-999"){t.Fatal(e)}
  }
+}
+func TestPluginOutputLimit(t *testing.T){
+ var b bounded
+ if _,e:=b.Write([]byte("ok"));e!=nil{t.Fatal(e)}
+ if _,e:=b.Write(make([]byte,524288));e==nil||b.data.Len()!=2{t.Fatal("output limit")}
 }
 func TestLargeVault(t *testing.T){
  l,e:=newLibrary(t.TempDir());if e!=nil{t.Fatal(e)};defer l.public.Close()

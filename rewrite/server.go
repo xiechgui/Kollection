@@ -245,7 +245,7 @@ func main(){
  dir=filepath.Join(dir,"KollectionPreview")
  if os.MkdirAll(dir,0700)!=nil{panic("cannot create storage")}
  l,e:=newLibrary(dir);if e!=nil{panic("cannot open library")}
- ln,e:=net.Listen("tcp4","127.0.0.1:0");if e!=nil{panic("cannot listen")}
+ ln,e:=net.Listen("tcp4","127.0.0.1:5279");if e!=nil{ln,e=net.Listen("tcp4","127.0.0.1:0")};if e!=nil{panic("cannot listen")}
  host:=ln.Addr().String()
  fmt.Println("Kollection "+version+"   http://"+host)
  go func(){for range time.Tick(time.Second){l.expire()}}()

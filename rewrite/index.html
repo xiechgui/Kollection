@@ -111,7 +111,7 @@ article,section,aside{border-radius:12px}.gallery article{box-shadow:0 4px 14px 
 <p class="error" role="alert">{{msg}}</p>
 <div v-if="faces" class="faces"><button v-for="i in rows.filter(x=>x.Private)" @click="view(i.ID)"><img v-if="covers[i.ID]" :src="covers[i.ID]" alt="头像"><b v-else>{{i.Title.slice(0,1)}}</b><span>{{i.Title}}</span><small>{{actors.find(a=>a.ID===i.ID)?.Count||0}} 部作品</small></button></div><div v-else-if="grid" class="sheet"><table :style="{width:widths.reduce((a,b)=>a+b,0)+'px'}"><colgroup><col v-for="w in widths" :style="{width:w+'px'}"></colgroup>
 <thead><tr><th v-for="(name,k) in cols" @click="order(k)">{{name}}{{sort===k?(asc?' ↑':' ↓'):''}}<span @click.stop @pointerdown.prevent="resizeCol($event,k)"></span></th></tr></thead>
-<tbody><tr v-for="i in rows"><td><input v-if="bulk&&i.Private" type="checkbox" v-model="picked" :value="i.ID">{{i.Private?'私':'普'}} #{{i.ID}}</td><td :title="i.Title"><button class="localonly" @click="i.Private?view(i.ID):(!remote&&begin(i))">{{i.Title}}</button></td><td :title="i.Tags">{{i.Tags}}</td><td>{{i.Profile.Rating||'—'}}</td><td>{{i.Videos.length}}</td><td>{{size(i.Videos.reduce((a,v)=>a+v.Bytes,0))}}</td></tr></tbody></table></div>
+<tbody><tr v-for="i in rows"><td><input v-if="bulk&&i.Private" type="checkbox" v-model="picked" :value="i.ID">{{i.Private?'私':'普'}} #{{i.ID}}</td><td :title="i.Title"><span v-if="bin||(remote&&!i.Private)">{{i.Title}}</span><button v-else @click="i.Private?view(i.ID):begin(i)">{{i.Title}}</button></td><td :title="i.Tags">{{i.Tags}}</td><td>{{i.Profile.Rating||'—'}}</td><td>{{i.Videos.length}}</td><td>{{size(i.Videos.reduce((a,v)=>a+v.Bytes,0))}}</td></tr></tbody></table></div>
 <div v-else :class="{gallery:wall}"><article :class="{open:wall&&expanded===i.ID}" v-for="i in rows" :key="String(i.Private)+i.ID">
 <button v-if="wall" class="poster" :aria-expanded="expanded===i.ID" @click="expanded=expanded===i.ID?0:i.ID" :aria-label="'查看 '+i.Title">
 <img v-if="i.Private&&covers[i.ID]" :src="covers[i.ID]" alt="影片封面"><strong v-else>{{product(i)||'#'+i.ID}}</strong>
@@ -139,7 +139,7 @@ article,section,aside{border-radius:12px}.gallery article{box-shadow:0 4px 14px 
 <div class="line" v-if="!remote&&detail.Tags.includes('人物/演员')"><input placeholder="演员别名，用逗号分隔" autocomplete="off" v-model="aliases"><button class="localonly" @click="manage('aliases')">保存别名</button></div>
 <details v-if="!remote"><summary>合并重复收藏</summary><div class="line"><input type="number" min="1" v-model="other" placeholder="待移除的私密编号"><button class="localonly" @click="manage('merge')">核对合并</button></div></details><small class="error">{{detailMsg}}</small><p v-for="a in detail.Fields"><small>{{a.Name}}</small>　{{a.Value}}</p>
 <button class="chip" v-for="l in detail.Links" @click="view(l.Target)">{{l.Role}} · {{l.Title}}</button>
-<div v-for="v in detail.Videos" class="filebox"><b>{{size(v.Bytes)}}</b> {{v.Info?describe(v.Info):'未分析'}}<p>{{v.Path}}</p><img v-if="frames[v.ID]" :src="frames[v.ID]" alt="视频截图"><div class="line"><input type="number" min="0" step="1" placeholder="秒数，默认 1/4 处" v-model="seconds[v.ID]"><button class="localonly" :disabled="v.Offline||v.Missing" @click="frame(v,'capture')">截取预览</button><button class="localonly" v-if="frames[v.ID]" @click="frame(v,'poster')">设为封面</button></div><button class="localonly mini" @click="variant(v)">{{v.Label||'设置版本'}}</button><button class="localonly mini" :disabled="v.Offline||v.Missing" @click="launch(v,'play')">播放</button><button class="localonly mini" :disabled="v.Offline||v.Missing" @click="launch(v,'locate')">所在目录</button></div>
+<div v-for="v in detail.Videos" class="filebox"><b>{{size(v.Bytes)}}</b> {{v.Info?describe(v.Info):'未分析'}}<p>{{v.Path}}</p><img v-if="frames[v.ID]" :src="frames[v.ID]" alt="视频截图"><div class="line"><input type="number" min="0" step="1" v-if="!remote" placeholder="秒数，默认 1/4 处" v-model="seconds[v.ID]"><button class="localonly" :disabled="v.Offline||v.Missing" @click="frame(v,'capture')">截取预览</button><button class="localonly" v-if="frames[v.ID]" @click="frame(v,'poster')">设为封面</button></div><button class="localonly mini" @click="variant(v)">{{v.Label||'设置版本'}}</button><button class="localonly mini" :disabled="v.Offline||v.Missing" @click="launch(v,'play')">播放</button><button class="localonly mini" :disabled="v.Offline||v.Missing" @click="launch(v,'locate')">所在目录</button></div>
 <h3 v-if="incoming.length">关联作品 · {{incoming.length}}</h3>
 <button v-for="l in incoming" class="credit" @click="view(l.Target)">{{l.Title}}</button>
 </section></div></main>
@@ -331,7 +331,7 @@ const grid=ref(false),cols=['编号','标题','标签','评分','文件数','总
 function order(k){asc.value=k===sort.value?!asc.value:true;sort.value=k;remember('sort',k);remember('asc',asc.value);filter(tag.value)}
 function resizeCol(e,k){const x=e.clientX,w=widths.value[k],el=e.currentTarget;el.setPointerCapture(e.pointerId);el.onpointermove=m=>widths.value[k]=Math.max(72,Math.min(960,w+m.clientX-x));el.onlostpointercapture=()=>{el.onpointermove=null;remember('cols',widths.value)}}
 const faces=ref(false)
-function actorsView(){const next=!faces.value;grid.value=wall.value=false;resetFilters();faces.value=next;if(next)filter('人物/演员')}
+function actorsView(){const next=!faces.value;rows.value=[];bin.value=grid.value=wall.value=false;resetFilters();faces.value=next;if(next)filter('人物/演员')}
 async function avatar(event){
  const file=event.target.files?.[0],g=generation,d=detail.value
  if(!file)return
@@ -361,7 +361,7 @@ async function frame(v,Kind){
 const rules=ref({})
 async function rule(name,remove=false){
  if(remove){if(!confirm('移除收藏夹 '+name+'？不会删除收藏。'))return;await api('removeRule',{Key:name});await refresh();return}
- if(name){const r=JSON.parse(rules.value[name]);q.value=r.Query;pending.value={...blank(),...r.Criteria,Tag:r.Tag,Actor:r.Actor};wall.value=!!token.value&&r.Wall;faces.value=grid.value=false;sort.value=r.Sort;asc.value=r.Asc;applyFilters();return}
+ if(name){bin.value=false;const r=JSON.parse(rules.value[name]);q.value=r.Query;pending.value={...blank(),...r.Criteria,Tag:r.Tag,Actor:r.Actor};wall.value=!!token.value&&r.Wall;faces.value=grid.value=false;sort.value=r.Sort;asc.value=r.Asc;applyFilters();return}
  const Key=prompt('为当前已应用的筛选条件命名')?.trim()
  if(!Key||(Object.hasOwn(rules.value,Key)&&!confirm('覆盖同名条件？')))return
  await api('saveRule',{Key,Query:q.value,Tag:tag.value,Actor:actor.value,Criteria:criteria.value,Wall:wall.value,Sort:sort.value,Asc:asc.value});await refresh()
