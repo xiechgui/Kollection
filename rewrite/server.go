@@ -47,8 +47,15 @@ type Item struct{
  Private bool
 }
 type Request struct{
+ Snapshot string
+ Selected []Selection
+ AddTags,RemoveTags,Key,Value,Note string
+ Replace bool
  Criteria Criteria
  Wall bool
+ Aliases []string
+ Other,OtherRev int64
+ Focus int64
  Actor int64
  Cursor,VideoID int64
  Provider,Code string
@@ -115,10 +122,37 @@ func(l *Library) api(w http.ResponseWriter,r *http.Request){
  }
  if t!=""&&!ok{fail();return}
  if ok{s.until=time.Now().Add(idle);l.sessions[t]=s}
+ if req.Op=="backups"||req.Op=="backup"||req.Op=="restore"{
+  names,e:=l.backups(t,req);if e!=nil{w.WriteHeader(409);return}
+  json.NewEncoder(w).Encode(names);return
+ }
  if req.Op=="cover"||req.Op=="cacheCover"{
   if !ok{fail();return}
   data,e:=l.cover(t,req);if e!=nil{w.WriteHeader(404);return}
   w.Header().Set("Content-Type","image/jpeg");w.Write(data);return
+ }
+ if req.Op=="batch"{if !ok||batch(s.db,req)!=nil{w.WriteHeader(409);return};w.WriteHeader(204);return}
+ if req.Op=="play"||req.Op=="locate"{if !ok||launch(s.db,req.VideoID,req.Op)!=nil{fail();return};w.WriteHeader(204);return}
+ if req.Op=="aliases"||req.Op=="merge"{
+  if !ok||l.cancel!=nil{fail();return}
+  var e error
+  if req.Op=="merge"{e=merge(s.db,req)}else{e=setAliases(s.db,req)}
+  if e!=nil{w.WriteHeader(409);return}
+  w.WriteHeader(204);return
+ }
+ if req.Op=="detail"{
+  if !ok||req.Focus<1{fail();return}
+  out:=Result{}
+  if e:=collect(s.db,true,Request{Focus:req.Focus},&out);e!=nil||len(out.Items)!=1{fail();return}
+  var aliases []string
+  ar,e:=s.db.Query("SELECT name FROM aliases WHERE item=? ORDER BY name",req.Focus);if e!=nil{fail();return}
+  for ar.Next(){var name string;if ar.Scan(&name)==nil{aliases=append(aliases,name)}};ar.Close()
+  var titles []Link
+  rs,e:=s.db.Query("SELECT l.role,i.id,i.title FROM links l JOIN items i ON i.id=l.item WHERE l.target=? ORDER BY i.id DESC",req.Focus)
+  if e!=nil{fail();return}
+  defer rs.Close()
+  for rs.Next(){var x Link;if rs.Scan(&x.Role,&x.Target,&x.Title)!=nil{fail();return};titles=append(titles,x)}
+  json.NewEncoder(w).Encode(map[string]any{"Entry":out.Items[0],"Incoming":titles,"Aliases":aliases});return
  }
  if req.Op=="metadata"{if !ok{fail();return};reply,e:=l.metadata(t,req);if e!=nil{w.WriteHeader(422);return};json.NewEncoder(w).Encode(reply);return}
  if req.Op=="analyze"{if !ok{fail();return};reply,e:=l.analyze(t,req);if e!=nil{fail();return};json.NewEncoder(w).Encode(reply);return}

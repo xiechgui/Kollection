@@ -1,0 +1,59 @@
+package main
+
+import("database/sql";"strings")
+
+func setAliases(db *sql.DB,r Request)error{
+ tx,e:=db.Begin();if e!=nil{return e};defer tx.Rollback()
+ id:=r.Focus
+ v,e:=tx.Exec("UPDATE items SET rev=rev+1 WHERE id=? AND rev=? AND EXISTS(SELECT 1 FROM membership WHERE item=items.id AND path='人物/演员')",id,r.Item.Rev)
+ if e!=nil{return e};if n,_:=v.RowsAffected();n!=1{return invalid}
+ if _,e=tx.Exec("DELETE FROM aliases WHERE item=?",id);e!=nil{return e}
+ for _,a:=range r.Aliases{
+  a=strings.TrimSpace(a);if a==""||len(a)>256{return invalid}
+  var n int
+  if e=tx.QueryRow("SELECT count(*) FROM items JOIN membership ON id=item WHERE path='人物/演员' AND title=?",a).Scan(&n);e!=nil||n>0{return invalid}
+  if _,e=tx.Exec("INSERT INTO aliases VALUES(?,?)",a,id);e!=nil{return e}
+ }
+ return tx.Commit()
+}
+
+func merge(db *sql.DB,r Request)error{
+ a,b:=r.Focus,r.Other
+ if a==b||a<1||b<1{return invalid}
+ tx,e:=db.Begin();if e!=nil{return e};defer tx.Rollback()
+ type record struct{title,note,tags,code string;actor,cover bool}
+ get:=func(id,rev int64)(x record,e error){
+  e=tx.QueryRow(`SELECT title,note,tags,coalesce((SELECT code FROM groups_media WHERE item=id LIMIT 1),''),
+  EXISTS(SELECT 1 FROM membership WHERE item=id AND path='人物/演员'),EXISTS(SELECT 1 FROM artwork WHERE item=id)
+  FROM items WHERE id=? AND rev=?`,id,rev).Scan(&x.title,&x.note,&x.tags,&x.code,&x.actor,&x.cover)
+  return
+ }
+ x,e:=get(a,r.Item.Rev);if e!=nil{return e}
+ y,e:=get(b,r.OtherRev);if e!=nil{return e}
+ if x.actor!=y.actor||x.cover&&y.cover||x.code!=""&&y.code!=""&&x.code!=y.code{return invalid}
+ var conflict int
+ if e=tx.QueryRow(`SELECT count(*) FROM fields f JOIN fields g ON f.name=g.name WHERE f.item=? AND g.item=? AND (f.value<>g.value OR f.kind<>g.kind)`,a,b).Scan(&conflict);e!=nil||conflict>0{return invalid}
+ paths,e:=tags(x.tags+" "+y.tags);if e!=nil{return e}
+ for _,q:=range []string{
+  "INSERT OR IGNORE INTO fields SELECT ?1,name,kind,value FROM fields WHERE item=?2",
+  "UPDATE items SET rev=rev+1 WHERE id IN (SELECT item FROM links WHERE target=?2) AND id<>?1",
+  "INSERT OR IGNORE INTO links SELECT CASE WHEN item=?2 THEN ?1 ELSE item END,role,CASE WHEN target=?2 THEN ?1 ELSE target END FROM links WHERE (item=?2 OR target=?2) AND item<>?1 AND target<>?1",
+  "UPDATE videos SET item=?1 WHERE item=?2",
+  "UPDATE groups_media SET item=?1 WHERE item=?2",
+  "UPDATE artwork SET item=?1 WHERE item=?2",
+  "UPDATE aliases SET item=?1 WHERE item=?2",
+  "UPDATE items SET related=?1 WHERE related=?2",
+  "DELETE FROM links WHERE item=?2 OR target=?2",
+  "DELETE FROM membership WHERE item=?2 OR item=?1",
+  "DELETE FROM fields WHERE item=?2",
+  "DELETE FROM idx WHERE rowid=?2",
+  "DELETE FROM items WHERE id=?2",
+ }{if _,e=tx.Exec(q,a,b);e!=nil{return e}}
+ if x.actor&&x.title!=y.title{
+  if _,e=tx.Exec("INSERT INTO aliases VALUES(?,?)",y.title,a);e!=nil{return e}
+ }
+ if e=indexTags(tx,a,paths);e!=nil{return e}
+ note:=strings.TrimSpace(x.note+"\n合并自 "+y.title+"\n"+y.note)
+ if _,e=tx.Exec("UPDATE items SET tags=?,note=?,rev=rev+1 WHERE id=?",strings.Join(paths," "),note,a);e!=nil{return e}
+ return tx.Commit()
+}

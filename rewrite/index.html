@@ -5,9 +5,29 @@
 @media(max-width:720px){.layout{display:block}aside{width:100%;display:flex;overflow:auto;margin-bottom:20px}aside button{width:auto;white-space:nowrap;padding:8px!important}aside small,h1 small{display:none}header{height:68px;margin-bottom:12px}section,article{padding:14px}button{padding:8px}form .line input{flex-basis:100px}}
 .people{margin:12px 0}.people summary{cursor:pointer;padding:8px}.gallery{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,260px),1fr));gap:16px;align-items:start}.gallery article{margin:0;padding:0 14px 14px;min-width:0;overflow:hidden;box-shadow:0 3px 8px #182c2310}.poster{border:0;padding:0;width:calc(100% + 28px);margin:0 -14px 12px;position:relative;display:grid;place-items:center;aspect-ratio:16/10;border-radius:0;background:linear-gradient(145deg,#142f2c,#326758);color:#e3f6e9;overflow:hidden}.poster img{width:100%;height:100%;object-fit:contain;position:absolute;background:#172524}.poster strong{font:600 21px monospace;letter-spacing:1px}.poster span{position:absolute;left:10px;bottom:10px;color:white;background:#101f1ddd;border-radius:5px;font:12px system-ui;padding:4px 7px}.gallery h3{font-size:15px;line-height:1.55}.brief{font-size:13px;color:#537366;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}.gallery article.open{grid-column:1/-1}.open .poster{max-height:420px}.gallery article:not(.open) h3{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .filters{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(min(160px,100%),1fr))}.filters label{font-size:13px;color:#4c685e}.filters input,.filters select{font-size:14px;display:block;width:100%;margin-top:4px}.people>button{overflow-wrap:anywhere}
+.shade{position:fixed;inset:0;background:#102f2c77;z-index:9;display:flex;justify-content:flex-end}.drawer{height:100%;width:min(100%,600px);margin:0;overflow:auto;overflow-wrap:anywhere;border-radius:0}.drawer h2,.drawer h3,.drawer p{margin:14px 0}.credit{width:100%;text-align:left;margin:3px 0}.filebox{padding:12px 16px;background:#f5f6f2;margin-top:14px;border-radius:12px;font-size:14px}
+
+:root{--ink:#1b3735;--accent:#166954;--line:#dae4df}
+body{color:var(--ink);background:#f2f5f3;line-height:1.55}main{max-width:1440px;padding:0 4vw 60px}
+header{min-height:86px;height:auto;padding:16px 0;margin-bottom:22px;gap:8px}
+h1{display:flex;gap:10px;align-items:center;font-size:23px;letter-spacing:1px}
+h1:before{content:"";width:32px;height:35px;border-radius:8px 8px 4px 4px;background:linear-gradient(135deg,#2b9478,#115246);clip-path:polygon(0 0,100% 0,100% 100%,50% 77%,0 100%);box-shadow:inset 0 0 0 5px #ffffff20}
+h1 small{letter-spacing:0;font-weight:450;font-size:12px}button{transition:background .14s,border-color .14s}button:hover:not(.primary,.poster,.active){background:#edf6f1}
+:focus-visible{outline:3px solid #46a68a70;outline-offset:2px}input[type=checkbox]{accent-color:var(--accent)}
+aside{width:225px;max-height:calc(100vh - 48px);overflow:auto;position:sticky;top:22px;background:#e7eee9;border-radius:16px;padding:12px}
+aside button{font-size:14px}aside button.active{background:white;box-shadow:0 2px 6px #142e2910}summary{cursor:pointer}
+article,section{border-color:var(--line);box-shadow:0 2px 5px #132e2404}
+article:hover{border-color:#a6c6ba}nav input{padding:12px 15px}nav{gap:8px}.line{row-gap:10px}
+.drawer{padding:26px 28px 48px}.drawer>.line:first-child{position:sticky;top:-26px;padding:14px 0;background:white;border-bottom:1px solid var(--line)}.drawer img{display:block;margin:auto;border-radius:10px}.drawer p{white-space:pre-wrap}
+section details{margin-top:14px}section .line+.line{margin-top:10px}.gallery .poster:focus-visible{outline-offset:-4px}
+.statusbar{display:flex;align-items:center;gap:12px;font-size:13px;color:#43675f;padding:10px 14px;border:1px solid #cbe7d8;background:#e6f3eb;border-radius:12px;margin-bottom:18px}
+@media(max-width:800px){header{margin-bottom:10px;padding:12px 0}header h1{flex-basis:100%;margin:0;font-size:20px}h1 small{display:inline;font-size:11px}header button{font-size:13px}aside{width:100%;max-height:none;display:flex;position:static;padding:6px;overflow:auto}.layout{display:block}.people{margin:0;min-width:max-content}.people[open]{max-height:210px;overflow:auto}.content{padding-top:12px}nav input{flex-basis:100%}.drawer{padding:16px}.drawer>.line:first-child{top:-16px}article .line h3{flex-basis:100%;order:2}main{padding:0 3vw 42px}.statusbar{flex-wrap:wrap}}
 </style>
 <main id="app" v-cloak>
-<header><h1>拾藏 <small>Kollection __VERSION__</small></h1><button v-if="token" class="mini" @click="panel=!panel">索引影片</button><button v-if="token" @click="lock">立即锁定</button><button class="primary" @click="begin()" :disabled="edit||auth">＋ 新建收藏</button></header>
+<header><h1>拾藏 <small>Kollection __VERSION__</small></h1><button class="mini" @click="backupPanel?clearBackup():backups('backups')">备份</button><button v-if="token" class="mini" @click="panel=!panel">索引影片</button><button v-if="token" @click="lock">立即锁定</button><button class="primary" @click="begin()" :disabled="edit||auth">＋ 新建收藏</button></header><div v-if="token" class="statusbar"><b>私密库已解锁</b><span class="grow">新建内容保存到私密库</span><span>Alt + K 锁定</span></div>
+<section v-if="backupPanel"><h3>{{token?'私密库 · 加密备份':'普通库 · 本机备份'}}</h3><small>位置 %APPDATA%\KollectionPreview\backups · 包含库内资料与封面，原视频须另行备份。</small>
+<div class="line"><input v-if="token" v-model="secret" type="password" autocomplete="off" placeholder="再次输入私密库密码"><button @click="backups('backup')">立即备份</button></div>
+<div class="line"><select v-model="snapshot"><option v-for="n in backupList">{{n}}</option></select><button :disabled="!snapshot" @click="backups('restore')">恢复选中备份</button></div><p>{{backupMsg}}</p></section>
 <section v-if="auth"><form @submit.prevent="unlock('unlock')"><input type="password" autocomplete="off" placeholder="密码（至少 12 位）" v-model="pw" required><button>解锁</button><button type="button" class="alt" @click="unlock('create')">首次创建</button><button type="button" class="alt" @click="auth=false;pw=''">取消</button></form></section>
 
 <section v-if="token&&panel" class="editor">
@@ -23,7 +43,13 @@
 <button v-for="p in paths" :key="p" :title="p" :class="{active:tag===p}" :style="{paddingLeft:12+14*(p.split('/').length-1)+'px'}" @click="filter(p)">{{p.split('/').pop()}}</button></aside>
 <div class="content">
 <div class="line"><h2 class="grow">{{tag||'全部收藏'}}</h2><small>{{total}} 条收藏</small></div>
-<button v-if="actor" @click="selectActor(0)">演员 · {{actors.find(a=>a.ID===actor)?.Name}} ×</button><nav><input type="search" placeholder="搜索标题、标签、属性、关联对象或路径" autocomplete="off" v-model="q" @input="filter(tag)"><button :class="{primary:active}" type="button" @click="advanced=!advanced">{{active?'组合筛选中':'组合筛选'}}</button><button v-if="token" type="button" :class="{primary:wall}" :aria-pressed="wall" @click="wall=!wall;expanded=0;filter(tag)">{{wall?'列表视图':'海报墙'}}</button></nav>
+<button v-if="actor" @click="selectActor(0)">演员 · {{actors.find(a=>a.ID===actor)?.Name}} ×</button><nav><input type="search" placeholder="搜索标题、标签、属性、关联对象或路径" autocomplete="off" v-model="q" @input="filter(tag)"><button :class="{primary:active}" type="button" @click="advanced=!advanced">{{active?'组合筛选中':'组合筛选'}}</button><button v-if="token" @click="bulk=!bulk">批量操作</button><button v-if="token" type="button" :class="{primary:wall}" :aria-pressed="wall" @click="wall=!wall;expanded=0;filter(tag)">{{wall?'列表视图':'海报墙'}}</button></nav>
+<section v-if="token&&bulk"><div class="line"><button @click="selectPage">本页私密项全选</button><button @click="picked=[]">取消选择</button><small>已选 {{picked.length}} 条</small></div>
+<div class="line"><input placeholder="来源：留空本地，或 fanza" v-model="source" autocomplete="off"><button @click="scrape(false)" :disabled="busy||!picked.length">批量刮削</button><button v-if="busy" @click="cancelled=true">停止队列</button><button v-if="failed.length" @click="scrape(true)">重试失败项</button></div>
+<details><summary>批量编辑与标签</summary><form autocomplete="off" @submit.prevent="batch">
+<div class="line"><input v-model="patch.AddTags" placeholder="添加标签"><input v-model="patch.RemoveTags" placeholder="移除精确标签"></div>
+<div class="line"><input v-model="patch.Key" placeholder="文本属性名"><input v-model="patch.Value" placeholder="批量属性值"><label><input type="checkbox" v-model="patch.Replace">覆盖同名文本</label></div>
+<div class="line"><input v-model="patch.Note" placeholder="追加备注"><button :disabled="busy||!picked.length">应用到所选</button></div></form></details><p role="status">{{queue}}</p></section>
 <section v-if="advanced"><form style="display:block" @submit.prevent="applyFilters">
 <div class="filters">
 <label>包含标签<select v-model="pending.Tag"><option value="">不限</option><option v-for="p in paths">{{p}}</option></select></label>
@@ -43,7 +69,7 @@
 <div class="line"><input required placeholder="标题" v-model="draft.Title"><input placeholder="标签，如 影视/纪录片 摄影" v-model="draft.Tags"></div>
 <small>用 / 建立层级，多个标签用空格分隔。</small>
 <div v-if="draft.Private&&draft.Videos?.length" class="line"><input v-model="cast" placeholder="追加演员，用逗号分隔"><button type="button" @click="cast=suggest(draft.Title).join('、')">提取候选演员</button></div>
-<div v-if="draft.Private&&draft.Videos?.length"><div class="line"><input v-model="provider" placeholder="插件名，留空读取本地 NFO / JSON"><button type="button" @click="metadata">读取元数据</button><button type="button" @click="cover(draft,true)">缓存封面</button></div><small>{{feedback}} {{coverMessage}}</small></div>
+<div v-if="draft.Private&&draft.Videos?.length"><div class="line"><input v-model="provider" placeholder="fanza 或自定义插件名，留空读本地"><button type="button" @click="provider='fanza'">FANZA</button><button type="button" @click="metadata">读取元数据</button><button v-if="provider!=='fanza'" type="button" @click="cover(draft,true)">缓存封面</button></div><small>{{feedback}} {{coverMessage}}</small></div>
 <textarea placeholder="备注" v-model="draft.Note"></textarea>
 <div class="line" v-for="(a,n) in draft.Fields"><input required placeholder="属性名" v-model="a.Name"><select v-model="a.Kind" @change="a.Value=a.Kind==='布尔'?'是':''"><option v-for="k in ['文本','数字','日期','布尔']">{{k}}</option></select><select v-if="a.Kind==='布尔'" v-model="a.Value"><option>是</option><option>否</option></select><input v-else required placeholder="属性值" :type="a.Kind==='日期'?'date':a.Kind==='数字'?'number':'text'" step="any" :value="a.Value" @input="a.Value=$event.target.value"><button type="button" @click="draft.Fields.splice(n,1)">移除</button></div>
 <div class="line" v-for="(l,n) in draft.Links"><input required placeholder="关系名，如 作者" v-model="l.Role"><input type="number" min="1" required placeholder="同库收藏编号" v-model.number="l.Target" @input="l.Title=''"><small>{{l.Title}}</small><button type="button" @click="draft.Links.splice(n,1)">移除</button></div>
@@ -55,7 +81,7 @@
 <button v-if="wall" class="poster" :aria-expanded="expanded===i.ID" @click="expanded=expanded===i.ID?0:i.ID" :aria-label="'查看 '+i.Title">
 <img v-if="i.Private&&covers[i.ID]" :src="covers[i.ID]" alt="影片封面"><strong v-else>{{product(i)||'#'+i.ID}}</strong>
 <span>{{product(i)||'待识别'}} · {{i.Videos.length}} 个文件</span></button>
-<div class="line"><small>#{{i.ID}}</small><span v-if="i.Private" class="chip private">私密</span><h3 class="grow">{{i.Title}}</h3><button class="mini" :disabled="edit||auth" @click="begin(i)">编辑</button></div>
+<div class="line"><input v-if="bulk&&i.Private" type="checkbox" style="flex:none" :value="i.ID" v-model="picked" :aria-label="'选择 #'+i.ID"><small>#{{i.ID}}</small><span v-if="i.Private" class="chip private">私密</span><h3 class="grow">{{i.Title}}</h3><button v-if="i.Private" class="mini" @click="view(i.ID)">详情</button><button class="mini" :disabled="edit||auth" @click="begin(i)">编辑</button></div>
 <p class="brief" v-if="wall">{{i.Links.filter(x=>x.Role==='演员').map(x=>x.Title).join(' · ')||'暂无演员资料'}}</p>
 <template v-if="!wall||expanded===i.ID"><img v-if="!wall&&i.Private&&covers[i.ID]" :src="covers[i.ID]" alt="影片封面" style="width:200px;max-width:100%;border-radius:8px;margin-top:12px"><div v-if="i.Tags"><button class="chip" v-for="p in i.Tags.split(' ')" @click="filter(p)">{{p}}</button></div>
 <p v-if="i.Note">{{i.Note}}</p>
@@ -63,11 +89,21 @@
 <div v-for="l in i.Links"><small>{{l.Role}} → #{{l.Target}}</small> {{l.Title}}</div>
 <details v-if="i.Videos?.length" style="margin-top:12px">
 <summary style="cursor:pointer">视频文件 · {{i.Videos.length}} 个 · {{size(i.Videos.reduce((n,v)=>n+v.Bytes,0))}} <span v-if="i.Videos.some(v=>v.Missing||v.Offline)" class="chip private">存在离线或缺失文件</span></summary>
-<div v-for="v in i.Videos" style="margin:12px 0;border-top:1px solid #dae1db;padding-top:10px"><small>{{v.Offline?'目录离线':v.Missing?'文件缺失':'扫描时存在'}} · {{size(v.Bytes)}}</small><br>{{v.Path}}<div class="line" style="margin-top:6px"><span class="chip" v-if="v.Info">{{describe(v.Info)}}</span><button class="mini" :disabled="busy||v.Offline||v.Missing" @click="analyze(v.ID)">{{v.Info?'重新分析':'读取视频参数'}}</button></div></div>
+<div v-for="v in i.Videos" style="margin:12px 0;border-top:1px solid #dae1db;padding-top:10px"><small>{{v.Offline?'目录离线':v.Missing?'文件缺失':'扫描时存在'}} · {{size(v.Bytes)}}</small><br>{{v.Path}}<div class="line" style="margin-top:6px"><span class="chip" v-if="v.Info">{{describe(v.Info)}}</span><button class="mini" :disabled="v.Offline||v.Missing" @click="launch(v,'play')">播放</button><button class="mini" :disabled="v.Offline||v.Missing" @click="launch(v,'locate')">所在目录</button><button class="mini" :disabled="busy||v.Offline||v.Missing" @click="analyze(v.ID)">{{v.Info?'重新分析':'读取视频参数'}}</button></div></div>
 </details></template></article></div>
 <section class="center" v-if="!rows.length&&!msg&&!edit">{{q||tag?'没有匹配的收藏':'还没有收藏，点击右上角新建。'}}</section>
 <footer v-if="total>30"><button :disabled="!offset" @click="offset-=30;refresh()">上一页</button>{{offset/30+1}} / {{Math.ceil(total/30)}}<button :disabled="offset+30>=total" @click="offset+=30;refresh()">下一页</button></footer>
-</div></div></main>
+</div></div><div v-if="detail&&token" class="shade" @click.self="closeDetail"><section class="drawer" role="dialog" aria-modal="true" aria-label="收藏详情">
+<div class="line"><button v-if="trail.length" @click="view(trail.pop(),true)">返回上级</button><small class="grow">{{detail.Tags}} · #{{detail.ID}}</small><button @click="closeDetail">关闭详情</button></div>
+<h2>{{detail.Title}}</h2><img v-if="covers[detail.ID]" :src="covers[detail.ID]" alt="封面" style="max-width:100%;max-height:36vh">
+<p>{{detail.Note}}</p>
+<div class="line" v-if="detail.Tags.includes('人物/演员')"><input placeholder="演员别名，用逗号分隔" autocomplete="off" v-model="aliases"><button @click="manage('aliases')">保存别名</button></div>
+<details><summary>合并重复收藏</summary><div class="line"><input type="number" min="1" v-model="other" placeholder="待移除的私密编号"><button @click="manage('merge')">核对合并</button></div></details><small class="error">{{detailMsg}}</small><p v-for="a in detail.Fields"><small>{{a.Name}}</small>　{{a.Value}}</p>
+<button class="chip" v-for="l in detail.Links" @click="view(l.Target)">{{l.Role}} · {{l.Title}}</button>
+<div v-for="v in detail.Videos" class="filebox"><b>{{size(v.Bytes)}}</b> {{v.Info?describe(v.Info):'未分析'}}<p>{{v.Path}}</p><button class="mini" :disabled="v.Offline||v.Missing" @click="launch(v,'play')">播放</button><button class="mini" :disabled="v.Offline||v.Missing" @click="launch(v,'locate')">所在目录</button></div>
+<h3 v-if="incoming.length">关联作品 · {{incoming.length}}</h3>
+<button v-for="l in incoming" class="credit" @click="view(l.Target)">{{l.Title}}</button>
+</section></div></main>
 <script src="/vue.js"></script>
 <script>
 function names(raw){
@@ -82,6 +118,16 @@ function suggest(title){
  const candidates=s.split(/\s(?:[468]K|1080p|2160p)\b/i)[0].split(/[\s、,，]+/)
  return [...new Set(candidates.slice(0,after?1:16).filter(n=>/^[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}ー々]{2,12}$/u.test(n)))]
 }
+function fanza(data,code){
+ const [label,num]=code.toLowerCase().split('-')
+ const hit=(data.result?.items||[]).filter(x=>[x.product_id,x.content_id].some(id=>{
+  const m=String(id||'').toLowerCase().replace(/[-_]/g,'').match(/^([a-z0-9]+?[a-z])([0-9]+)$/)
+  return m&&(m[1]===label||(!/^\d/.test(label)&&m[1].replace(/^\d+/,'')===label))&&Number(m[2])===Number(num)
+ }))
+ if(hit.length!==1)throw Error('没有唯一匹配的编号')
+ const x=hit[0],i=x.iteminfo||{}
+ return {title:x.title,date:x.date?.slice(0,10),studio:i.maker?.[0]?.name,series:i.series?.[0]?.name,actors:i.actress,genres:i.genre}
+}
 function readSource(r){
  const clean=x=>typeof x==='string'||typeof x==='number'?String(x).trim().slice(0,2048):''
  if(r.Format==='.nfo'){
@@ -91,7 +137,7 @@ function readSource(r){
   const all=s=>Array.from(doc.querySelectorAll(s),x=>clean(x.textContent)).filter(Boolean)
   return {title:all('movie > title')[0],studio:all('movie > studio')[0],date:all('movie > premiered, movie > releasedate')[0],series:all('movie > set > name')[0],actors:all('movie > actor > name'),genres:all('movie > genre')}
  }
- const data=JSON.parse(r.Body)
+ let data=JSON.parse(r.Body);if(r.Format?.startsWith("fanza:"))data=fanza(data,r.Format.slice(6))
  const get=k=>(r.Map?.[k]||k).split('.').reduce((o,key)=>o&&Object.hasOwn(o,key)?o[key]:undefined,data)
  const list=k=>[].concat(get(k)||[]).map(x=>clean(x?.name||x)).filter(Boolean)
  return {title:clean(get('title')),date:clean(get('date')),studio:clean(get('studio')),series:clean(get('series')),actors:list('actors'),genres:list('genres')}
@@ -100,6 +146,21 @@ function fillMissing(i,m,source){
  const pairs=[['原始标题',m.title],['片商',m.studio],['发行日期',m.date],['系列',m.series],['分类',m.genres.join('、')]]
  if(!m.actors.length&&!pairs.some(x=>x[1]))throw Error()
  for(const [Name,Value] of [...pairs,['元数据来源',source]])if(Value&&!i.Fields.some(f=>f.Name===Name))i.Fields.push({Name,Value,Kind:Name==='发行日期'&&/^\d{4}-\d\d-\d\d$/.test(Value)?'日期':'文本'})
+}
+async function runQueue(jobs,work,alive,delay,report){
+ const failed=[];let done=0,attempts=0
+ for(const job of jobs){
+  let ok=false
+  for(let k=0;k<3&&alive();k++){
+   if(attempts++)await delay(k)
+   if(!alive())break
+   try{await work(job);ok=true;break}catch(e){if(e.permanent)break}
+  }
+  if(!alive())break
+  if(!ok)failed.push(job.ID)
+  report(++done,failed)
+ }
+ return {failed,done}
 }
 Vue.createApp({setup(){
  const {ref}=Vue,q=ref(''),rows=ref([]),draft=ref({}),edit=ref(false),pw=ref(''),auth=ref(false),token=ref(''),msg=ref('')
@@ -165,6 +226,85 @@ Vue.createApp({setup(){
    if(fetchNew){arm();coverMessage.value='封面已单独存入加密库。'}
   }catch{if(g===generation&&fetchNew)coverMessage.value='读取失败，请检查封面位置和格式。'}
  }
+ async function launch(v,op){
+ if(!token.value||v.Offline||v.Missing||!confirm('将通过 Windows 打开文件或目录，可能留下访问记录。继续？'))return
+ const g=generation
+ try{await api(op,{VideoID:v.ID})}catch{if(g===generation)alert('打开失败，请重扫目录并检查默认应用。')}
+}
+ const aliases=ref(''),other=ref(''),detailMsg=ref('')
+ async function manage(op){
+  const i=detail.value,g=generation
+  try{
+   const r={Focus:i.ID,Item:{Rev:i.Rev},Aliases:names(aliases.value)}
+   if(op==='merge'){
+    const y=(await api('detail',{Focus:Number(other.value)})).Entry
+    if(g!==generation||detail.value!==i||!confirm('保留 #'+i.ID+' '+i.Title+'，合并并移除 #'+y.ID+' '+y.Title+'。操作不可撤销，建议先备份。继续？'))return
+    r.Other=y.ID;r.OtherRev=y.Rev
+   }
+   await api(op,r);if(g!==generation)return
+   closeDetail();resetFilters();await view(i.ID)
+  }catch{if(g===generation)detailMsg.value='请核对编号、版本、演员类型、别名、番号、封面或属性冲突。'}
+ }
+ const detail=ref(null),incoming=ref([]),trail=ref([])
+ let detailNo=0
+ function closeDetail(){aliases.value=other.value=detailMsg.value="";detailNo++;detail.value=null;incoming.value=[];trail.value=[]}
+ async function view(id,back=false){
+  const g=generation,n=++detailNo
+  try{
+   const r=await api('detail',{Focus:id})
+   if(g!==generation||n!==detailNo)return
+   if(detail.value&&!back)trail.value.push(detail.value.ID)
+   aliases.value=(r.Aliases||[]).join("、");other.value=detailMsg.value="";detail.value=r.Entry;incoming.value=r.Incoming||[]
+   if(r.Entry.HasCover)cover(r.Entry)
+   arm()
+  }catch{if(g===generation)msg.value='详情不可用，请刷新或重新解锁。'}
+ }
+ const backupPanel=ref(false),backupList=ref([]),snapshot=ref(''),secret=ref(''),backupMsg=ref('')
+ function clearBackup(){backupPanel.value=false;backupList.value=[];secret.value=snapshot.value=backupMsg.value=''}
+ async function backups(op){
+  const g=generation
+  if(op==='restore'&&(!snapshot.value||!confirm('恢复 '+snapshot.value+' 将替换当前库，恢复前会自动备份。请先关闭其他页面。继续？')))return
+  const Password=secret.value;secret.value=''
+  try{
+   const data=await api(op,{Snapshot:snapshot.value,Password})
+   if(g!==generation)return
+   if(op==='restore'){reset();await refresh();msg.value='已恢复，请重新打开其他标签页。';return}
+   backupPanel.value=true;backupList.value=data;snapshot.value=data[0]||'';backupMsg.value=op==='backup'?'备份已保存。':''
+  }catch{if(g===generation)backupMsg.value='请检查密码、备份文件及磁盘空间，或等待扫描结束。'}
+ }
+ const patch=ref({})
+ async function batch(){
+  const Selected=chosen().map(({ID,Rev})=>({ID,Rev}))
+  if(!Selected.length||!confirm('更新 '+Selected.length+' 个私密条目？'+(patch.value.Replace?'将覆盖同名文本属性。':'')))return
+  const g=generation
+  try{await api('batch',{Selected,...patch.value});if(g===generation){picked.value=[];patch.value={};await refresh();queue.value='已更新 '+Selected.length+' 条'}}
+  catch{if(g===generation)queue.value='没有写入。请检查条件、属性类型或刷新版本。'}
+ }
+ const picked=ref([]),bulk=ref(false),queue=ref(''),cancelled=ref(false),failed=ref([]),source=ref('')
+ function selectPage(){picked.value=rows.value.filter(i=>i.Private).map(i=>i.ID)}
+ function chosen(){return rows.value.filter(i=>i.Private&&picked.value.includes(i.ID))}
+ async function scrape(retry=false){
+  const jobs=rows.value.filter(i=>i.Private&&i.Videos?.length&&(retry?failed.value:picked.value).includes(i.ID))
+  const Provider=source.value.trim(),g=generation
+  if(!jobs.length||busy.value)return
+  if(!confirm((Provider?'向 '+Provider+' 提交 '+jobs.length+' 个编号':'从本地读取 '+jobs.length+' 部影片')+'，补充空缺字段并关联演员？每条最多尝试 3 次。'))return
+  busy.value=true;cancelled.value=false;failed.value=[];queue.value='准备读取…'
+  const alive=()=>generation===g&&!cancelled.value
+  try{
+   const result=await runQueue(jobs,async i=>{
+    const r=await api('metadata',{Item:{ID:i.ID},Provider,Code:product(i)})
+    if(!alive())return
+    const m=readSource(r),item=JSON.parse(JSON.stringify(i))
+    fillMissing(item,m,r.Name)
+    item.Cast=names(m.actors.join('、')).filter(n=>!i.Links.some(l=>l.Role==='演员'&&l.Title===n))
+    delete item.Videos
+    try{await api('edit',{Item:item})}catch{throw Object.assign(Error(),{permanent:true})}
+   },alive,k=>new Promise(resolve=>setTimeout(resolve,Provider?1600*(k+1):100)),(n,bad)=>{queue.value='已处理 '+n+' / '+jobs.length+' · 失败 '+bad.length})
+   if(g!==generation)return
+   failed.value=result.failed;queue.value=(cancelled.value?'已停止':'已完成')+' · 成功 '+(result.done-result.failed.length)+' · 未处理 '+(jobs.length-result.done)+(result.failed.length?' · 失败编号 #'+result.failed.join('、#'):'')
+   await refresh()
+  }finally{if(g===generation)busy.value=false}
+ }
  const provider=ref(''),feedback=ref('')
  function product(i){return i.Fields.find(a=>a.Name==='番号')?.Value||''}
  async function metadata(){
@@ -182,16 +322,16 @@ Vue.createApp({setup(){
  const actors=ref([]),actor=ref(0),cast=ref(''),personSearch=ref('')
  function selectActor(id){actor.value=id;q.value='';filter('')}
  const tag=ref(''),paths=ref([]),total=ref(0),offset=ref(0)
- function filter(p){pending.value.Tag=tag.value=p;pending.value.Actor=actor.value;offset.value=0;refresh()}
- function begin(i){coverMessage.value=provider.value=feedback.value=cast.value='';draft.value=i?JSON.parse(JSON.stringify(i)):{Title:'',Tags:tag.value,Note:'',Private:!!token.value,Fields:[],Links:[]};edit.value=true;msg.value=''}
- function clear(){edit.value=false;draft.value={};msg.value=''}
+ function filter(p){picked.value=[];failed.value=[];queue.value="";pending.value.Tag=tag.value=p;pending.value.Actor=actor.value;offset.value=0;refresh()}
+ function begin(i){window.scrollTo({top:0,behavior:"instant"});coverMessage.value=provider.value=feedback.value=cast.value='';draft.value=i?JSON.parse(JSON.stringify(i)):{Title:'',Tags:tag.value,Note:'',Private:!!token.value,Fields:[],Links:[]};edit.value=true;msg.value=''}
+ function clear(){cast.value=provider.value=feedback.value=coverMessage.value="";edit.value=false;draft.value={};msg.value=''}
  let generation=0,timer,seq=0
  async function api(Op,data={},t=token.value){
  const r=await fetch('/api',{method:'POST',headers:{'Content-Type':'application/json','X-Session':t},body:JSON.stringify({Op,...data}),keepalive:Op==='lock'})
  if(!r.ok)throw Error()
  return r.status===204?null:r.json()
  }
- function reset(){pending.value=blank();criteria.value={};active.value=advanced.value=false;wall.value=false;expanded.value=0;release();coverMessage.value='';
+ function reset(){clearBackup();patch.value={};closeDetail();bulk.value=false;picked.value=[];source.value=queue.value='';failed.value=[];cancelled.value=true;pending.value=blank();criteria.value={};active.value=advanced.value=false;wall.value=false;expanded.value=0;release();coverMessage.value='';
  provider.value=feedback.value='';actors.value=[];actor.value=0;cast.value=personSearch.value='';analyzing.value=false;stop.value=true;progress.value=root.value=report.value='';roots.value=[];panel.value=busy.value=false;tag.value='';paths.value=[];total.value=offset.value=0;generation++;clearTimeout(timer);token.value=pw.value=q.value=msg.value='';rows.value=[];draft.value={};edit.value=auth.value=false
  }
  function arm(){clearTimeout(timer);if(token.value)timer=setTimeout(lock,595000)}
@@ -215,9 +355,9 @@ Vue.createApp({setup(){
  if(g===generation){edit.value=false;draft.value={};q.value='';filter('')}}
  catch{if(g===generation)msg.value='保存失败，请检查同库编号、重复属性、标签路径或编辑冲突。若已超时，请重新解锁。'}
  }
- addEventListener('keydown',e=>{if((e.ctrlKey&&e.shiftKey&&e.code==='KeyL')||(e.altKey&&e.code==='KeyK')){e.preventDefault();if(token.value||auth.value)lock();else{edit.value=false;draft.value={};auth.value=true}}})
+ addEventListener('keydown',e=>{if(e.key==='Escape')closeDetail();if((e.ctrlKey&&e.shiftKey&&e.code==='KeyL')||(e.altKey&&e.code==='KeyK')){e.preventDefault();if(token.value||auth.value)lock();else{edit.value=false;draft.value={};auth.value=true}}})
  addEventListener('pagehide',()=>{const t=token.value;reset();if(t)api('lock',{},t).catch(()=>{})})
  addEventListener('pageshow',()=>refresh());refresh()
- return {advanced,pending,active,applyFilters,resetFilters,product,wall,expanded,cover,covers,coverMessage,provider,metadata,feedback,actors,actor,personSearch,cast,selectActor,suggest,analyze,describe,stop,progress,analyzing,scan,size,roots,panel,root,busy,report,begin,clear,filter,tag,paths,total,offset,q,rows,draft,edit,pw,auth,token,msg,add,refresh,lock,unlock}
+ return {backups,backupPanel,backupList,snapshot,secret,backupMsg,clearBackup,batch,patch,launch,aliases,other,manage,detailMsg,detail,incoming,trail,view,closeDetail,picked,bulk,source,queue,cancelled,failed,selectPage,scrape,advanced,pending,active,applyFilters,resetFilters,product,wall,expanded,cover,covers,coverMessage,provider,metadata,feedback,actors,actor,personSearch,cast,selectActor,suggest,analyze,describe,stop,progress,analyzing,scan,size,roots,panel,root,busy,report,begin,clear,filter,tag,paths,total,offset,q,rows,draft,edit,pw,auth,token,msg,add,refresh,lock,unlock}
 }}).mount('#app')
 </script></html>

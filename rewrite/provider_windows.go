@@ -26,6 +26,13 @@ var providerID=regexp.MustCompile("^[a-zA-Z0-9_-]{1,48}$")
 var validCode=regexp.MustCompile("^[A-Za-z0-9]{2,20}-[0-9]{3,6}$")
 func provider(name string)(Provider,error){
  var p Provider
+ if name=="fanza"{
+  a,b:=os.Getenv("KOLLECTION_DMM_API_ID"),os.Getenv("KOLLECTION_DMM_AFFILIATE_ID")
+  if a==""||b==""{return p,invalid}
+  q:=url.Values{"api_id":{a},"affiliate_id":{b},"site":{"FANZA"},"service":{"digital"},"floor":{"videoa"},"hits":{"20"},"output":{"json"}}
+  p.URL="https://api.dmm.com/affiliate/v3/ItemList?"+q.Encode()+"&keyword={code}"
+  return p,nil
+ }
  exe,e:=os.Executable();if e!=nil||!providerID.MatchString(name){return p,invalid}
  raw,e:=os.ReadFile(filepath.Join(filepath.Dir(exe),"plugins",name+".json"))
  if e!=nil||len(raw)>32768||json.Unmarshal(raw,&p)!=nil{return p,invalid}
@@ -76,7 +83,7 @@ func(l *Library) metadata(t string,r Request)(SourceReply,error){
  }else{
   p,err:=provider(r.Provider);if err!=nil{return result,err}
   if code!=r.Code{return result,invalid}
-  result.Name=r.Provider;result.Format=".json";result.Map=p.Map
+  result.Name=r.Provider;result.Format=".json";if r.Provider=="fanza"{result.Format="fanza:"+code};result.Map=p.Map
   l.Unlock()
   data,e=remote(context.Background(),p.URL,code,512<<10)
   l.Lock()

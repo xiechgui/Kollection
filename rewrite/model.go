@@ -93,13 +93,14 @@ func save(db *sql.DB,i Item)error{
  for _,name:=range i.Cast{
   name=strings.TrimSpace(name);if name==""||len(name)>256{return invalid}
   var target int64
-  err:=tx.QueryRow("SELECT id FROM items JOIN membership ON item=id WHERE path='人物/演员' AND title=? ORDER BY id LIMIT 1",name).Scan(&target)
+  err:=tx.QueryRow("SELECT id FROM items JOIN membership ON item=id WHERE path='人物/演员' AND (title=?1 OR id IN (SELECT item FROM aliases WHERE name=?1)) ORDER BY id LIMIT 1",name).Scan(&target)
   if err==sql.ErrNoRows{
    r,err:=tx.Exec("INSERT INTO items(title,tags,note) VALUES(?,'人物/演员','')",name);if err!=nil{return err}
    target,err=r.LastInsertId();if err!=nil{return err}
    if err=indexTags(tx,target,[]string{"人物/演员"});err!=nil{return err}
   }else if err!=nil{return err}
-  i.Links=append(i.Links,Link{Role:"演员",Target:target})
+  found:=false;for _,v:=range i.Links{if v.Role=="演员"&&v.Target==target{found=true}}
+  if !found{i.Links=append(i.Links,Link{Role:"演员",Target:target})}
  }
  for _,l:=range i.Links{
   l.Role=strings.TrimSpace(l.Role)
@@ -123,10 +124,13 @@ func collect(db *sql.DB,private bool,r Request,out *Result)error{
  rows.Close();if e=rows.Err();e!=nil{return e}
  filter:=` FROM items i WHERE (?3=0 OR EXISTS(SELECT 1 FROM links x WHERE x.item=i.id AND x.role='演员' AND x.target=?3)) AND (?1='' OR EXISTS(SELECT 1 FROM membership WHERE item=i.id AND path=?1))
  AND (?2='' OR instr(lower(i.title||' '||i.tags||' '||i.note),lower(?2))>0
+ OR EXISTS(SELECT 1 FROM aliases WHERE item=i.id AND instr(lower(name),lower(?2))>0)
+ OR EXISTS(SELECT 1 FROM links l JOIN aliases a ON a.item=l.target WHERE l.item=i.id AND instr(lower(a.name),lower(?2))>0)
  OR EXISTS(SELECT 1 FROM videos WHERE item=i.id AND instr(lower(path),lower(?2))>0)
  OR EXISTS(SELECT 1 FROM videos v JOIN technical t ON t.path=v.path AND t.bytes=v.bytes AND t.stamp=v.mtime WHERE v.item=i.id AND instr(lower(json_extract(t.info,'$.Codec')||' '||json_extract(t.info,'$.Width')||'x'||json_extract(t.info,'$.Height')||' '||json_extract(t.info,'$.Pixel')),lower(replace(?2,'×','x')))>0)
  OR EXISTS(SELECT 1 FROM fields WHERE item=i.id AND instr(lower(name||' '||value),lower(?2))>0)
  OR EXISTS(SELECT 1 FROM links l JOIN items t ON t.id=l.target WHERE l.item=i.id AND instr(lower(l.role||' '||t.title),lower(?2))>0))`
+ if r.Focus>0{filter+=" AND i.id="+strconv.FormatInt(r.Focus,10)}
  if r.Wall{filter+=" AND EXISTS(SELECT 1 FROM videos WHERE item=i.id)"}
  c:=r.Criteria
  filter+=` AND (?4='' OR NOT EXISTS(SELECT 1 FROM membership WHERE item=i.id AND path=?4))
