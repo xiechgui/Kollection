@@ -12,7 +12,8 @@ import (
  "time"
 )
 
-const mediaDDL=`CREATE TABLE IF NOT EXISTS disabled(name TEXT PRIMARY KEY COLLATE NOCASE);
+const mediaDDL=`CREATE TABLE IF NOT EXISTS frames(video INTEGER PRIMARY KEY,stamp INTEGER,bytes INTEGER,second INTEGER,pic BLOB);
+CREATE TABLE IF NOT EXISTS disabled(name TEXT PRIMARY KEY COLLATE NOCASE);
 CREATE TABLE IF NOT EXISTS personal(item INTEGER PRIMARY KEY,rating INTEGER,favorite INTEGER,state TEXT);
 CREATE TABLE IF NOT EXISTS watched(item INTEGER,stamp TEXT);
 CREATE INDEX IF NOT EXISTS watched_item ON watched(item);
@@ -30,7 +31,7 @@ CREATE TABLE IF NOT EXISTS roots(path TEXT PRIMARY KEY, offline INTEGER DEFAULT 
  CREATE TABLE IF NOT EXISTS technical(path TEXT PRIMARY KEY,bytes INTEGER,stamp INTEGER,info TEXT);
  CREATE TABLE IF NOT EXISTS groups_media(code TEXT PRIMARY KEY,item INTEGER);`
 
-type Video struct{ Label string; ID int64; Info *StreamInfo; Path string; Bytes,Modified int64; Missing,Offline bool }
+type Video struct{ Second int; Label string; ID int64; Info *StreamInfo; Path string; Bytes,Modified int64; Missing,Offline bool }
 type candidate struct{ Video; Code,Title,Quality string; Star bool }
 type Summary struct{ Found,Added,Changed,Unchanged,Missing,Created int; Offline bool }
 var idPattern=regexp.MustCompile(`(?i)(?:^|[^a-z0-9])([0-9]{0,2}[a-z]{2,12})[-_ ]([0-9]{3,6})(?:[^0-9]|$)`)

@@ -192,7 +192,7 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           $PSNativeCommandUseErrorActionPreference = $true
-          Copy-Item tools/ffprobe.exe,tools/COPYING.LGPLv2.1,tools/ffprobe.sh dist/
+          Copy-Item tools/ffmpeg.exe,tools/ffprobe.exe,tools/COPYING.LGPLv2.1,tools/ffprobe.sh dist/
           Copy-Item tools/sample.mp4 .
           npm install --no-save --ignore-scripts playwright-core@1.55.0
           ./dist/ffprobe.exe -version

@@ -159,12 +159,15 @@ func collect(db *sql.DB,private bool,r Request,out *Result)error{
  if e=db.QueryRow("SELECT count(*)"+filter,args...).Scan(&count);e!=nil{return e}
  offset:=max(0,r.Offset-out.Total);out.Total+=count
  if offset>=count||len(out.Items)>=30{return nil}
+ keys:=[]string{"i.id","i.title COLLATE NOCASE","i.tags","coalesce((SELECT rating FROM personal WHERE item=i.id),0)","(SELECT count(*) FROM videos WHERE item=i.id)","coalesce((SELECT sum(bytes) FROM videos WHERE item=i.id),0)"}
+ if r.Sort<0||r.Sort>=len(keys){return invalid}
+ order:=keys[r.Sort];if !r.Asc{order+=" DESC"}
  rows,e=db.Query(`SELECT i.id,i.rev,i.title,i.tags,i.note,
  coalesce((SELECT rating FROM personal WHERE item=i.id),0),coalesce((SELECT state FROM personal WHERE item=i.id),''),coalesce((SELECT favorite FROM personal WHERE item=i.id),EXISTS(SELECT 1 FROM membership WHERE item=i.id AND path='收藏')),
  (SELECT json_group_array(stamp) FROM (SELECT stamp FROM watched WHERE item=i.id ORDER BY rowid DESC LIMIT 50)),EXISTS(SELECT 1 FROM artwork WHERE item=i.id),
- (SELECT json_group_array(json_object('Label',coalesce((SELECT label FROM variants WHERE video=v.rowid),''),'ID',v.rowid,'Info',json(t.info),'Path',v.path,'Bytes',v.bytes,'Missing',json(CASE WHEN v.missing THEN 'true' ELSE 'false' END),'Offline',json(CASE WHEN r.offline THEN 'true' ELSE 'false' END))) FROM videos v JOIN roots r ON r.path=v.root LEFT JOIN technical t ON t.path=v.path AND t.bytes=v.bytes AND t.stamp=v.mtime WHERE v.item=i.id),
+ (SELECT json_group_array(json_object('Second',coalesce((SELECT second FROM frames WHERE video=v.rowid AND stamp=v.mtime AND bytes=v.bytes),-1),'Label',coalesce((SELECT label FROM variants WHERE video=v.rowid),''),'ID',v.rowid,'Info',json(t.info),'Path',v.path,'Bytes',v.bytes,'Missing',json(CASE WHEN v.missing THEN 'true' ELSE 'false' END),'Offline',json(CASE WHEN r.offline THEN 'true' ELSE 'false' END))) FROM videos v JOIN roots r ON r.path=v.root LEFT JOIN technical t ON t.path=v.path AND t.bytes=v.bytes AND t.stamp=v.mtime WHERE v.item=i.id),
  (SELECT json_group_array(json_object('Name',name,'Kind',kind,'Value',value)) FROM (SELECT * FROM fields WHERE item=i.id ORDER BY rowid)),
- (SELECT json_group_array(json_object('Role',role,'Target',target,'Title',title)) FROM (SELECT l.role,l.target,t.title FROM links l JOIN items t ON t.id=l.target WHERE l.item=i.id ORDER BY l.rowid))`+filter+" ORDER BY i.id DESC LIMIT ? OFFSET ?",append(args,30-len(out.Items),offset)...)
+ (SELECT json_group_array(json_object('Role',role,'Target',target,'Title',title)) FROM (SELECT l.role,l.target,t.title FROM links l JOIN items t ON t.id=l.target WHERE l.item=i.id ORDER BY l.rowid))`+filter+" ORDER BY "+order+",i.id DESC LIMIT ? OFFSET ?",append(args,30-len(out.Items),offset)...)
  if e!=nil{return e};defer rows.Close()
  for rows.Next(){
   i:=Item{Private:private};var a,b,v,hist string

@@ -51,6 +51,10 @@ type Item struct{
  Private bool
 }
 type Request struct{
+ PrivateOnly bool
+ Image []byte
+ Sort int
+ Asc bool
  All bool
  Kind string
  Snapshot string
@@ -117,7 +121,8 @@ func(l *Library) unlock(password string,create bool)(string,error){
 }
 func(l *Library) api(w http.ResponseWriter,r *http.Request){
  var req Request
- if r.Method!="POST"||r.Header.Get("Origin")!="http://"+r.Host||r.Header.Get("Content-Type")!="application/json"||json.NewDecoder(http.MaxBytesReader(w,r.Body,65536)).Decode(&req)!=nil{w.WriteHeader(400);return}
+ limit:=int64(65536);if r.Header.Get("X-Avatar")=="1"{limit=6<<20}
+ if r.Method!="POST"||r.Header.Get("Origin")!="http://"+r.Host||r.Header.Get("Content-Type")!="application/json"||json.NewDecoder(http.MaxBytesReader(w,r.Body,limit)).Decode(&req)!=nil{w.WriteHeader(400);return}
  l.Lock();defer l.Unlock()
  t:=r.Header.Get("X-Session")
  s,ok:=l.sessions[t]
@@ -131,6 +136,13 @@ func(l *Library) api(w http.ResponseWriter,r *http.Request){
  }
  if t!=""&&!ok{fail();return}
  if ok&&req.Op!="jobStatus"{s.until=time.Now().Add(idle);l.sessions[t]=s}
+ if req.Op=="frame"{if !ok{fail();return};pic,e:=l.frame(t,req);if e!=nil{w.WriteHeader(404);return};w.Header().Set("Content-Type","image/jpeg");w.Write(pic);return}
+ if req.Op=="avatar"{
+  if !ok||len(req.Image)>4<<20{fail();return}
+  var n int;if s.db.QueryRow("SELECT count(*) FROM membership WHERE item=? AND path='人物/演员'",req.Focus).Scan(&n)!=nil||n==0{fail();return}
+  pic,e:=thumbnail(req.Image);if e!=nil{fail();return}
+  if _,e=s.db.Exec("INSERT OR REPLACE INTO artwork VALUES(?,?)",req.Focus,pic);e!=nil{fail();return};w.WriteHeader(204);return
+ }
  if req.Op=="personal"{
   if !ok||saveProfile(s.db,req)!=nil{fail();return};w.WriteHeader(204);return
  }
@@ -199,7 +211,7 @@ func(l *Library) api(w http.ResponseWriter,r *http.Request){
  if req.Op!="list"||req.Offset<0{fail();return}
  out:=Result{Items:[]Item{},Tags:[]string{}}
  if ok{if collect(s.db,true,req,&out)!=nil{fail();return}}
- if req.Actor==0&&!req.Wall{if collect(l.public,false,req,&out)!=nil{fail();return}}
+ if !req.PrivateOnly&&req.Actor==0&&!req.Wall{if collect(l.public,false,req,&out)!=nil{fail();return}}
  json.NewEncoder(w).Encode(out)
 }
 func main(){
