@@ -39,12 +39,15 @@ article,section,aside{border-radius:12px}.gallery article{box-shadow:0 4px 14px 
 .sheet{overflow:auto;max-height:70vh;background:var(--paper);border-radius:12px;border:1px solid var(--rule)}table{border-collapse:collapse;table-layout:fixed;font-size:14px}td,th{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left;padding:11px;border-bottom:1px solid var(--rule)}th{position:sticky;top:0;background:var(--soft);cursor:pointer}th span{position:absolute;right:0;top:0;bottom:0;width:10px;border-right:2px solid var(--rule);cursor:col-resize;touch-action:none}tr:hover{background:var(--tint)}td button{padding:0;border:none;background:none}
 .faces{display:grid;gap:16px;grid-template-columns:repeat(auto-fill,minmax(144px,1fr));margin:16px 0}.faces button{overflow:hidden;padding:14px;display:grid;justify-items:center;gap:7px}.faces img,.faces b{width:108px;height:108px;border-radius:50%;object-fit:cover;background:var(--tint);display:grid;place-items:center;font-size:28px;color:var(--brand)}.faces span{overflow-wrap:anywhere}
 
+
+
+.remote .localonly{display:none!important}.remote h1{touch-action:manipulation}
 </style>
 <main id="app" v-cloak>
-<header><h1>拾藏 <small>Kollection __VERSION__</small></h1><button class="mode" @click="palette(true)" :aria-pressed="dark">{{dark?'浅色':'深色'}}</button><button v-if="token" @click="showSources?showSources=false:plugins()">插件</button><button v-if="token" @click="statsView">统计</button><button v-if="token" @click="openHub">任务中心</button><button class="mini" @click="backupPanel?clearBackup():backups('backups')">备份</button><button v-if="token" class="mini" @click="panel=!panel">索引影片</button><button v-if="token" @click="lock">立即锁定</button><button class="primary" @click="begin()" :disabled="edit||auth">＋ 新建收藏</button></header><div v-if="token" class="statusbar"><b>私密库已解锁</b><span class="grow">新建内容保存到私密库</span><span>Alt + K 锁定</span></div>
+<header><h1 @click="tapLogo">拾藏 <small>Kollection __VERSION__</small></h1><button class="mode" @click="palette(true)" :aria-pressed="dark">{{dark?'浅色':'深色'}}</button><button class="localonly" v-if="token" @click="showSources?showSources=false:plugins()">插件</button><button v-if="token" @click="statsView">统计</button><button class="localonly" v-if="token" @click="openHub">任务中心</button><button class="localonly mini" @click="backupPanel?clearBackup():backups('backups')">备份</button><button v-if="token" class="localonly mini" @click="panel=!panel">索引影片</button><button v-if="token" @click="lock">立即锁定</button><button class="localonly primary" @click="begin()" :disabled="edit||auth">＋ 新建收藏</button></header><div v-if="token" class="statusbar"><b>私密库已解锁</b><span class="grow">{{remote?'局域网只读':'新建内容保存到私密库'}}</span><span>{{remote?'轻点标题三次锁定':'Alt + K 锁定'}}</span></div>
 <section v-if="token&&showSources"><div class="line"><h3 class="grow">元数据插件</h3><button @click="plugins()">重新加载</button></div>
 <small>修改主程序旁 plugins 文件夹内的 JSON 后即可重载。每次请求也会重读配置。</small>
-<div v-for="p in sources" class="line filebox"><b>{{p.Name}}</b><small class="grow">{{p.Ready?p.Host:'缺少凭据或配置无效'}}</small><button @click="plugins(p)">{{p.Disabled?'启用':'停用'}}</button><button :disabled="p.Disabled||!p.Ready" @click="source=provider=p.Name;bulk=true;showSources=false">选用</button></div></section>
+<div v-for="p in sources" class="line filebox"><b>{{p.Name}}</b><small class="grow">{{p.Ready?p.Host:'缺少凭据或配置无效'}}</small><button @click="plugins(p)">{{p.Disabled?'启用':'停用'}}</button><button class="localonly" :disabled="p.Disabled||!p.Ready" @click="source=provider=p.Name;bulk=true;showSources=false">选用</button></div></section>
 <section v-if="token&&stats"><h3>私密库统计</h3><div class="filters"><b>{{stats.Items}} 条收藏</b><b>{{stats.Movies}} 部影片</b><b>{{stats.Files}} 个文件</b><b>{{size(stats.Bytes)}}</b><b>{{stats.Rated}} 条评分</b><b>{{stats.Watched}} 次观看</b></div>
 <p v-for="d in stats.Drives"><b>{{d.Letter}}</b> · {{size(d.Bytes)}} · {{d.Files}} 个文件 · {{d.Unavailable}} 个不可用<progress style="display:block;width:100%;accent-color:#176350" :max="stats.Bytes||1" :value="d.Bytes"></progress></p>
 <small>以最后一次扫描记录为准，含已离线和缺失的文件。重新打开刷新。</small></section>
@@ -56,7 +59,7 @@ article,section,aside{border-radius:12px}.gallery article{box-shadow:0 4px 14px 
 <section v-if="backupPanel"><h3>{{token?'私密库 · 加密备份':'普通库 · 本机备份'}}</h3><small>位置 %APPDATA%\KollectionPreview\backups · 包含库内资料与封面，原视频须另行备份。</small>
 <div class="line"><input v-if="token" v-model="secret" type="password" autocomplete="off" placeholder="再次输入私密库密码"><button @click="backups('backup')">立即备份</button></div>
 <div class="line"><select v-model="snapshot"><option v-for="n in backupList">{{n}}</option></select><button :disabled="!snapshot" @click="backups('restore')">恢复选中备份</button></div><p>{{backupMsg}}</p></section>
-<section v-if="auth"><form @submit.prevent="unlock('unlock')"><input type="password" autocomplete="off" placeholder="密码（至少 12 位）" v-model="pw" required><button>解锁</button><button type="button" class="alt" @click="unlock('create')">首次创建</button><button type="button" class="alt" @click="auth=false;pw=''">取消</button></form></section>
+<section v-if="auth"><form @submit.prevent="unlock('unlock')"><input type="password" autocomplete="off" placeholder="密码（至少 12 位）" v-model="pw" required><button>解锁</button><button type="button" class="localonly alt" @click="unlock('create')">首次创建</button><button type="button" class="alt" @click="auth=false;pw=''">取消</button></form></section>
 
 <section v-if="token&&panel" class="editor">
 <h3>本地影片 · 私密库</h3><button @click="drives">重新检测盘符</button>
@@ -64,14 +67,14 @@ article,section,aside{border-radius:12px}.gallery article{box-shadow:0 4px 14px 
 <form @submit.prevent="scan" autocomplete="off"><div class="line"><input required placeholder="文件夹路径" list="recent" v-model="root" :disabled="busy"><datalist id="recent"><option v-for="p in roots" :value="p"></option></datalist><button class="primary" :disabled="busy">{{busy?'正在扫描…':'扫描到私密库'}}</button></div></form>
 <button class="mini" style="overflow-wrap:anywhere" v-for="p in roots" :disabled="busy" @click="root=p">{{p}}</button>
 <p role="status">{{report}}</p>
-<div class="line"><button @click="analyze(0)" :disabled="busy||!roots.includes(root)">分析此目录待处理视频</button><button v-if="analyzing" @click="stop=true">本文件结束后停止</button></div>
+<div class="line"><button class="localonly" @click="analyze(0)" :disabled="busy||!roots.includes(root)">分析此目录待处理视频</button><button v-if="analyzing" @click="stop=true">本文件结束后停止</button></div>
 <small>批量分析使用已索引目录，跳过已有参数的文件。请先重扫更新过的目录。</small>
 </section>
-<p role="status" v-if="token&&progress">{{progress}}</p><div class="layout"><aside><button :class="{active:!tag}" @click="resetFilters">全部收藏</button><details v-if="token&&actors.length" class="people"><summary>演员库 · {{actors.length}}</summary><input placeholder="筛选演员" autocomplete="off" v-model="personSearch" style="width:100%"><button v-for="a in actors.filter(a=>a.Name.includes(personSearch))" :class="{active:actor===a.ID}" @click="selectActor(a.ID)">{{a.Name}} · {{a.Count}}</button></details><button v-if="token" @click="actorsView">{{faces?'返回收藏':'演员头像墙'}}</button><small>标签目录</small>
+<p role="status" v-if="token&&progress">{{progress}}</p><div class="layout"><aside><button @click="toggleBin">{{bin?'退出回收站':'回收站'}}</button><button v-if="undo" @click="revert">撤销上一步</button><button class="localonly" @click="rule()">＋ 保存当前筛选</button><div class="line" v-for="(_,k) in rules"><button class="grow" @click="rule(k)">{{k}}</button><button class="localonly" style="width:auto" :aria-label="'移除 '+k" @click="rule(k,true)">×</button></div><button :class="{active:!tag}" @click="resetFilters">全部收藏</button><details v-if="token&&actors.length" class="people"><summary>演员库 · {{actors.length}}</summary><input placeholder="筛选演员" autocomplete="off" v-model="personSearch" style="width:100%"><button v-for="a in actors.filter(a=>a.Name.includes(personSearch))" :class="{active:actor===a.ID}" @click="selectActor(a.ID)">{{a.Name}} · {{a.Count}}</button></details><button v-if="token" @click="actorsView">{{faces?'返回收藏':'演员头像墙'}}</button><small>标签目录</small>
 <button v-for="p in paths" :key="p" :title="p" :class="{active:tag===p}" :style="{paddingLeft:12+14*(p.split('/').length-1)+'px'}" @click="filter(p)">{{p.split('/').pop()}}</button></aside>
 <div class="content">
 <div class="line"><h2 class="grow">{{tag||'全部收藏'}}</h2><small>{{total}} 条收藏</small></div>
-<button v-if="actor" @click="selectActor(0)">演员 · {{actors.find(a=>a.ID===actor)?.Name}} ×</button><nav><button @click="faces=false;grid=!grid;wall=false;filter(tag)" :aria-pressed="grid">{{grid?'卡片':'表格'}}</button><input type="search" placeholder="搜索标题、标签、属性、关联对象或路径" autocomplete="off" v-model="q" @input="filter(tag)"><button :class="{primary:active}" type="button" @click="advanced=!advanced">{{active?'组合筛选中':'组合筛选'}}</button><button v-if="token" @click="bulk=!bulk">批量操作</button><button v-if="token" type="button" :class="{primary:wall}" :aria-pressed="wall" @click="faces=false;grid=false;wall=!wall;expanded=0;filter(tag)">{{wall?'列表视图':'海报墙'}}</button></nav>
+<button v-if="actor" @click="selectActor(0)">演员 · {{actors.find(a=>a.ID===actor)?.Name}} ×</button><nav><button @click="faces=false;grid=!grid;wall=false;filter(tag)" :aria-pressed="grid">{{grid?'卡片':'表格'}}</button><input type="search" placeholder="搜索标题、标签、属性、关联对象或路径" autocomplete="off" v-model="q" @input="delayed"><button :class="{primary:active}" type="button" @click="advanced=!advanced">{{active?'组合筛选中':'组合筛选'}}</button><button class="localonly" v-if="token&&!bin" @click="bulk=!bulk">批量操作</button><button v-if="token" type="button" :class="{primary:wall}" :aria-pressed="wall" @click="faces=false;grid=false;wall=!wall;expanded=0;filter(tag)">{{wall?'列表视图':'海报墙'}}</button></nav>
 <section v-if="token&&bulk"><div class="line"><label><input type="checkbox" v-model="allMode">全部筛选结果（跨页）</label><button :disabled="allMode" @click="selectPage">本页私密项全选</button><button @click="picked=[]">取消选择</button><small>{{allMode?'按全部匹配的私密项执行':'已选 '+picked.length+' 条'}}</small></div>
 <div class="line"><input placeholder="按优先级输入，如 local > javbus" v-model="source" autocomplete="off"><button @click="scrape(false)" :disabled="busy||(!allMode&&!picked.length)">批量刮削</button><button v-if="busy" @click="cancelled=true">停止队列</button><button v-if="failed.length" @click="scrape(true)">重试失败项</button></div>
 <details><summary>批量编辑与标签</summary><form autocomplete="off" @submit.prevent="batch">
@@ -108,35 +111,35 @@ article,section,aside{border-radius:12px}.gallery article{box-shadow:0 4px 14px 
 <p class="error" role="alert">{{msg}}</p>
 <div v-if="faces" class="faces"><button v-for="i in rows.filter(x=>x.Private)" @click="view(i.ID)"><img v-if="covers[i.ID]" :src="covers[i.ID]" alt="头像"><b v-else>{{i.Title.slice(0,1)}}</b><span>{{i.Title}}</span><small>{{actors.find(a=>a.ID===i.ID)?.Count||0}} 部作品</small></button></div><div v-else-if="grid" class="sheet"><table :style="{width:widths.reduce((a,b)=>a+b,0)+'px'}"><colgroup><col v-for="w in widths" :style="{width:w+'px'}"></colgroup>
 <thead><tr><th v-for="(name,k) in cols" @click="order(k)">{{name}}{{sort===k?(asc?' ↑':' ↓'):''}}<span @click.stop @pointerdown.prevent="resizeCol($event,k)"></span></th></tr></thead>
-<tbody><tr v-for="i in rows"><td><input v-if="bulk&&i.Private" type="checkbox" v-model="picked" :value="i.ID">{{i.Private?'私':'普'}} #{{i.ID}}</td><td :title="i.Title"><button @click="i.Private?view(i.ID):begin(i)">{{i.Title}}</button></td><td :title="i.Tags">{{i.Tags}}</td><td>{{i.Profile.Rating||'—'}}</td><td>{{i.Videos.length}}</td><td>{{size(i.Videos.reduce((a,v)=>a+v.Bytes,0))}}</td></tr></tbody></table></div>
+<tbody><tr v-for="i in rows"><td><input v-if="bulk&&i.Private" type="checkbox" v-model="picked" :value="i.ID">{{i.Private?'私':'普'}} #{{i.ID}}</td><td :title="i.Title"><button class="localonly" @click="i.Private?view(i.ID):(!remote&&begin(i))">{{i.Title}}</button></td><td :title="i.Tags">{{i.Tags}}</td><td>{{i.Profile.Rating||'—'}}</td><td>{{i.Videos.length}}</td><td>{{size(i.Videos.reduce((a,v)=>a+v.Bytes,0))}}</td></tr></tbody></table></div>
 <div v-else :class="{gallery:wall}"><article :class="{open:wall&&expanded===i.ID}" v-for="i in rows" :key="String(i.Private)+i.ID">
 <button v-if="wall" class="poster" :aria-expanded="expanded===i.ID" @click="expanded=expanded===i.ID?0:i.ID" :aria-label="'查看 '+i.Title">
 <img v-if="i.Private&&covers[i.ID]" :src="covers[i.ID]" alt="影片封面"><strong v-else>{{product(i)||'#'+i.ID}}</strong>
 <span>{{product(i)||'待识别'}} · {{i.Videos.length}} 个文件</span></button>
-<div class="line"><input v-if="bulk&&i.Private" type="checkbox" style="flex:none" :value="i.ID" v-model="picked" :aria-label="'选择 #'+i.ID"><small>#{{i.ID}}</small><span v-if="i.Private" class="chip private">私密</span><small v-if="i.Profile.Favorite||i.Profile.Rating||i.Profile.State">{{i.Profile.Favorite?'♥ ':''}}{{i.Profile.Rating?i.Profile.Rating+'★':''}} {{i.Profile.State}}</small><h3 class="grow">{{i.Title}}</h3><button v-if="i.Private" class="mini" @click="view(i.ID)">详情</button><button class="mini" :disabled="edit||auth" @click="begin(i)">编辑</button></div>
+<div class="line"><input v-if="bulk&&i.Private" type="checkbox" style="flex:none" :value="i.ID" v-model="picked" :aria-label="'选择 #'+i.ID"><small>#{{i.ID}}</small><span v-if="i.Private" class="chip private">私密</span><small v-if="i.Profile.Favorite||i.Profile.Rating||i.Profile.State">{{i.Profile.Favorite?'♥ ':''}}{{i.Profile.Rating?i.Profile.Rating+'★':''}} {{i.Profile.State}}</small><h3 class="grow">{{i.Title}}</h3><button class="localonly mini" @click="recycle(i)">{{bin?'还原':'移到回收站'}}</button><button v-if="i.Private&&!bin" class="mini" @click="view(i.ID)">详情</button><button class="localonly mini" :disabled="bin||edit||auth" @click="begin(i)">编辑</button></div>
 <p class="brief" v-if="wall">{{i.Links.filter(x=>x.Role==='演员').map(x=>x.Title).join(' · ')||'暂无演员资料'}}</p>
-<template v-if="!wall||expanded===i.ID"><img v-if="!wall&&i.Private&&covers[i.ID]" :src="covers[i.ID]" alt="影片封面" style="width:200px;max-width:100%;border-radius:8px;margin-top:12px"><div v-if="i.Tags"><button class="chip" v-for="p in i.Tags.split(' ')" @click="filter(p)">{{p}}</button></div>
+<template v-if="!bin&&(!wall||expanded===i.ID)"><img v-if="!wall&&i.Private&&covers[i.ID]" :src="covers[i.ID]" alt="影片封面" style="width:200px;max-width:100%;border-radius:8px;margin-top:12px"><div v-if="i.Tags"><button class="chip" v-for="p in i.Tags.split(' ')" @click="filter(p)">{{p}}</button></div>
 <p v-if="i.Note">{{i.Note}}</p>
 <div><span class="chip attr" v-for="a in i.Fields">{{a.Name}} · {{a.Value}}</span></div>
 <div v-for="l in i.Links"><small>{{l.Role}} → #{{l.Target}}</small> {{l.Title}}</div>
 <details v-if="i.Videos?.length" style="margin-top:12px">
 <summary style="cursor:pointer">视频文件 · {{i.Videos.length}} 个 · {{size(i.Videos.reduce((n,v)=>n+v.Bytes,0))}} <span v-if="i.Videos.some(v=>v.Missing||v.Offline)" class="chip private">存在离线或缺失文件</span></summary>
-<div v-for="v in i.Videos" style="margin:12px 0;border-top:1px solid #dae1db;padding-top:10px"><small>{{v.Offline?'目录离线':v.Missing?'文件缺失':'扫描时存在'}} · {{size(v.Bytes)}}</small><br>{{v.Path}}<div class="line" style="margin-top:6px"><span class="chip" v-if="v.Info">{{describe(v.Info)}}</span><button class="mini" @click="variant(v)">{{v.Label||'设置版本'}}</button><button class="mini" :disabled="v.Offline||v.Missing" @click="launch(v,'play')">播放</button><button class="mini" :disabled="v.Offline||v.Missing" @click="launch(v,'locate')">所在目录</button><button class="mini" :disabled="busy||v.Offline||v.Missing" @click="analyze(v.ID)">{{v.Info?'重新分析':'读取视频参数'}}</button></div></div>
+<div v-for="v in i.Videos" style="margin:12px 0;border-top:1px solid #dae1db;padding-top:10px"><small>{{v.Offline?'目录离线':v.Missing?'文件缺失':'扫描时存在'}} · {{size(v.Bytes)}}</small><br>{{v.Path}}<div class="line" style="margin-top:6px"><span class="chip" v-if="v.Info">{{describe(v.Info)}}</span><button class="localonly mini" @click="variant(v)">{{v.Label||'设置版本'}}</button><button class="localonly mini" :disabled="v.Offline||v.Missing" @click="launch(v,'play')">播放</button><button class="localonly mini" :disabled="v.Offline||v.Missing" @click="launch(v,'locate')">所在目录</button><button class="localonly mini" :disabled="busy||v.Offline||v.Missing" @click="analyze(v.ID)">{{v.Info?'重新分析':'读取视频参数'}}</button></div></div>
 </details></template></article></div>
 <section class="center" v-if="!rows.length&&!msg&&!edit">{{q||tag?'没有匹配的收藏':'还没有收藏，点击右上角新建。'}}</section>
 <footer v-if="total>30"><button :disabled="!offset" @click="offset-=30;refresh()">上一页</button>{{offset/30+1}} / {{Math.ceil(total/30)}}<button :disabled="offset+30>=total" @click="offset+=30;refresh()">下一页</button></footer>
 </div></div><div v-if="detail&&token" class="shade" @click.self="closeDetail"><section class="drawer" role="dialog" aria-modal="true" aria-label="收藏详情">
 <div class="line"><button v-if="trail.length" @click="view(trail.pop(),true)">返回上级</button><small class="grow">{{detail.Tags}} · #{{detail.ID}}</small><button @click="closeDetail">关闭详情</button></div>
-<h2>{{detail.Title}}</h2><div v-if="detail.Tags.includes('人物/演员')"><label>上传头像 <input type="file" accept="image/jpeg,image/png" @change="avatar"></label><button @click="begin(detail);closeDetail()">编辑资料</button></div><img v-if="covers[detail.ID]" :src="covers[detail.ID]" alt="封面" style="max-width:100%;max-height:36vh">
-<p>{{detail.Note}}</p><div class="line"><label><input type="checkbox" v-model="detail.Profile.Favorite"> 收藏</label>
+<h2>{{detail.Title}}</h2><div v-if="!remote&&detail.Tags.includes('人物/演员')"><label>上传头像 <input type="file" accept="image/jpeg,image/png" @change="avatar"></label><button class="localonly" @click="begin(detail);closeDetail()">编辑资料</button></div><img v-if="covers[detail.ID]" :src="covers[detail.ID]" alt="封面" style="max-width:100%;max-height:36vh">
+<p>{{detail.Note}}</p><div v-if="!remote" class="line"><label><input type="checkbox" v-model="detail.Profile.Favorite"> 收藏</label>
 <select aria-label="评分" v-model="detail.Profile.Rating"><option :value="0">未评分</option><option v-for="n in 5" :value="n">{{n}} 星</option></select>
 <select v-model="detail.Profile.State"><option value="">未标记</option><option>待看</option><option>在看</option><option>已看</option></select>
-<button @click="personal()">保存偏好</button><button @click="personal('watch')">记录观看</button></div>
+<button class="localonly" @click="personal()">保存偏好</button><button class="localonly" @click="personal('watch')">记录观看</button></div>
 <details v-if="detail.Profile.History?.length"><summary>观看记录（最近 50 次）</summary><p v-for="s in detail.Profile.History">{{s}}</p></details>
-<div class="line" v-if="detail.Tags.includes('人物/演员')"><input placeholder="演员别名，用逗号分隔" autocomplete="off" v-model="aliases"><button @click="manage('aliases')">保存别名</button></div>
-<details><summary>合并重复收藏</summary><div class="line"><input type="number" min="1" v-model="other" placeholder="待移除的私密编号"><button @click="manage('merge')">核对合并</button></div></details><small class="error">{{detailMsg}}</small><p v-for="a in detail.Fields"><small>{{a.Name}}</small>　{{a.Value}}</p>
+<div class="line" v-if="!remote&&detail.Tags.includes('人物/演员')"><input placeholder="演员别名，用逗号分隔" autocomplete="off" v-model="aliases"><button class="localonly" @click="manage('aliases')">保存别名</button></div>
+<details v-if="!remote"><summary>合并重复收藏</summary><div class="line"><input type="number" min="1" v-model="other" placeholder="待移除的私密编号"><button class="localonly" @click="manage('merge')">核对合并</button></div></details><small class="error">{{detailMsg}}</small><p v-for="a in detail.Fields"><small>{{a.Name}}</small>　{{a.Value}}</p>
 <button class="chip" v-for="l in detail.Links" @click="view(l.Target)">{{l.Role}} · {{l.Title}}</button>
-<div v-for="v in detail.Videos" class="filebox"><b>{{size(v.Bytes)}}</b> {{v.Info?describe(v.Info):'未分析'}}<p>{{v.Path}}</p><img v-if="frames[v.ID]" :src="frames[v.ID]" alt="视频截图"><div class="line"><input type="number" min="0" step="1" placeholder="秒数，默认 1/4 处" v-model="seconds[v.ID]"><button :disabled="v.Offline||v.Missing" @click="frame(v,'capture')">截取预览</button><button v-if="frames[v.ID]" @click="frame(v,'poster')">设为封面</button></div><button class="mini" @click="variant(v)">{{v.Label||'设置版本'}}</button><button class="mini" :disabled="v.Offline||v.Missing" @click="launch(v,'play')">播放</button><button class="mini" :disabled="v.Offline||v.Missing" @click="launch(v,'locate')">所在目录</button></div>
+<div v-for="v in detail.Videos" class="filebox"><b>{{size(v.Bytes)}}</b> {{v.Info?describe(v.Info):'未分析'}}<p>{{v.Path}}</p><img v-if="frames[v.ID]" :src="frames[v.ID]" alt="视频截图"><div class="line"><input type="number" min="0" step="1" placeholder="秒数，默认 1/4 处" v-model="seconds[v.ID]"><button class="localonly" :disabled="v.Offline||v.Missing" @click="frame(v,'capture')">截取预览</button><button class="localonly" v-if="frames[v.ID]" @click="frame(v,'poster')">设为封面</button></div><button class="localonly mini" @click="variant(v)">{{v.Label||'设置版本'}}</button><button class="localonly mini" :disabled="v.Offline||v.Missing" @click="launch(v,'play')">播放</button><button class="localonly mini" :disabled="v.Offline||v.Missing" @click="launch(v,'locate')">所在目录</button></div>
 <h3 v-if="incoming.length">关联作品 · {{incoming.length}}</h3>
 <button v-for="l in incoming" class="credit" @click="view(l.Target)">{{l.Title}}</button>
 </section></div></main>
@@ -355,6 +358,34 @@ async function frame(v,Kind){
   if(Kind==='capture')v.Second=Offset
  }catch{if(g===generation)detailMsg.value='截图失败，请检查文件、时间与 FFmpeg。'}
 }
+const rules=ref({})
+async function rule(name,remove=false){
+ if(remove){if(!confirm('移除收藏夹 '+name+'？不会删除收藏。'))return;await api('removeRule',{Key:name});await refresh();return}
+ if(name){const r=JSON.parse(rules.value[name]);q.value=r.Query;pending.value={...blank(),...r.Criteria,Tag:r.Tag,Actor:r.Actor};wall.value=!!token.value&&r.Wall;faces.value=grid.value=false;sort.value=r.Sort;asc.value=r.Asc;applyFilters();return}
+ const Key=prompt('为当前已应用的筛选条件命名')?.trim()
+ if(!Key||(Object.hasOwn(rules.value,Key)&&!confirm('覆盖同名条件？')))return
+ await api('saveRule',{Key,Query:q.value,Tag:tag.value,Actor:actor.value,Criteria:criteria.value,Wall:wall.value,Sort:sort.value,Asc:asc.value});await refresh()
+}
+const bin=ref(false),undo=ref(null),before=ref(null)
+function toggleBin(){bin.value=!bin.value;faces.value=wall.value=grid.value=bulk.value=false;resetFilters()}
+async function recycle(i){
+ const g=generation,Op=bin.value?'recover':'discard'
+ try{await api(Op,{Item:{ID:i.ID,Rev:i.Rev,Private:i.Private}})
+ if(g!==generation)return
+ undo.value={op:bin.value?'discard':'recover',item:{ID:i.ID,Rev:i.Rev+1,Private:i.Private}};await refresh()
+ }catch{if(g===generation)msg.value='无法移动，请检查是否仍被其他收藏引用或已发生修改。'}
+}
+async function revert(){
+ const x=undo.value,g=generation
+ if(!x)return
+ try{await api(x.op,{Item:x.item});if(g===generation){undo.value=null;await refresh()}}
+ catch{if(g===generation)msg.value='条目已改变，无法撤销。'}
+}
+const remote=location.protocol==='https:';document.documentElement.classList.toggle('remote',remote)
+let taps=0,lastTap=0,searchTimer
+function tapLogo(){const now=Date.now();taps=now-lastTap>650?1:taps+1;lastTap=now;if(taps===3){taps=0;if(token.value)lock();else auth.value=!auth.value}}
+function delayed(){clearTimeout(searchTimer);searchTimer=setTimeout(()=>filter(tag.value),250)}
+
  const stats=ref(null)
  async function statsView(){if(stats.value){stats.value=null;return};const g=generation,o=await api('stats');if(g===generation)stats.value=o}
  const hub=ref(false),job=ref({}),jobRoot=ref(''),jobKind=ref('参数分析'),tip=ref('')
@@ -463,7 +494,7 @@ async function multi(i,spec){
  function selectActor(id){actor.value=id;q.value='';filter('')}
  const tag=ref(''),paths=ref([]),total=ref(0),offset=ref(0)
  function filter(p){if(p!=='人物/演员')faces.value=false;picked.value=[];failed.value=[];queue.value="";pending.value.Tag=tag.value=p;pending.value.Actor=actor.value;offset.value=0;refresh()}
- function begin(i){window.scrollTo({top:0,behavior:"instant"});coverMessage.value=provider.value=feedback.value=cast.value='';draft.value=i?JSON.parse(JSON.stringify(i)):{Title:'',Tags:tag.value,Note:'',Private:!!token.value,Fields:[],Links:[]};edit.value=true;msg.value=''}
+ function begin(i){before.value=i?JSON.parse(JSON.stringify(i)):null;window.scrollTo({top:0,behavior:"instant"});coverMessage.value=provider.value=feedback.value=cast.value='';draft.value=i?JSON.parse(JSON.stringify(i)):{Title:'',Tags:tag.value,Note:'',Private:!!token.value,Fields:[],Links:[]};edit.value=true;msg.value=''}
  function clear(){cast.value=provider.value=feedback.value=coverMessage.value="";edit.value=false;draft.value={};msg.value=''}
  let generation=0,timer,seq=0
  async function api(Op,data={},t=token.value){
@@ -471,13 +502,13 @@ async function multi(i,spec){
  if(!r.ok)throw Object.assign(Error(),{permanent:r.status===424||r.status===403,status:r.status})
  return r.status===204?null:r.json()
  }
- function reset(){forgetFrames();faces.value=false;stats.value=null;showSources.value=false;sources.value=[];dup.value=[];checked.value=false;allMode.value=false;clearTimeout(poll);hub.value=false;job.value={};tip.value=jobRoot.value="";clearBackup();patch.value={};closeDetail();bulk.value=false;picked.value=[];source.value=queue.value='';failed.value=[];cancelled.value=true;pending.value=blank();criteria.value={};active.value=advanced.value=false;wall.value=false;expanded.value=0;release();coverMessage.value='';
+ function reset(){clearTimeout(searchTimer);bin.value=false;undo.value=before.value=null;rules.value={};forgetFrames();faces.value=false;stats.value=null;showSources.value=false;sources.value=[];dup.value=[];checked.value=false;allMode.value=false;clearTimeout(poll);hub.value=false;job.value={};tip.value=jobRoot.value="";clearBackup();patch.value={};closeDetail();bulk.value=false;picked.value=[];source.value=queue.value='';failed.value=[];cancelled.value=true;pending.value=blank();criteria.value={};active.value=advanced.value=false;wall.value=false;expanded.value=0;release();coverMessage.value='';
  provider.value=feedback.value='';actors.value=[];actor.value=0;cast.value=personSearch.value='';analyzing.value=false;stop.value=true;progress.value=root.value=report.value='';roots.value=[];panel.value=busy.value=false;tag.value='';paths.value=[];total.value=offset.value=0;generation++;clearTimeout(timer);token.value=pw.value=q.value=msg.value='';rows.value=[];draft.value={};edit.value=auth.value=false
  }
  function arm(){clearTimeout(timer);if(token.value)timer=setTimeout(lock,595000)}
  async function refresh(){
  const n=++seq,g=generation
- try{const data=await api('list',{PrivateOnly:faces.value,Sort:sort.value,Asc:asc.value,Query:q.value,Criteria:criteria.value,Wall:wall.value,Actor:actor.value,Tag:tag.value,Offset:offset.value});if(g===generation&&n===seq){actors.value=data.Actors||[];roots.value=data.Roots||[];release();rows.value=data.Items;for(const i of rows.value)if(i.Private&&i.HasCover)cover(i);total.value=data.Total;paths.value=[...new Set(data.Tags)].sort();msg.value='';arm()}}
+ try{const data=await api('list',{Bin:bin.value,PrivateOnly:faces.value,Sort:sort.value,Asc:asc.value,Query:q.value,Criteria:criteria.value,Wall:wall.value,Actor:actor.value,Tag:tag.value,Offset:offset.value});if(g===generation&&n===seq){rules.value=data.Rules||{};actors.value=data.Actors||[];roots.value=data.Roots||[];release();rows.value=data.Items;for(const i of rows.value)if(i.Private&&i.HasCover)cover(i);total.value=data.Total;paths.value=[...new Set(data.Tags)].sort();msg.value='';arm()}}
  catch{if(g===generation&&n===seq){reset();msg.value='读取失败或会话已过期，请重试。'}}
  }
  function lock(){const t=token.value;reset();if(t)api('lock',{},t).catch(()=>{});refresh()}
@@ -492,12 +523,12 @@ async function multi(i,spec){
  async function add(){
  const g=generation
  try{await api(draft.value.ID?'edit':'add',{Item:{...draft.value,Cast:names(cast.value).filter(n=>!draft.value.Links.some(l=>l.Role==="演员"&&l.Title===n)),Videos:undefined}})
- if(g===generation){edit.value=false;draft.value={};q.value='';filter('')}}
+ if(g===generation){if(before.value){const old=before.value;delete old.Videos;old.Rev++;undo.value={op:'edit',item:old}}else undo.value=null;edit.value=false;draft.value={};q.value='';filter('')}}
  catch{if(g===generation)msg.value='保存失败，请检查同库编号、重复属性、标签路径或编辑冲突。若已超时，请重新解锁。'}
  }
  addEventListener('keydown',e=>{if(e.key==='Escape')closeDetail();if((e.ctrlKey&&e.shiftKey&&e.code==='KeyL')||(e.altKey&&e.code==='KeyK')){e.preventDefault();if(token.value||auth.value)lock();else{edit.value=false;draft.value={};auth.value=true}}})
  addEventListener('pagehide',()=>{const t=token.value;reset();if(t)api('lock',{},t).catch(()=>{})})
  addEventListener('pageshow',()=>refresh());refresh()
- return {dark,palette,stats,statsView,plugins,showSources,sources,personal,dup,checked,getDup,variant,drives,allMode,hub,job,jobRoot,jobKind,tip,work,openHub,backups,backupPanel,backupList,snapshot,secret,backupMsg,clearBackup,batch,patch,launch,aliases,other,manage,detailMsg,detail,incoming,trail,view,closeDetail,picked,bulk,source,queue,cancelled,failed,selectPage,scrape,advanced,pending,active,applyFilters,resetFilters,product,wall,expanded,cover,covers,coverMessage,provider,metadata,feedback,actors,actor,personSearch,cast,selectActor,suggest,analyze,describe,stop,progress,analyzing,scan,size,roots,panel,root,busy,report,begin,clear,filter,tag,paths,total,offset,q,rows,draft,edit,pw,auth,token,msg,add,refresh,lock,unlock}
+ return {remote,tapLogo,delayed,bin,undo,recycle,revert,toggleBin,rules,rule,frame,frames,seconds,faces,actorsView,avatar,grid,cols,widths,sort,asc,order,resizeCol,dark,palette,stats,statsView,plugins,showSources,sources,personal,dup,checked,getDup,variant,drives,allMode,hub,job,jobRoot,jobKind,tip,work,openHub,backups,backupPanel,backupList,snapshot,secret,backupMsg,clearBackup,batch,patch,launch,aliases,other,manage,detailMsg,detail,incoming,trail,view,closeDetail,picked,bulk,source,queue,cancelled,failed,selectPage,scrape,advanced,pending,active,applyFilters,resetFilters,product,wall,expanded,cover,covers,coverMessage,provider,metadata,feedback,actors,actor,personSearch,cast,selectActor,suggest,analyze,describe,stop,progress,analyzing,scan,size,roots,panel,root,busy,report,begin,clear,filter,tag,paths,total,offset,q,rows,draft,edit,pw,auth,token,msg,add,refresh,lock,unlock}
 }}).mount('#app')
 </script></html>

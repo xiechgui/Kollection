@@ -25,7 +25,7 @@ var vue string
 
 var version="dev"
 const idle=10*time.Minute
-type Session struct{ db *sql.DB; until time.Time }
+type Session struct{ lan bool; db *sql.DB; until time.Time }
 type Library struct{
  sync.Mutex
  cancel context.CancelFunc
@@ -51,6 +51,7 @@ type Item struct{
  Private bool
 }
 type Request struct{
+ Bin bool
  PrivateOnly bool
  Image []byte
  Sort int
@@ -116,26 +117,46 @@ func(l *Library) unlock(password string,create bool)(string,error){
  var b [32]byte
  if _,e=rand.Read(b[:]);e!=nil{db.Close();return "",e}
  token:=hex.EncodeToString(b[:])
- l.sessions[token]=Session{db,time.Now().Add(idle)}
+ l.sessions[token]=Session{false,db,time.Now().Add(idle)}
  return token,nil
 }
 func(l *Library) api(w http.ResponseWriter,r *http.Request){
  var req Request
+ origin:="http://";if r.TLS!=nil{origin="https://"}
  limit:=int64(65536);if r.Header.Get("X-Avatar")=="1"{limit=6<<20}
- if r.Method!="POST"||r.Header.Get("Origin")!="http://"+r.Host||r.Header.Get("Content-Type")!="application/json"||json.NewDecoder(http.MaxBytesReader(w,r.Body,limit)).Decode(&req)!=nil{w.WriteHeader(400);return}
+ if r.Method!="POST"||r.Header.Get("Origin")!=origin+r.Host||r.Header.Get("Content-Type")!="application/json"||json.NewDecoder(http.MaxBytesReader(w,r.Body,limit)).Decode(&req)!=nil{w.WriteHeader(400);return}
+ if r.TLS!=nil&&!readOnly(req){w.WriteHeader(403);return}
  l.Lock();defer l.Unlock()
  t:=r.Header.Get("X-Session")
  s,ok:=l.sessions[t]
+ if ok&&s.lan!=(r.TLS!=nil){w.WriteHeader(403);return}
  if ok&&!time.Now().Before(s.until){l.lock(t);ok=false}
  fail:=func(){w.WriteHeader(403)}
  if req.Op=="lock"{l.lock(t);w.WriteHeader(204);return}
  if req.Op=="unlock"||req.Op=="create"{
   token,e:=l.unlock(req.Password,req.Op=="create")
   if e!=nil{fail();return}
+  if r.TLS!=nil{remote:=l.sessions[token];remote.lan=true;l.sessions[token]=remote}
   l.lock(t);json.NewEncoder(w).Encode(token);return
  }
  if t!=""&&!ok{fail();return}
  if ok&&req.Op!="jobStatus"{s.until=time.Now().Add(idle);l.sessions[t]=s}
+ if req.Op=="discard"||req.Op=="recover"{
+  db:=l.public
+  if req.Item.Private{if !ok{fail();return};db=s.db}
+  if e:=recycle(db,req.Item,req.Op=="discard");e!=nil{w.WriteHeader(409);return}
+  w.WriteHeader(204);return
+ }
+ if req.Op=="saveRule"||req.Op=="removeRule"{
+  db:=l.public;if ok{db=s.db}
+  name:=strings.TrimSpace(req.Key);if name==""||len(name)>200{fail();return}
+  var err error
+  if req.Op=="saveRule"{
+   data,_:=json.Marshal(map[string]any{"Tag":req.Tag,"Actor":req.Actor,"Query":req.Query,"Criteria":req.Criteria,"Sort":req.Sort,"Asc":req.Asc,"Wall":req.Wall})
+   _,err=db.Exec("INSERT OR REPLACE INTO smart VALUES(?,?)",name,string(data))
+  }else{_,err=db.Exec("DELETE FROM smart WHERE name=?",name)}
+  if err!=nil{fail();return};w.WriteHeader(204);return
+ }
  if req.Op=="frame"{if !ok{fail();return};pic,e:=l.frame(t,req);if e!=nil{w.WriteHeader(404);return};w.Header().Set("Content-Type","image/jpeg");w.Write(pic);return}
  if req.Op=="avatar"{
   if !ok||len(req.Image)>4<<20{fail();return}
@@ -161,7 +182,7 @@ func(l *Library) api(w http.ResponseWriter,r *http.Request){
  if req.Op=="plugins"||req.Op=="toggle"{
   if !ok{fail();return}
   if req.Op=="toggle"{
-   if !providerID.MatchString(req.Provider){fail();return}
+   if !providerID.MatchString(strings.TrimPrefix(req.Provider,"py:")){fail();return}
    q:="DELETE FROM disabled WHERE name=?";if req.Replace{q="INSERT OR IGNORE INTO disabled VALUES(?)"}
    if _,e:=s.db.Exec(q,req.Provider);e!=nil{fail();return}
   }
@@ -191,7 +212,7 @@ func(l *Library) api(w http.ResponseWriter,r *http.Request){
   ar,e:=s.db.Query("SELECT name FROM aliases WHERE item=? ORDER BY name",req.Focus);if e!=nil{fail();return}
   for ar.Next(){var name string;if ar.Scan(&name)==nil{aliases=append(aliases,name)}};ar.Close()
   var titles []Link
-  rs,e:=s.db.Query("SELECT l.role,i.id,i.title FROM links l JOIN items i ON i.id=l.item WHERE l.target=? ORDER BY i.id DESC",req.Focus)
+  rs,e:=s.db.Query("SELECT l.role,i.id,i.title FROM links l JOIN items i ON i.id=l.item WHERE l.target=? AND l.item NOT IN (SELECT item FROM trash) ORDER BY i.id DESC",req.Focus)
   if e!=nil{fail();return}
   defer rs.Close()
   for rs.Next(){var x Link;if rs.Scan(&x.Role,&x.Target,&x.Title)!=nil{fail();return};titles=append(titles,x)}
@@ -209,7 +230,10 @@ func(l *Library) api(w http.ResponseWriter,r *http.Request){
   w.WriteHeader(204);return
  }
  if req.Op!="list"||req.Offset<0{fail();return}
- out:=Result{Items:[]Item{},Tags:[]string{}}
+ out:=Result{Items:[]Item{},Tags:[]string{},Rules:map[string]string{}}
+ rulesDB:=l.public;if ok{rulesDB=s.db}
+ ruleRows,err:=rulesDB.Query("SELECT name,rule FROM smart");if err!=nil{fail();return}
+ for ruleRows.Next(){var k,v string;if ruleRows.Scan(&k,&v)==nil{out.Rules[k]=v}};ruleRows.Close()
  if ok{if collect(s.db,true,req,&out)!=nil{fail();return}}
  if !req.PrivateOnly&&req.Actor==0&&!req.Wall{if collect(l.public,false,req,&out)!=nil{fail();return}}
  json.NewEncoder(w).Encode(out)
@@ -228,7 +252,7 @@ func main(){
  server:=http.Server{ReadTimeout:10*time.Second,WriteTimeout:10*time.Minute,Handler:http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){
   w.Header().Set("Cache-Control","no-store")
   w.Header().Set("Content-Security-Policy","default-src 'self'; img-src 'self' blob:; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'")
-  if r.Host!=host{w.WriteHeader(403);return}
+  if r.TLS==nil&&r.Host!=host{w.WriteHeader(403);return}
   switch r.URL.Path{
   case "/":w.Header().Set("Content-Type","text/html; charset=utf-8");fmt.Fprint(w,strings.ReplaceAll(page,"__VERSION__",version))
   case "/vue.js":w.Header().Set("Content-Type","text/javascript");fmt.Fprint(w,vue)
@@ -236,6 +260,7 @@ func main(){
   default:w.WriteHeader(404)
   }
  })}
+ serveLAN(server.Handler)
  if len(os.Args)<2||os.Args[1]!="--headless"{go desktop(&server,"http://"+host,len(os.Args)<2||os.Args[1]!="--tray")}
  if e:=server.Serve(ln);e!=nil&&e!=http.ErrServerClosed{panic("server stopped")}
 }

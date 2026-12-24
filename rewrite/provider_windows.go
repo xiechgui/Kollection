@@ -82,11 +82,11 @@ func(l *Library) metadata(t string,r Request)(SourceReply,error){
   data,result.Format,e=sidecar(path,[]string{".nfo",".json","movie.nfo","movie.json"},512<<10)
   result.Name="本地"+result.Format
  }else{
-  p,err:=provider(r.Provider);if err!=nil{return result,err}
+  var p Provider;var err error;if !strings.HasPrefix(r.Provider,"py:"){p,err=provider(r.Provider)};if err!=nil{return result,err}
   if code!=r.Code{return result,invalid}
   result.Name=r.Provider;result.Format=".json";if r.Provider=="fanza"{result.Format="fanza:"+code};if r.Provider=="javbus"{result.Format="javbus:"+code};result.Map=p.Map
   l.Unlock()
-  data,e=remote(context.Background(),p.URL,code,512<<10)
+  if strings.HasPrefix(r.Provider,"py:"){data,e=pythonSource(r.Provider,code)}else{data,e=remote(context.Background(),p.URL,code,512<<10)}
   l.Lock()
   if current,ok:=l.sessions[t];!ok||!time.Now().Before(current.until){return result,invalid}
  }
@@ -104,6 +104,12 @@ func plugins(db *sql.DB)[]Plugin{
   if !v.IsDir()&&name!=v.Name()&&providerID.MatchString(name)&&name!="javbus"&&name!="fanza"{names=append(names,name)}
  }
  out:=[]Plugin{}
+ if dir:=os.Getenv("KOLLECTION_PY_DIR");filepath.IsAbs(dir){
+  entries,_:=os.ReadDir(dir)
+  for _,entry:=range entries{v:=strings.TrimSuffix(entry.Name(),".py");if !entry.IsDir()&&v!=entry.Name()&&providerID.MatchString(v){
+   name:="py:"+v;out=append(out,Plugin{Name:name,Host:"本机 Python",Ready:filepath.IsAbs(os.Getenv("KOLLECTION_PYTHON")),Disabled:!enabled(db,name)})
+  }}
+ }
  for _,name:=range names{
   cfg,e:=provider(name)
   p:=Plugin{Name:name}

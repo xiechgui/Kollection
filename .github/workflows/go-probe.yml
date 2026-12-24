@@ -164,6 +164,7 @@ jobs:
           path: |
             rewrite/Kollection-*-win-x64.exe
             rewrite/README.md
+            rewrite/example.py
             rewrite/go.sum
             rewrite/native/LICENSE.md
             rewrite/node_modules/vue/LICENSE

@@ -14,7 +14,7 @@ type Field struct{ Name, Kind, Value string }
 type Link struct{ Role string; Target int64; Title string }
 type Criteria struct{ Favorite bool;Rating int;State string; Exclude,Studio,Cover,Codec,Status string; From,To,Width int; FPS float64 }
 type Actor struct{ ID int64; Name string; Count int }
-type Result struct{ Selected []Selection; Actors []Actor; Roots []string; Items []Item; Tags []string; Total int }
+type Result struct{ Rules map[string]string; Selected []Selection; Actors []Actor; Roots []string; Items []Item; Tags []string; Total int }
 var invalid=errors.New("invalid or stale item")
 
 func tags(raw string)([]string,error){
@@ -112,14 +112,14 @@ func save(db *sql.DB,i Item)error{
 }
 func collect(db *sql.DB,private bool,r Request,out *Result)error{
  if private{
-  actors,e:=db.Query("SELECT t.id,t.title,count(DISTINCT l.item) FROM links l JOIN items t ON t.id=l.target WHERE l.role='演员' GROUP BY t.id ORDER BY 3 DESC,t.title");if e!=nil{return e}
+  actors,e:=db.Query("SELECT t.id,t.title,count(DISTINCT l.item) FROM links l JOIN items t ON t.id=l.target WHERE l.role='演员' AND l.item NOT IN(SELECT item FROM trash) AND t.id NOT IN(SELECT item FROM trash) GROUP BY t.id ORDER BY 3 DESC,t.title");if e!=nil{return e}
   for actors.Next(){var a Actor;if e=actors.Scan(&a.ID,&a.Name,&a.Count);e!=nil{actors.Close();return e};out.Actors=append(out.Actors,a)}
   actors.Close();if e=actors.Err();e!=nil{return e}
   roots,err:=db.Query("SELECT path FROM roots ORDER BY path");if err!=nil{return err}
   for roots.Next(){var p string;if err=roots.Scan(&p);err!=nil{roots.Close();return err};out.Roots=append(out.Roots,p)}
   roots.Close();if err=roots.Err();err!=nil{return err}
  }
- rows,e:=db.Query("SELECT DISTINCT path FROM membership ORDER BY path");if e!=nil{return e}
+ rows,e:=db.Query("SELECT DISTINCT path FROM membership WHERE item NOT IN(SELECT item FROM trash) ORDER BY path");if e!=nil{return e}
  for rows.Next(){var p string;if e=rows.Scan(&p);e!=nil{rows.Close();return e};out.Tags=append(out.Tags,p)}
  rows.Close();if e=rows.Err();e!=nil{return e}
  filter:=` FROM items i WHERE (?3=0 OR EXISTS(SELECT 1 FROM links x WHERE x.item=i.id AND x.role='演员' AND x.target=?3)) AND (?1='' OR EXISTS(SELECT 1 FROM membership WHERE item=i.id AND path=?1))
@@ -131,6 +131,7 @@ func collect(db *sql.DB,private bool,r Request,out *Result)error{
  OR EXISTS(SELECT 1 FROM fields WHERE item=i.id AND instr(lower(name||' '||value),lower(?2))>0)
  OR EXISTS(SELECT 1 FROM links l JOIN items t ON t.id=l.target WHERE l.item=i.id AND instr(lower(l.role||' '||t.title),lower(?2))>0))`
  if r.Focus>0{filter+=" AND i.id="+strconv.FormatInt(r.Focus,10)}
+ if r.Bin{filter+=" AND i.id IN (SELECT item FROM trash)"}else{filter+=" AND i.id NOT IN (SELECT item FROM trash)"}
  if r.Wall{filter+=" AND EXISTS(SELECT 1 FROM videos WHERE item=i.id)"}
  c:=r.Criteria
  filter+=` AND (?4='' OR NOT EXISTS(SELECT 1 FROM membership WHERE item=i.id AND path=?4))
@@ -176,4 +177,16 @@ func collect(db *sql.DB,private bool,r Request,out *Result)error{
   out.Items=append(out.Items,i)
  }
  return rows.Err()
+}
+
+func recycle(db *sql.DB,i Item,discard bool)error{
+ tx,e:=db.Begin();if e!=nil{return e};defer tx.Rollback()
+ r,e:=tx.Exec("UPDATE items SET rev=rev+1 WHERE id=? AND rev=?",i.ID,i.Rev)
+ if e!=nil{return e};if n,_:=r.RowsAffected();n!=1{return invalid}
+ if discard{
+  var refs int
+  if e=tx.QueryRow("SELECT count(*) FROM links WHERE target=?",i.ID).Scan(&refs);e!=nil||refs!=0{return invalid}
+  _,e=tx.Exec("INSERT INTO trash VALUES(?,datetime('now'))",i.ID)
+ }else{r,e=tx.Exec("DELETE FROM trash WHERE item=?",i.ID);if e==nil{if n,_:=r.RowsAffected();n!=1{return invalid}}}
+ if e!=nil{return e};return tx.Commit()
 }
