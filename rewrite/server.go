@@ -38,6 +38,7 @@ type Library struct{
 }
 type Personal struct{Rating int;Favorite bool;State string;History []string}
 type Item struct{
+ Display *Presentation
  Profile Personal
  ID int64
  Title, Tags, Note string
@@ -52,6 +53,7 @@ type Item struct{
  Private bool
 }
 type Request struct{
+ Template *Blueprint
  Public bool // explicit public scope for reads, navigation and preferences
  Bin bool
  PrivateOnly bool
@@ -171,6 +173,12 @@ func(l *Library) api(w http.ResponseWriter,r *http.Request){
  // An omitted scope always means private, even when an ID also exists in public.
  var scoped *sql.DB
  if req.Public{scoped=l.public}else if ok{scoped=s.db}
+ if req.Op=="templates"||req.Op=="saveTemplate"||req.Op=="removeTemplate"{
+  if scoped==nil{fail();return}
+  data,err:=templateAction(scoped,req)
+  if err!=nil{w.WriteHeader(409);return}
+  json.NewEncoder(w).Encode(data);return
+ }
  if req.Op=="targets"{
   if scoped==nil{fail();return}
   list,e:=findTargets(scoped,req.Focus,req.Query)

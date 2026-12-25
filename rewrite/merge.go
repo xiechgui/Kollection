@@ -44,6 +44,8 @@ func merge(db *sql.DB,r Request)error{
   "UPDATE groups_media SET item=?1 WHERE item=?2",
   "UPDATE artwork SET item=?1 WHERE item=?2",
   "UPDATE pictures SET item=?1 WHERE item=?2",
+  "UPDATE OR IGNORE presentation SET item=?1 WHERE item=?2",
+  "DELETE FROM presentation WHERE item=?2",
   "UPDATE aliases SET item=?1 WHERE item=?2",
   "UPDATE items SET related=?1 WHERE related=?2",
   "DELETE FROM links WHERE item=?2 OR target=?2",
