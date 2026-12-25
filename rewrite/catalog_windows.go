@@ -28,6 +28,7 @@ type Rule struct{
  Position int
 }
 type Catalog struct{
+ Counts map[string]int
  Paths []string
  Props,Relations []Rule
 }
@@ -110,9 +111,9 @@ func seedCatalog(tx *sql.Tx)error{
  return nil
 }
 func catalog(db *sql.DB)(Catalog,error){
- c:=Catalog{[]string{},[]Rule{},[]Rule{}}
- rows,e:=db.Query("SELECT path FROM tag_defs ORDER BY path");if e!=nil{return c,e}
- for rows.Next(){var s string;if e=rows.Scan(&s);e!=nil{rows.Close();return c,e};c.Paths=append(c.Paths,s)}
+ c:=Catalog{map[string]int{},[]string{},[]Rule{},[]Rule{}}
+ rows,e:=db.Query("SELECT path,(SELECT count(*) FROM membership m WHERE m.path=d.path) FROM tag_defs d ORDER BY path");if e!=nil{return c,e}
+ for rows.Next(){var s string;var n int;if e=rows.Scan(&s,&n);e!=nil{rows.Close();return c,e};c.Counts[s]=n;c.Paths=append(c.Paths,s)}
  rows.Close();if rows.Err()!=nil{return c,rows.Err()}
  rows,e=db.Query("SELECT b.path,b.role,b.name,p.kind,p.mode,p.choices,b.required,b.initial,b.position,b.section,b.caption FROM bindings b JOIN prop_defs p ON p.name=b.name ORDER BY position,b.name,path")
  if e!=nil{return c,e}

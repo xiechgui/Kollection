@@ -19,7 +19,7 @@ func TestMedia(t *testing.T){
  var nodes Result
  if e=collect(db,true,Request{Tag:"文件/视频"},&nodes);e!=nil||nodes.Total!=4||len(nodes.Items[0].Videos)!=1{t.Fatal("scanned file items",nodes.Total,e)}
  var r Result
- if e=collect(db,true,Request{Tag:"收藏",Query:"b.MKV"},&r);e!=nil||r.Total!=1||len(r.Items[0].Videos)!=2||len(r.Items[0].Fields)!=2{t.Fatal(r,e)}
+ if e=collect(db,true,Request{Tag:"收藏",Query:"b.MKV",Criteria:Criteria{Favorite:true}},&r);e!=nil||r.Total!=1||len(r.Items[0].Videos)!=2||len(r.Items[0].Fields)!=3||!r.Items[0].Profile.Favorite{t.Fatal(r,e)}
  i:=r.Items[0];i.Title="手动名称";if e=save(db,i);e!=nil{t.Fatal(e)}
  if s:=scan();s.Unchanged!=4||s.Created!=0{t.Fatal(s)}
  if e=os.Remove(filepath.Join(dir,"a.mp4"));e!=nil{t.Fatal(e)}

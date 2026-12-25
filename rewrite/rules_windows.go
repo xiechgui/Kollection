@@ -7,6 +7,12 @@ import (
 
 func changeRule(db *sql.DB,op string,r Rule)error{
  tx,e:=db.Begin();if e!=nil{return e};defer tx.Rollback()
+ if e=applyRule(tx,op,r);e!=nil{return e}
+ return tx.Commit()
+}
+
+func applyRule(tx *sql.Tx,op string,r Rule)error{
+ var e error
  if managedOwner(strings.TrimSpace(r.Name))!=""||r.Role=="所属收藏"||op=="dropTag"&&(r.Path=="文件"||r.Path=="文件/视频"||r.Path==profileTag){return invalid}
  if r.Path!=""&&!validPath(r.Path){return invalid}
  switch op{
@@ -60,5 +66,23 @@ func changeRule(db *sql.DB,op string,r Rule)error{
  if _,e=tx.Exec(`DELETE FROM role_defs WHERE name NOT IN(SELECT role FROM tag_roles);
  DELETE FROM bindings WHERE role<>'' AND role NOT IN (SELECT name FROM role_defs);
  DELETE FROM prop_defs WHERE name NOT IN (SELECT name FROM bindings);`);e!=nil{return e}
- return tx.Commit()
+ return nil
+}
+
+// Use the real mutation path in a rollback-only transaction. This includes
+// inherited grants, shared fields, edge attributes and recycled records.
+type Impact struct{Items,Values,Links,EdgeValues int64}
+
+func previewDrop(db *sql.DB,op string,r Rule)(Impact,error){
+ var before,after Impact
+ if op!="dropTag"&&op!="dropProperty"&&op!="dropRole"{return before,invalid}
+ tx,e:=db.Begin();if e!=nil{return before,e};defer tx.Rollback()
+ totals:=func(x *Impact)error{
+  return tx.QueryRow(`SELECT coalesce(sum(rev),0),(SELECT count(*) FROM fields),
+   (SELECT count(*) FROM links),(SELECT count(*) FROM edge_values) FROM items`).Scan(&x.Items,&x.Values,&x.Links,&x.EdgeValues)
+ }
+ if e=totals(&before);e!=nil{return Impact{},e}
+ if e=applyRule(tx,op,r);e!=nil{return Impact{},e}
+ if e=totals(&after);e!=nil{return Impact{},e}
+ return Impact{after.Items-before.Items,before.Values-after.Values,before.Links-after.Links,before.EdgeValues-after.EdgeValues},nil
 }

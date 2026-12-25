@@ -180,6 +180,10 @@ func(l *Library) api(w http.ResponseWriter,r *http.Request){
  var scoped *sql.DB
  if req.Public{scoped=l.public}else if ok{scoped=s.db}
  switch req.Op{
+ case "previewDrop":
+  if scoped==nil{fail();return}
+  counts,e:=previewDrop(scoped,req.Kind,req.Rule);if e!=nil{w.WriteHeader(409);return}
+  json.NewEncoder(w).Encode(counts);return
  case "catalog","defineTag","defineRole","defineProperty","dropRole","dropTag","dropProperty":
   if scoped==nil{fail();return}
   if req.Op!="catalog"{

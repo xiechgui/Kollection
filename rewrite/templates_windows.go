@@ -78,6 +78,7 @@ func templateAction(db *sql.DB,r Request)(any,error){
   if len(paths)==0&&(len(b.Fields)>0||len(b.Roles)>0){return nil,invalid}
   if e=registerPaths(tx,paths);e!=nil{return nil,e}
   for _,f:=range b.Fields{
+   if path:=managedOwner(f.Name);path!=""&&(path!=profileTag||f.Name=="观看记录"){return nil,invalid}
    inherited:=false
    for _,p:=range paths{
     if exists(tx,"SELECT 1 FROM bindings b JOIN prop_defs d ON d.name=b.name WHERE b.name=?1 AND d.kind=?2 AND b.path<>'' AND (?3=b.path OR substr(?3,1,length(b.path)+1)=b.path||'/')",f.Name,f.Kind,p){inherited=true;break}

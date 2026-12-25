@@ -45,3 +45,20 @@ func TestDerivedFileFields(t *testing.T){
  _,e=db.Exec("UPDATE videos SET mtime=6");must(e)
  must(collect(db,false,req,&b));if b.Total!=0{t.Fatal("stale probe")}
 }
+
+func TestImpactRollback(t *testing.T){
+ l,e:=newLibrary(t.TempDir());if e!=nil{t.Fatal(e)}
+ db:=l.public;defer db.Close()
+ must:=func(e error){t.Helper();if e!=nil{t.Fatal(e)}}
+ must(save(db,Item{Title:"Example",Tags:"人物/演员"}))
+ must(save(db,Item{Title:"Film",Tags:"电影 其他",Fields:[]Field{{"电影类型","文本","科幻"},{"媒体","文本","DVD"}},Links:[]Link{{Role:"演员",Target:1,Fields:[]Field{{"饰演角色","文本","A"}}}}}))
+ must(changeRule(db,"defineProperty",Rule{Path:"其他",Name:"媒体",Kind:"文本"}))
+ x,e:=previewDrop(db,"dropTag",Rule{Path:"电影"});must(e)
+ if x!=(Impact{1,1,1,1}){t.Fatal(x)}
+ c,e:=catalog(db);must(e)
+ if c.Counts["电影"]!=1||c.Counts["人物"]!=1{t.Fatal(c.Counts)}
+ var out Result
+ must(collect(db,false,Request{Focus:2},&out))
+ if len(out.Items[0].Fields)!=2||len(out.Items[0].Links[0].Fields)!=1{t.Fatal("preview wrote data")}
+ if _,e=previewDrop(db,"dropTag",Rule{Path:"人物"});e==nil{t.Fatal("parent dependency")}
+}

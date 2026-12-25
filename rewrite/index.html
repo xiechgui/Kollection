@@ -256,25 +256,48 @@ th span:hover{border-color:var(--accent)}tr:hover{background:var(--hover)}td but
 .assetPlayer video,.assetPlayer audio{width:100%;max-height:50vh}
 .assetPlayer img{max-height:55vh;object-fit:contain}
 .drawer .albumDetail h3{margin:0}
-.schemaPanel{width:min(930px,100%)}.catalogGrid{display:grid;grid-template-columns:minmax(185px,31%) minmax(0,1fr);gap:24px}
-.catalogGrid>div{min-width:0}.catalogGrid label:not(.check){display:grid;gap:5px;min-width:0;margin:9px 0;font-size:13px}
+.shade .schemaPanel{width:min(1140px,100%);padding:0;border-radius:18px}
+.schemaPanel .schemaHead{margin:0;padding:15px 20px;border-bottom:1px solid var(--edge);position:sticky;top:0;z-index:3;background:var(--card)}
+.schemaHead h3{display:flex;align-items:center;gap:10px}
+.schemaHead h3 svg{color:var(--accent);width:23px;height:23px}
+.catalogGrid{display:grid;grid-template-columns:minmax(235px,25%) minmax(275px,1fr) minmax(315px,35%);min-height:min(565px,70vh)}
+.catalogGrid>div,.catalogGrid>form{min-width:0;padding:18px;overflow-wrap:anywhere}
+.catalogGrid label:not(.check){display:grid;gap:5px;min-width:0;margin:9px 0;font-size:13px}
 .catalogGrid label:not(.check)>*{width:100%;min-width:0}
 .catalogGrid label.check{display:flex;gap:7px;align-items:center;margin:12px 0}
-.catalogTree{display:grid;max-height:45vh;overflow:auto;gap:3px}.catalogTree button{justify-content:start;text-align:left;border-color:transparent;overflow-wrap:anywhere}
-.catalogTree button[aria-pressed=true]{color:var(--accent);background:var(--tint)}
-.rulePair{display:grid;gap:12px;grid-template-columns:repeat(2,minmax(0,1fr))}
-.ruleRow{display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid var(--edge);padding:5px 0}
-.ruleRow button.plain{min-width:0;overflow-wrap:anywhere;text-align:left;flex-wrap:wrap}
+.tagRail{background:var(--bg);border-right:1px solid var(--edge)}
+.catalogTree{display:grid;max-height:clamp(155px,40vh,470px);overflow:auto;gap:2px;padding:3px 0;margin:6px 0 12px}
+.catalogTree button{display:flex;justify-content:space-between;text-align:left;background:none;border-color:transparent;overflow-wrap:anywhere;padding:8px 10px}
+.catalogTree button span{min-width:0}.catalogTree button small{font-variant-numeric:tabular-nums;font-size:12px}
+.catalogTree button[aria-pressed=true]{color:var(--accent);font-weight:650;background:var(--tint)}
+.catalogGrid .searchDefs{display:block;width:100%;margin-top:10px}
+.catalogGrid .plain{font-size:13px}.catalogGrid .removeRule:not(:disabled):hover{color:var(--danger)}
+.catalogGrid .dataTitle{font-size:17px;line-height:1.4;overflow-wrap:anywhere}
+.catalogGrid .captionLine{display:flex;align-items:center;justify-content:space-between;gap:6px;min-height:32px}
+.rulePair{display:grid;gap:0 12px;grid-template-columns:repeat(2,minmax(0,1fr))}
+.ruleRow{display:flex;align-items:center;gap:5px;border:1px solid var(--edge);border-radius:11px;padding:6px;margin:8px 0}
+.ruleRow:has([aria-pressed=true]){background:var(--tint);border-color:var(--accent)}
+.ruleRow button.plain{flex:1;min-width:0;overflow-wrap:anywhere;text-align:left;display:grid;gap:2px;justify-content:stretch}
+.ruleRow b{color:var(--ink);font-size:14px}
+.ruleRow em{font-size:11px;color:var(--accent);font-style:normal}
+.ruleRow small{font-size:12px}.ruleList{max-height:46vh;overflow:auto}
+.catalogGrid .ruleEdit{border-left:1px solid var(--edge)}
+.ruleEdit .inspectNote,.catalogGrid .ruleEmpty{border-radius:10px;line-height:1.7;font-size:13px;padding:12px;background:var(--bg);color:var(--text)}
+.ruleEdit input:disabled,.ruleEdit select:disabled,.ruleEdit textarea:disabled{background:var(--subtle);opacity:1;color:var(--muted)}
+.schemaPanel .ruleEdit footer{padding:12px 0 0;position:static;margin-top:14px}
+.schemaPanel .segments{margin:14px 0}.schemaPanel .segments button{padding:7px 3px;white-space:nowrap}
+.schemaPanel .ruleStatus{background:var(--tint);color:var(--accent);padding:9px 20px;overflow-wrap:anywhere}
+@media(max-width:985px){.catalogGrid{grid-template-columns:minmax(210px,35%) minmax(0,1fr)}.tagRail{grid-row:span 2}.catalogGrid .ruleEdit{border-left:0;border-top:1px solid var(--edge)}.ruleList{max-height:29vh}}
+@media(max-width:660px){.catalogGrid{display:block}.catalogGrid>div,.catalogGrid>form,.schemaPanel .schemaHead{padding:12px}.schemaPanel .schemaHead h3{font-size:16px}.schemaHead h3 svg{display:none}.schemaPanel .schemaHead button{padding:6px 9px}.catalogTree{max-height:142px}.tagRail{border:0;border-bottom:1px solid var(--edge)}.catalogGrid .segments{width:100%}.catalogGrid .captionLine{flex-wrap:wrap}.schemaPanel .schemaHead{gap:6px}.schemaHead .chip{font-size:12px}}
 .edgeCard{border-left:3px solid var(--edge);padding-left:12px;margin:14px 0}
 .edgeCard .line input{min-width:0;flex:1 1 115px}.edgeCard .line input[type=number]{width:88px}
 .schemaPanel footer{font-size:13px}.schemaPanel .segments{display:flex}.schemaPanel .segments button{flex:1}
-@media(max-width:660px){.catalogGrid{grid-template-columns:100%;gap:12px}.catalogTree{display:flex;overflow-x:auto}.catalogTree button{white-space:nowrap}.catalogGrid .segments button{padding:7px}.schemaPanel h3{font-size:17px}}
 .fileFacts dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(145px,100%),1fr));padding:14px;gap:14px;background:var(--bg);border-radius:12px}
 .fileFacts dl div:first-child{grid-column:1/-1}.fileFacts dt{font-size:12px;opacity:.7}.fileFacts dd{margin:4px 0 0;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
 </style>
 <main id="app" v-cloak><div :class="{compact:dense}">
 <div v-if="menu" class="scrim" @click="menu=false"></div>
-<aside :inert="!!detail||auth||edit" :class="{opened:menu}" aria-label="收藏导航">
+<aside :inert="!!detail||auth||edit||manager" :class="{opened:menu}" aria-label="收藏导航">
 <h1 @click="tapLogo"><svg class="logo" viewBox="0 0 36 36" aria-hidden="true"><rect width="36" height="36" rx="10" fill="#6454e8"/><path d="m7 12 11-5 11 5-11 5z" fill="white"/><path d="m7 17.5 11 5 11-5" fill="none" stroke="#ddd9ff" stroke-width="3.1" stroke-linejoin="round"/><path d="m7 23 11 5 11-5" fill="none" stroke="#b4adff" stroke-width="3.1" stroke-linejoin="round"/></svg> Kollection</h1>
 <div class="sidebody">
 <div class="heading">收藏库</div>
@@ -304,7 +327,7 @@ th span:hover{border-color:var(--accent)}tr:hover{background:var(--hover)}td but
 <button class="localonly" :class="{selected:backupPanel}" @click="utility('backup')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4h18v5H3zM5 9v11h14V9m-9 4h4"/></svg> 备份</button>
 <small class="version"><i></i>{{remote?'局域网只读':'本机运行'}} <span>__VERSION__</span></small></div>
 </aside>
-<div class="workspace" :inert="menu||!!detail||auth||edit">
+<div class="workspace" :inert="menu||!!detail||auth||edit||manager">
 <header>
 <button class="hamburger icon" @click="menu=true" aria-label="打开导航"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18"/></svg></button>
 <strong class="mobileBrand" @click="tapLogo"><svg class="logo" viewBox="0 0 36 36" aria-hidden="true"><rect width="36" height="36" rx="10" fill="#6454e8"/><path d="m7 12 11-5 11 5-11 5z" fill="white"/><path d="m7 17.5 11 5 11-5" fill="none" stroke="#ddd9ff" stroke-width="3.1" stroke-linejoin="round"/><path d="m7 23 11 5 11-5" fill="none" stroke="#b4adff" stroke-width="3.1" stroke-linejoin="round"/></svg> Kollection</strong>
@@ -454,37 +477,52 @@ th span:hover{border-color:var(--accent)}tr:hover{background:var(--hover)}td but
 <footer><button class="localonly plain" type="button" @click="unlock('create')">首次创建</button><button type="button" @click="dismissAuth">取消</button><button class="primary">解锁</button></footer></form></section>
 </div>
 <div v-if="manager" class="shade center"><section class="editor schemaPanel" role="dialog" aria-label="标签与定义" aria-modal="true">
-<div class="line"><h3 class="grow">标签与定义</h3><span class="chip">{{token?'私密库':'普通库'}}</span><button v-if="token" @click="lock">锁定</button><button @click="closeManager">完成</button></div>
-<div class="catalogGrid"><div>
-<label>标签路径<input v-model.trim="ownerPath" list="knownPaths" placeholder="作品/电影" @change="resetRule()"></label>
-<div class="line"><button @click="changeRule('defineTag')">新建标签</button><button class="plain" :disabled="!schemaData.Paths.includes(ownerPath)" @click="changeRule('dropTag')">删除标签</button></div>
-<div class="catalogTree"><button v-for="path in schemaData.Paths" :aria-pressed="path===ownerPath" @click="ownerPath=path;resetRule()">{{path}}</button></div>
+<div class="line schemaHead"><h3 class="grow"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3 3h9l9 9-9 9-9-9zM7 7h2v2H7z"/></svg>标签与定义</h3><span class="chip">{{token?'私密库':'普通库'}}</span><button v-if="token" @click="lock">锁定</button><button class="primary" @click="closeManager">完成</button></div>
+<div v-if="ruleMessage" class="ruleStatus" role="status">{{ruleMessage}}</div>
+<div class="catalogGrid"><div class="tagRail">
+<div class="captionLine"><b>标签目录</b><small>{{filteredPaths.length}} / {{schemaData.Paths.length}}</small></div>
+<input class="searchDefs" autocomplete="off" type="search" placeholder="搜索标签、属性或关系" v-model.trim="schemaQuery" aria-label="搜索定义">
+<div class="catalogTree"><button v-for="path in filteredPaths" :key="path" :style="{paddingLeft:8+Math.min(4,path.split('/').length-1)*12+'px'}" :aria-pressed="path===ownerPath" @click="choosePath(path)"><span>{{path}}</span><small>{{schemaData.Counts?.[path]||0}}</small></button>
+<small v-if="!filteredPaths.length">没有匹配的标签</small></div>
+<label>标签路径<input autocomplete="off" v-model.trim="ownerPath" list="knownPaths" placeholder="作品/电影" @input="resetRule()"></label>
+<div class="captionLine"><button @click="changeRule('defineTag')" :disabled="!ownerPath||knownOwner||ruleBusy">新建标签</button><button class="plain" :disabled="!knownOwner" @click="makeChild">＋ 子标签</button></div>
 </div><div>
+<div class="captionLine"><b class="dataTitle">{{ownerPath||'选择标签'}}</b><button class="plain removeRule" :disabled="!knownOwner||protectedTag||ruleBusy" @click="changeRule('dropTag')">删除标签</button></div>
+<small>{{knownOwner?(schemaData.Counts?.[ownerPath]||0)+' 个关联条目，含子标签和回收站':'输入路径后新建标签'}}</small>
 <div class="segments"><button v-for="tab in ['属性','关系','关系属性']" :aria-pressed="ruleTab===tab" @click="ruleTab=tab;resetRule()">{{tab}}</button></div>
 <label v-if="ruleTab==='关系属性'">所属关系<select v-model="ownerRole" @change="resetRule()"><option value="">请选择</option><option v-for="r in schemaRoles(ownerPath)">{{r.Role}}</option></select></label>
-<div v-for="x in shownRules" class="ruleRow">
-<button class="plain" @click="editRule(x)"><b>{{x.Name||x.Role}}</b><small>{{x.Name?x.Kind+' · '+x.Mode:(x.TargetTag||'任意条目')}} {{x.Required?'必填':''}} {{x.Path&&x.Path!==ownerPath?'继承自 '+x.Path:''}}</small></button>
-<button class="icon" :disabled="!!x.Path&&x.Path!==ownerPath" aria-label="解除定义" @click="changeRule(x.Name?'dropProperty':'dropRole',x)">×</button></div>
-<form @submit.prevent="changeRule(ruleTab==='关系'?'defineRole':'defineProperty')">
-<div class="line"><b class="grow">{{ruleTab}}配置</b><button type="button" class="plain" @click="resetRule()">清空表单</button></div>
+<div class="captionLine"><small>{{shownRules.length}} 项{{ruleTab}}</small><button type="button" class="plain" @click="newDefinition">＋ 新增{{ruleTab}}</button></div>
+<div class="ruleList"><div v-for="x in shownRules" class="ruleRow">
+<button class="plain" :aria-pressed="!!(x.Name?x.Name===config.Name:x.Role===config.Role)&&x.Path===config.Path" @click="editRule(x)"><b>{{x.Caption||x.Name||x.Role}}</b>
+<small>{{x.Name?x.Kind+' · '+x.Mode:'指向 '+(x.TargetTag||'任意条目')}} {{x.Required?'必填':''}} {{x.Multiple?'可重复关联':''}}</small>
+<em v-if="x.Path&&x.Path!==ownerPath">继承自 {{x.Path}}</em><em v-else-if="x.Managed||x.Role==='所属收藏'">{{x.ReadOnly?'自动读取':'内置定义'}}</em><em v-else-if="x.Section||x.Inverse">{{x.Section||'反向 · '+x.Inverse}}</em></button>
+<button v-if="x.Path&&x.Path!==ownerPath" class="icon" title="转到来源标签" @click="choosePath(x.Path)">↗</button>
+<button v-else-if="!x.Managed&&x.Role!=='所属收藏'" class="icon removeRule" aria-label="解除定义" :title="'解除 '+(x.Name||x.Role)" :disabled="ruleBusy" @click="changeRule(x.Name?'dropProperty':'dropRole',x)">×</button></div></div>
+<p class="ruleEmpty" v-if="!shownRules.length">{{ruleTab==='关系属性'&&!ownerRole?'先到「关系」添加关联，再为每次关联配置属性。':'暂无'+ruleTab+'。可新建定义，也可以输入已有名称来复用。'}}</p>
+</div>
+<form class="ruleEdit" autocomplete="off" @submit.prevent="changeRule(ruleTab==='关系'?'defineRole':'defineProperty')">
+<div class="captionLine"><b>{{config.Managed?'内置':config.Path&&config.Path!==ownerPath?'继承':'配置'}}{{ruleTab}}</b><button type="button" class="plain" @click="resetRule()">清空表单</button></div>
+<p class="inspectNote" v-if="config.Managed">{{config.ReadOnly?(config.Name==='观看记录'?'通过详情页的「记录观看」自动追加，按时间保存。':'从文件和分析结果自动读取，文件变化后会重新计算。'):'可在收藏编辑器或详情页修改此值。个人评分范围为 1 至 5 星。'}}</p>
+<p class="inspectNote" v-else-if="ruleTab==='关系属性'&&ownerRole">同名关系共享定义。修改将应用于所有「{{ownerRole}}」关系。</p>
+<p class="inspectNote" v-else-if="config.Path&&config.Path!==ownerPath">来自「{{config.Path}}」。保存在当前标签后，两个标签将共享定义。</p>
 <template v-if="ruleTab==='关系'">
 <label>关系名称<input required v-model.trim="config.Role" list="allRoles" @change="reuseRule" placeholder="例如 原作"></label>
-<label>反向名称<input v-model.trim="config.Inverse" placeholder="例如 改编作品"></label>
-<label>目标标签<input v-model.trim="config.TargetTag" list="knownPaths" placeholder="留空允许任意目标"></label>
-<label class="check"><input type="checkbox" v-model="config.Multiple">允许同一目标多次关联</label>
+<label>反向名称<input :disabled="sharedRule" v-model.trim="config.Inverse" placeholder="例如 改编作品"></label>
+<label>目标标签<input :disabled="sharedRule" v-model.trim="config.TargetTag" list="knownPaths" placeholder="留空允许任意目标"></label>
+<label class="check"><input type="checkbox" :disabled="sharedRule" v-model="config.Multiple">允许同一目标多次关联</label>
 </template>
 <template v-else>
 <label>属性名称<input required list="allProps" @change="reuseRule" v-model.trim="config.Name" placeholder="新建或复用属性"></label>
-<div class="rulePair"><label>数据类型<select v-model="config.Kind"><option v-for="k in ['文本','数字','日期','布尔','枚举']">{{k}}</option></select></label>
-<label>取值方式<select v-model="config.Mode"><option>单值</option><option>集合</option><option>列表</option></select></label></div>
-<label v-if="config.Kind==='枚举'">枚举选项<textarea required v-model.trim="config.Choices" placeholder="每行一个选项"></textarea></label>
-<div class="rulePair"><label>默认值<input v-model="config.Initial"></label><label>显示顺序<input type="number" required v-model.number="config.Position"></label>
-<label>分组<input v-model.trim="config.Section"></label><label>显示名称<input v-model.trim="config.Caption"></label></div>
-<label class="check"><input type="checkbox" v-model="config.Required">必填</label>
+<div class="rulePair"><label>数据类型<select :disabled="sharedRule" v-model="config.Kind"><option v-for="k in ['文本','数字','日期','布尔','枚举']">{{k}}</option></select></label>
+<label>取值方式<select :disabled="sharedRule" v-model="config.Mode"><option>单值</option><option>集合</option><option>列表</option></select></label></div>
+<label v-if="config.Kind==='枚举'">枚举选项<textarea required :disabled="sharedRule" v-model.trim="config.Choices" placeholder="每行一个选项"></textarea></label>
+<div class="rulePair"><label>默认值<input v-model="config.Initial" :disabled="config.Managed"></label><label>显示顺序<input type="number" required v-model.number="config.Position" :disabled="config.Managed"></label>
+<label>分组<input v-model.trim="config.Section" :disabled="config.Managed"></label><label>显示名称<input v-model.trim="config.Caption" :disabled="config.Managed"></label></div>
+<label class="check"><input type="checkbox" v-model="config.Required" :disabled="config.Managed">必填</label>
 </template>
-<small>同名定义共享类型和取值方式。解除最后一个归属会删除对应数据。</small>
-<footer><span class="grow" role="status">{{ruleMessage}}</span><button class="primary" :disabled="ruleBusy">保存定义</button></footer></form>
-</div></div>
+<small v-if="!config.Managed">{{ruleTab==='关系'?'同名关系共享反向名称、目标标签和重复关联设置。':'同名属性共享类型与取值方式，分组和默认值可单独设置。'}}</small>
+<footer><button v-if="ruleTab==='关系'&&config.Role&&schemaRoles(ownerPath).some(r=>r.Role===config.Role)" type="button" @click="openRoleFields">配置关系属性</button><button class="primary" :disabled="ruleBusy||!knownOwner||config.Managed||config.Role==='所属收藏'||ruleTab==='关系属性'&&!ownerRole">保存定义</button></footer></form>
+</div>
 <datalist id="allProps"><option v-for="name in Array.from(new Set(schemaData.Props.map(x=>x.Name)))">{{name}}</option></datalist>
 <datalist id="allRoles"><option v-for="name in Array.from(new Set(schemaData.Relations.map(x=>x.Role)))">{{name}}</option></datalist>
 </section></div>
@@ -624,7 +662,7 @@ th span:hover{border-color:var(--accent)}tr:hover{background:var(--hover)}td but
 <details v-if="detail.Profile.History?.length"><summary>观看记录（最近 50 次）</summary><p v-for="s in detail.Profile.History">{{s}}</p></details>
 <div class="line" v-if="detail.Private&&!remote&&detail.Tags.includes('人物/演员')"><input placeholder="演员别名，用逗号分隔" autocomplete="off" v-model="aliases"><button class="localonly" @click="manage('aliases')">保存别名</button></div>
 <details v-if="detail.Private&&!remote"><summary>合并重复收藏</summary><div class="line"><input type="number" min="1" v-model="other" placeholder="待移除的私密编号"><button class="localonly" @click="manage('merge')">核对合并</button></div></details><small class="error">{{detailMsg}}</small><p v-for="a in extraFields(detail)"><small>{{a.Name}}</small>　{{a.Value}}</p>
-<section v-if="detail.Derived?.length" class="fileFacts"><h3>文件属性</h3><dl><div v-for="f in detail.Derived"><dt>{{f.Name}}</dt><dd>{{f.Value}}</dd></div></dl></section>
+<div v-if="detail.Derived?.length" class="fileFacts"><h3>文件属性</h3><dl><div v-for="f in detail.Derived"><dt>{{f.Name}}</dt><dd>{{f.Value}}</dd></div></dl></div>
 <div v-for="l in detail.Links"><button class="chip" @click="view(l.Target)">{{l.Role}} · {{l.Title}}</button> <small>{{describeEdge(l)}}</small></div>
 <div v-for="v in detail.Videos" class="filebox"><b>{{size(v.Bytes)}}</b> {{v.Info?describe(v.Info):'未分析'}}<p>{{v.Path}}</p><img v-if="frames[v.ID]" :src="frames[v.ID]" alt="视频截图"><div class="line"><input type="number" min="0" step="1" v-if="!remote" placeholder="秒数，默认 1/4 处" v-model="seconds[v.ID]"><button class="localonly" :disabled="v.Offline||v.Missing" @click="frame(v,'capture')">截取预览</button><button class="localonly" v-if="frames[v.ID]" @click="frame(v,'poster')">设为封面</button></div><button class="localonly mini" @click="variant(v)">{{v.Label||'设置版本'}}</button><button class="localonly mini" :disabled="v.Offline||v.Missing" @click="launch(v,'play')">播放</button><button class="localonly mini" :disabled="v.Offline||v.Missing" @click="launch(v,'locate')">所在目录</button></div>
 <h3 v-if="incoming.some(x=>x.Role==='文件资源')">文件资源</h3>
@@ -1264,6 +1302,32 @@ async function changeDesign(remove){
 const emptyCatalog=()=>({Paths:[],Props:[],Relations:[]})
 const blankRule=()=>({Name:'',Kind:'文本',Mode:'单值',Position:0,Initial:'',Section:'',Caption:'',Choices:'',Required:false,Role:'',TargetTag:'',Inverse:'',Multiple:false})
 const manager=ref(false),schemaData=ref(emptyCatalog()),ownerPath=ref(''),ownerRole=ref(''),ruleTab=ref('属性'),config=ref(blankRule()),ruleMessage=ref(''),ruleBusy=ref(false)
+const schemaQuery=ref('')
+const knownOwner=Vue.computed(()=>schemaData.value.Paths.includes(ownerPath.value))
+const protectedTag=Vue.computed(()=>['文件','文件/视频','个人记录'].includes(ownerPath.value))
+const sharedRule=Vue.computed(()=>ruleTab.value==='关系'?schemaData.value.Relations.some(x=>x.Role===config.value.Role):schemaData.value.Props.some(x=>x.Name===config.value.Name))
+const filteredPaths=Vue.computed(()=>{
+ const {Paths,Props,Relations}=schemaData.value
+ const query=schemaQuery.value.toLowerCase()
+ if(!query)return Paths
+ const matches=x=>[x.Name,x.Caption,x.Section,x.Role,x.Inverse,x.TargetTag].some(s=>s?.toLowerCase().includes(query))
+ const hit=new Set(),roles=new Set()
+ for(const x of Props)if(matches(x)){if(x.Path)hit.add(x.Path);else roles.add(x.Role)}
+ for(const x of Relations)if(matches(x)||roles.has(x.Role))hit.add(x.Path)
+ return Paths.filter(p=>p.toLowerCase().includes(query)||hit.has(p))
+})
+function choosePath(path){ownerPath.value=path;resetRule()}
+function makeChild(){
+ choosePath(ownerPath.value+'/')
+ Vue.nextTick(()=>document.querySelector('.tagRail input[list]')?.focus())
+}
+function newDefinition(){
+ resetRule()
+ Vue.nextTick(()=>document.querySelector('.ruleEdit input')?.focus())
+}
+function openRoleFields(){
+ ownerRole.value=config.value.Role;ruleTab.value='关系属性';resetRule()
+}
 let ruleNo=0
 function hasPath(raw,p){return !!p&&(raw||'').split(/[\s,，]+/).some(t=>t===p||t.startsWith(p+'/'))}
 function schemaRoles(tags){
@@ -1280,10 +1344,10 @@ function editRule(x){config.value={...blankRule(),...x};ruleMessage.value=''}
 function reuseRule(){
  const c=config.value
  const x=ruleTab.value==='关系'?schemaData.value.Relations.find(x=>x.Role===c.Role):schemaData.value.Props.find(x=>x.Name===c.Name)
- if(x)editRule(x)
+ if(x)editRule(x);else if(c.Managed||c.Path!==undefined)config.value={...blankRule(),Name:c.Name,Role:c.Role}
 }
 function closeManager(){
- manager.value=false;ruleNo++;schemaData.value=emptyCatalog();ownerPath.value=ownerRole.value='';ruleBusy.value=false;resetRule()
+ manager.value=false;ruleNo++;schemaQuery.value='';schemaData.value=emptyCatalog();ownerPath.value=ownerRole.value='';ruleBusy.value=false;resetRule()
 }
 async function readCatalog(d){
  const n=++ruleNo
@@ -1291,7 +1355,7 @@ async function readCatalog(d){
   const res=await api('catalog',{Public:d?!d.Private:!token.value})
   if(n===ruleNo&&res?.Paths&&Array.isArray(res.Props)&&Array.isArray(res.Relations)){
    schemaData.value=res
-   if(!d){ownerPath.value=tag.value||res.Paths[0]||'';resetRule()}
+   if(!d){ownerPath.value=(res.Paths.includes(tag.value)?tag.value:res.Paths.find(p=>p==='作品/电影'))||res.Paths[0]||'';resetRule()}
   }
  }catch{if(n===ruleNo)ruleMessage.value='读取失败，请重新解锁。'}
 }
@@ -1300,21 +1364,27 @@ function openManager(){
 }
 async function changeRule(op,old){
  if(ruleBusy.value)return
- const r=old||{...config.value,Path:ownerPath.value}
+ const r=old||(op==='dropTag'||op==='defineTag'?{Path:ownerPath.value}:{...config.value,Path:ownerPath.value})
  if(!old&&op==='defineProperty'){
   r.Role=ruleTab.value==='关系属性'?ownerRole.value:''
   if(ruleTab.value==='关系属性'&&!r.Role){ruleMessage.value='请先建立关系。';return}
   if(r.Role)r.Path=''
  }
  if(!r.Path&&!r.Role){ruleMessage.value='请填写标签路径。';return}
- if(op.startsWith('drop')&&!confirm('删除「'+(old?.Name||old?.Role||r.Path)+'」？所有失去最后归属的属性值或关系都会删除，无法撤销。'))return
  const n=++ruleNo
  ruleBusy.value=true
  try{
+  if(op.startsWith('drop')){
+   const x=await api('previewDrop',{Public:!token.value,Kind:op,Rule:r})
+   if(n!==ruleNo)return
+   const summary='将更新 '+x.Items+' 个条目，删除 '+x.Values+' 个属性值、'+x.Links+' 条关系和 '+x.EdgeValues+' 个关系属性值。'
+   if(!confirm('确认删除「'+(old?.Name||old?.Role||r.Path)+'」？\n'+summary+'\n包括回收站中的数据。此操作无法撤销。'))return
+  }
   const data=await api(op,{Public:!token.value,Rule:r})
   if(n!==ruleNo)return
   schemaData.value=data
-  if(op==='dropTag')ownerPath.value=''
+  if(op==='dropTag')ownerPath.value=data.Paths[0]||''
+  if(op==='defineTag'){ownerPath.value=r.Path;schemaQuery.value=''}
   resetRule();ruleMessage.value=op.startsWith('drop')?'已删除':'已保存'
   undo.value=null
   if(op==='dropTag')resetFilters();else refresh()
@@ -1511,7 +1581,7 @@ function chooseGallery(){mode('tiles')}
   delete item.Derived;delete item.Videos;delete item.Assets
   await api(item.ID?'edit':'add',{Item:item,Files,Image:picture.value.split(',')[1]})
   if(g!==generation||d!==draft.value)return
-  if(before.value&&!picture.value&&!fileDirty.value){
+  if(before.value&&!picture.value&&!fileDirty.value&&!loss.length){
    const old=before.value;delete old.Videos;old.Rev++;undo.value={op:'edit',item:old}
   }else undo.value=null
   clear();q.value='';bin.value=faces.value=false
@@ -1608,6 +1678,6 @@ Vue.watch([auth,edit,detail,menu],()=>Vue.nextTick(()=>{
  addEventListener('keydown',e=>{if((e.ctrlKey&&e.shiftKey&&e.code==='KeyL')||(e.altKey&&e.code==='KeyK')){e.preventDefault();if(token.value||auth.value)lock();else{clear();auth.value=true}}})
  addEventListener('pagehide',()=>{const t=token.value;reset();if(t)api('lock',{},t).catch(()=>{})})
  addEventListener('pageshow',()=>refresh());refresh()
- return {browseFiles,manager,ownerPath,ownerRole,config,ruleMessage,ruleBusy,ruleTab,schemaData,openManager,closeManager,changeRule,shownRules,resetRule,schemaRoles,editRule,reuseRule,definition,availableFields,addDefined,describeEdge,files,fileDirty,fileWarning,localPath,pathMode,previews,player,assetMessage,assetLoading,picturesOf,storedBytes,appendFiles,referenceFile,moveFile,stopPlayer,playAsset,stepAsset,designs,design,designError,designBusy,customID,manageDesign,selectDesign,saveDesign:()=>changeDesign(false),removeDesign:()=>changeDesign(true),picturePreview,category,isPerson,isVideo,symbol,artPaths,sourceOf,platformOf,extraFields,keyOf,typeGroups,preset,urlDraft,parsed,sourceChanged,switchType,startType,hints,suggestField,asText,picture,busyImage,imageName,fileError,loadFile,role,targetQuery,targetList,findLinks,linkTo,tiles,chooseGallery,original,showOriginal,openItem,saving,criteria,menu,tagQuery,visibleTags,actorName,badges,discardFilter,searchBox,dense,density,runSearch,clearSearch,jump,mode,home,byTag,utility,dismissAuth,remote,tapLogo,delayed,bin,undo,recycle,revert,toggleBin,rules,rule,frame,frames,seconds,faces,actorsView,avatar,grid,cols,widths,sort,asc,order,resizeCol,dark,palette,stats,statsView,plugins,showSources,sources,personal,dup,checked,getDup,variant,drives,allMode,hub,job,jobRoot,jobKind,tip,work,openHub,backups,backupPanel,backupList,snapshot,secret,backupMsg,clearBackup,batch,patch,launch,aliases,other,manage,detailMsg,detail,incoming,trail,view,closeDetail,picked,bulk,source,queue,cancelled,failed,selectPage,scrape,advanced,pending,active,applyFilters,resetFilters,product,wall,expanded,cover,covers,coverMessage,provider,metadata,feedback,actors,actor,personSearch,cast,selectActor,suggest,analyze,describe,stop,progress,analyzing,scan,size,roots,panel,root,busy,report,begin,clear,filter,tag,paths,total,offset,q,rows,draft,edit,pw,auth,token,msg,add,refresh,lock,unlock}
+ return {schemaQuery,filteredPaths,knownOwner,protectedTag,sharedRule,choosePath,makeChild,newDefinition,openRoleFields,browseFiles,manager,ownerPath,ownerRole,config,ruleMessage,ruleBusy,ruleTab,schemaData,openManager,closeManager,changeRule,shownRules,resetRule,schemaRoles,editRule,reuseRule,definition,availableFields,addDefined,describeEdge,files,fileDirty,fileWarning,localPath,pathMode,previews,player,assetMessage,assetLoading,picturesOf,storedBytes,appendFiles,referenceFile,moveFile,stopPlayer,playAsset,stepAsset,designs,design,designError,designBusy,customID,manageDesign,selectDesign,saveDesign:()=>changeDesign(false),removeDesign:()=>changeDesign(true),picturePreview,category,isPerson,isVideo,symbol,artPaths,sourceOf,platformOf,extraFields,keyOf,typeGroups,preset,urlDraft,parsed,sourceChanged,switchType,startType,hints,suggestField,asText,picture,busyImage,imageName,fileError,loadFile,role,targetQuery,targetList,findLinks,linkTo,tiles,chooseGallery,original,showOriginal,openItem,saving,criteria,menu,tagQuery,visibleTags,actorName,badges,discardFilter,searchBox,dense,density,runSearch,clearSearch,jump,mode,home,byTag,utility,dismissAuth,remote,tapLogo,delayed,bin,undo,recycle,revert,toggleBin,rules,rule,frame,frames,seconds,faces,actorsView,avatar,grid,cols,widths,sort,asc,order,resizeCol,dark,palette,stats,statsView,plugins,showSources,sources,personal,dup,checked,getDup,variant,drives,allMode,hub,job,jobRoot,jobKind,tip,work,openHub,backups,backupPanel,backupList,snapshot,secret,backupMsg,clearBackup,batch,patch,launch,aliases,other,manage,detailMsg,detail,incoming,trail,view,closeDetail,picked,bulk,source,queue,cancelled,failed,selectPage,scrape,advanced,pending,active,applyFilters,resetFilters,product,wall,expanded,cover,covers,coverMessage,provider,metadata,feedback,actors,actor,personSearch,cast,selectActor,suggest,analyze,describe,stop,progress,analyzing,scan,size,roots,panel,root,busy,report,begin,clear,filter,tag,paths,total,offset,q,rows,draft,edit,pw,auth,token,msg,add,refresh,lock,unlock}
 }}).mount('#app')
 </script></html>
