@@ -24,7 +24,7 @@ CREATE VIEW active_roles AS SELECT m.item,r.role FROM membership m JOIN tag_role
 `
 type Rule struct{
  Path,Role,Name,Kind,Mode,Choices,Initial,Section,Caption,Inverse,TargetTag string
- Required,Multiple bool
+ Required,Multiple,Managed,ReadOnly bool
  Position int
 }
 type Catalog struct{
@@ -95,6 +95,10 @@ func bindRole(tx *sql.Tx,r Rule)error{
  return e
 }
 func seedCatalog(tx *sql.Tx)error{
+ for i,r:=range managedProps{
+  r.Section=r.Path;r.Position=i
+  if e:=bind(tx,r);e!=nil{return e}
+ }
  if e:=bindRole(tx,Rule{Path:"文件",Role:"所属收藏",Inverse:"文件资源"});e!=nil{return e}
  for _,path:=range []string{"影片","电影","作品/电影"}{
   if e:=bindRole(tx,Rule{Path:path,Role:"演员",Inverse:"出演作品",TargetTag:"人物",Multiple:true});e!=nil{return e}
@@ -112,7 +116,7 @@ func catalog(db *sql.DB)(Catalog,error){
  rows.Close();if rows.Err()!=nil{return c,rows.Err()}
  rows,e=db.Query("SELECT b.path,b.role,b.name,p.kind,p.mode,p.choices,b.required,b.initial,b.position,b.section,b.caption FROM bindings b JOIN prop_defs p ON p.name=b.name ORDER BY position,b.name,path")
  if e!=nil{return c,e}
- for rows.Next(){var b Rule;if e=rows.Scan(&b.Path,&b.Role,&b.Name,&b.Kind,&b.Mode,&b.Choices,&b.Required,&b.Initial,&b.Position,&b.Section,&b.Caption);e!=nil{rows.Close();return c,e};c.Props=append(c.Props,b)}
+ for rows.Next(){var b Rule;if e=rows.Scan(&b.Path,&b.Role,&b.Name,&b.Kind,&b.Mode,&b.Choices,&b.Required,&b.Initial,&b.Position,&b.Section,&b.Caption);e!=nil{rows.Close();return c,e};b.Managed=managedOwner(b.Name)!="";b.ReadOnly=b.Managed&&(b.Path!=profileTag||b.Name=="观看记录");c.Props=append(c.Props,b)}
  rows.Close();if rows.Err()!=nil{return c,rows.Err()}
  rows,e=db.Query("SELECT t.path,t.role,r.inverse,r.target_tag,r.multiple FROM tag_roles t JOIN role_defs r ON r.name=t.role ORDER BY role,path");if e!=nil{return c,e}
  defer rows.Close()

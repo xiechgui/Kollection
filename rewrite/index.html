@@ -269,6 +269,8 @@ th span:hover{border-color:var(--accent)}tr:hover{background:var(--hover)}td but
 .edgeCard .line input{min-width:0;flex:1 1 115px}.edgeCard .line input[type=number]{width:88px}
 .schemaPanel footer{font-size:13px}.schemaPanel .segments{display:flex}.schemaPanel .segments button{flex:1}
 @media(max-width:660px){.catalogGrid{grid-template-columns:100%;gap:12px}.catalogTree{display:flex;overflow-x:auto}.catalogTree button{white-space:nowrap}.catalogGrid .segments button{padding:7px}.schemaPanel h3{font-size:17px}}
+.fileFacts dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(145px,100%),1fr));padding:14px;gap:14px;background:var(--bg);border-radius:12px}
+.fileFacts dl div:first-child{grid-column:1/-1}.fileFacts dt{font-size:12px;opacity:.7}.fileFacts dd{margin:4px 0 0;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
 </style>
 <main id="app" v-cloak><div :class="{compact:dense}">
 <div v-if="menu" class="scrim" @click="menu=false"></div>
@@ -559,6 +561,7 @@ th span:hover{border-color:var(--accent)}tr:hover{background:var(--hover)}td but
 <div class="line"><input required placeholder="属性名" v-model="a.Name" @change="a.Kind=definition(a)?.Kind||a.Kind">
 <select :disabled="!!definition(a)" v-model="a.Kind" @change="a.Value=a.Kind==='布尔'?'是':''"><option v-for="k in ['文本','数字','日期','布尔','枚举']" :disabled="k==='枚举'&&!definition(a)">{{k}}</option></select>
 <select v-if="a.Kind==='枚举'" required v-model="a.Value"><option disabled value="">选择值</option><option v-for="v in definition(a)?.Choices.split('\n')||[a.Value]">{{v}}</option></select>
+<select v-else-if="a.Name==='个人评分'" required v-model="a.Value"><option disabled value="">选择评分</option><option v-for="v in 5" :value="String(v)">{{v}} 星</option></select>
 <select v-else-if="a.Kind==='布尔'" v-model="a.Value"><option>是</option><option>否</option></select><input v-else :required="!a.optional" placeholder="属性值" :type="a.Kind==='日期'?'date':a.Kind==='数字'?'number':'text'" step="any" :value="a.Value" @input="a.Value=$event.target.value">
 <button type="button" @click="draft.Fields.splice(n,1)">移除</button></div></div>
 <div class="relationship">
@@ -621,6 +624,7 @@ th span:hover{border-color:var(--accent)}tr:hover{background:var(--hover)}td but
 <details v-if="detail.Profile.History?.length"><summary>观看记录（最近 50 次）</summary><p v-for="s in detail.Profile.History">{{s}}</p></details>
 <div class="line" v-if="detail.Private&&!remote&&detail.Tags.includes('人物/演员')"><input placeholder="演员别名，用逗号分隔" autocomplete="off" v-model="aliases"><button class="localonly" @click="manage('aliases')">保存别名</button></div>
 <details v-if="detail.Private&&!remote"><summary>合并重复收藏</summary><div class="line"><input type="number" min="1" v-model="other" placeholder="待移除的私密编号"><button class="localonly" @click="manage('merge')">核对合并</button></div></details><small class="error">{{detailMsg}}</small><p v-for="a in extraFields(detail)"><small>{{a.Name}}</small>　{{a.Value}}</p>
+<section v-if="detail.Derived?.length" class="fileFacts"><h3>文件属性</h3><dl><div v-for="f in detail.Derived"><dt>{{f.Name}}</dt><dd>{{f.Value}}</dd></div></dl></section>
 <div v-for="l in detail.Links"><button class="chip" @click="view(l.Target)">{{l.Role}} · {{l.Title}}</button> <small>{{describeEdge(l)}}</small></div>
 <div v-for="v in detail.Videos" class="filebox"><b>{{size(v.Bytes)}}</b> {{v.Info?describe(v.Info):'未分析'}}<p>{{v.Path}}</p><img v-if="frames[v.ID]" :src="frames[v.ID]" alt="视频截图"><div class="line"><input type="number" min="0" step="1" v-if="!remote" placeholder="秒数，默认 1/4 处" v-model="seconds[v.ID]"><button class="localonly" :disabled="v.Offline||v.Missing" @click="frame(v,'capture')">截取预览</button><button class="localonly" v-if="frames[v.ID]" @click="frame(v,'poster')">设为封面</button></div><button class="localonly mini" @click="variant(v)">{{v.Label||'设置版本'}}</button><button class="localonly mini" :disabled="v.Offline||v.Missing" @click="launch(v,'play')">播放</button><button class="localonly mini" :disabled="v.Offline||v.Missing" @click="launch(v,'locate')">所在目录</button></div>
 <h3 v-if="incoming.some(x=>x.Role==='文件资源')">文件资源</h3>
@@ -859,7 +863,7 @@ Vue.createApp({setup(){
 }
  async function personal(Kind=''){
   const i=detail.value,g=generation
-  try{await api('personal',{Focus:i.ID,Public:!i.Private,Kind,Item:{Profile:i.Profile}});if(g===generation){await refresh();if(detail.value===i){await view(i.ID,true,i.Private);detailMsg.value='已保存'}}}catch{if(g===generation)detailMsg.value='未保存，请刷新重试'}
+  try{await api('personal',{Focus:i.ID,Public:!i.Private,Kind,Item:{Profile:i.Profile,Rev:i.Rev}});if(g===generation){await refresh();if(detail.value===i){await view(i.ID,true,i.Private);detailMsg.value='已保存'}}}catch{if(g===generation)detailMsg.value='未保存，请刷新重试'}
  }
  const aliases=ref(''),other=ref(''),detailMsg=ref('')
  async function manage(op){
@@ -1329,7 +1333,7 @@ function fieldRules(tags,role=''){
 function definition(a,role=''){return fieldRules(draft.value.Tags,role).find(x=>x.Name===a.Name)}
 function availableFields(l){
  const list=l?.Fields||draft.value.Fields||[]
- return fieldRules(draft.value.Tags,l?.Role||'').filter(x=>x.Name!=='来源链接'&&(x.Mode!=='单值'||!list.some(f=>f.Name===x.Name)))
+ return fieldRules(draft.value.Tags,l?.Role||'').filter(x=>!x.ReadOnly&&x.Name!=='来源链接'&&(x.Mode!=='单值'||!list.some(f=>f.Name===x.Name)))
 }
 function addDefined(x,l){
  const dest=l?(l.Fields??=[]):draft.value.Fields
@@ -1340,7 +1344,7 @@ function tagLoss(d){
  if(!before.value)return []
  const prev=before.value.Tags
  const props=fieldRules(d.Tags),rels=schemaRoles(d.Tags)
- return [...fieldRules(prev).filter(x=>!props.some(y=>x.Name===y.Name)&&before.value.Fields.some(f=>f.Name===x.Name)).map(x=>x.Name),
+ return [...fieldRules(prev).filter(x=>!props.some(y=>x.Name===y.Name)&&(before.value.Fields.some(f=>f.Name===x.Name)||x.Name==='观看记录'&&before.value.Profile?.History?.length)).map(x=>x.Name),
  ...schemaRoles(prev).filter(x=>!rels.some(y=>x.Role===y.Role)&&before.value.Links.some(f=>f.Role===x.Role)).map(x=>x.Role)]
 }
 
@@ -1504,7 +1508,7 @@ function chooseGallery(){mode('tiles')}
   setSource(item)
   if(!item.Tags.trim()&&(item.Fields.length||item.Links.length)&&!before.value?.Tags){msg.value='请先填写所属标签。';return}
   item.Cast=names(cast.value).filter(n=>!d.Links.some(l=>l.Role==="演员"&&l.Title===n))
-  delete item.Videos;delete item.Assets
+  delete item.Derived;delete item.Videos;delete item.Assets
   await api(item.ID?'edit':'add',{Item:item,Files,Image:picture.value.split(',')[1]})
   if(g!==generation||d!==draft.value)return
   if(before.value&&!picture.value&&!fileDirty.value){

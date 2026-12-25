@@ -33,16 +33,15 @@ func merge(db *sql.DB,r Request)error{
  y,e:=get(b,r.OtherRev);if e!=nil{return e}
  if x.actor!=y.actor||x.cover&&y.cover||x.code!=""&&y.code!=""&&x.code!=y.code{return invalid}
  var conflict int
- if e=tx.QueryRow(`SELECT count(*) FROM fields f JOIN fields g ON f.name=g.name WHERE f.item=? AND g.item=? AND (f.value<>g.value OR f.kind<>g.kind)`,a,b).Scan(&conflict);e!=nil||conflict>0{return invalid}
+ if e=tx.QueryRow(`SELECT count(*) FROM fields f JOIN fields g ON f.name=g.name WHERE f.item=? AND g.item=? AND f.name<>'观看记录' AND (f.value<>g.value OR f.kind<>g.kind)`,a,b).Scan(&conflict);e!=nil||conflict>0{return invalid}
  paths,e:=tags(x.tags+" "+y.tags);if e!=nil{return e}
  for _,q:=range []string{
-  "INSERT INTO fields SELECT ?1,name,kind,value FROM fields f WHERE item=?2 AND NOT EXISTS(SELECT 1 FROM fields g WHERE g.item=?1 AND g.name=f.name)",
+  "INSERT INTO fields SELECT ?1,name,kind,value FROM fields f WHERE item=?2 AND f.name<>'观看记录' AND NOT EXISTS(SELECT 1 FROM fields g WHERE g.item=?1 AND g.name=f.name)",
   "UPDATE items SET rev=rev+1 WHERE id IN (SELECT item FROM links WHERE target=?2) AND id<>?1",
   "DELETE FROM links WHERE (item=?1 AND target=?2) OR (item=?2 AND target=?1)",
   "UPDATE links SET item=?1 WHERE item=?2",
   "UPDATE links SET target=?1 WHERE target=?2",
-  "UPDATE watched SET item=?1 WHERE item=?2",
-  "UPDATE personal SET item=?1 WHERE item=?2",
+  "UPDATE fields SET item=?1 WHERE item=?2 AND name='观看记录'",
   "UPDATE videos SET item=?1 WHERE item=?2",
   "UPDATE groups_media SET item=?1 WHERE item=?2",
   "UPDATE artwork SET item=?1 WHERE item=?2",

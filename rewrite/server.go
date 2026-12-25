@@ -38,6 +38,7 @@ type Library struct{
 }
 type Personal struct{Rating int;Favorite bool;State string;History []string}
 type Item struct{
+ Derived []Field
  Storage string
  Display *Presentation
  Assets []Asset
@@ -286,7 +287,7 @@ func main(){
  if len(os.Args)==2&&os.Args[1]=="--version"{fmt.Println(version);return}
  if len(os.Args)==2&&os.Args[1]=="--probe"{selfTest();return}
  dir,e:=os.UserConfigDir();if e!=nil{panic(e)}
- dir=filepath.Join(dir,"KollectionPreview-v11")
+ dir=filepath.Join(dir,"KollectionPreview-v12")
  if os.MkdirAll(dir,0700)!=nil{panic("cannot create storage")}
  l,e:=newLibrary(dir);if e!=nil{panic("cannot open library")}
  ln,e:=net.Listen("tcp4","127.0.0.1:5279");if e!=nil{ln,e=net.Listen("tcp4","127.0.0.1:0")};if e!=nil{panic("cannot listen")}

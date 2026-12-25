@@ -16,7 +16,7 @@ func previous(tx *sql.Tx,id int64)(grants,error){
  return g,rows.Err()
 }
 func grantField(tx *sql.Tx,id int64,owner string,f Field)error{
- if owner==""{return invalid}
+ if owner==""||managedOwner(strings.TrimSpace(f.Name))!=""{return invalid}
  var mode,choices string
  e:=tx.QueryRow("SELECT mode,choices FROM prop_defs WHERE name=?",f.Name).Scan(&mode,&choices)
  if e!=nil&&e!=sql.ErrNoRows{return e}
@@ -29,6 +29,10 @@ func writeValues(tx *sql.Tx,id int64,paths []string,old grants,edge int64,role s
  for _,f:=range fields{
   f.Name=strings.TrimSpace(f.Name)
   if f.Name==""{return invalid}
+  if path:=managedOwner(f.Name);path!=""{
+   if path!=profileTag||f.Name=="观看记录"||edge!=0{return invalid}
+   if f.Name=="个人评分"&&(len(f.Value)!=1||f.Value<"1"||f.Value>"5"){return invalid}
+  }
   if edge==0{
    if !exists(tx,"SELECT 1 FROM active_props WHERE item=? AND name=?",id,f.Name){
     if old.props[f.Name]{continue}
@@ -123,6 +127,7 @@ func writeLinks(tx *sql.Tx,i Item,paths []string,old grants)error{
  return checkTarget(tx,i.ID)
 }
 func checkTarget(tx *sql.Tx,id int64)error{
+ if exists(tx,"SELECT 1 FROM file_nodes WHERE file=?1 AND kind='视频' AND NOT EXISTS(SELECT 1 FROM membership WHERE item=?1 AND path='文件/视频')",id){return invalid}
  if exists(tx,"SELECT 1 FROM file_nodes WHERE file=?1 AND NOT EXISTS(SELECT 1 FROM membership WHERE item=?1 AND path='文件')",id){return invalid}
  if exists(tx,"SELECT 1 FROM links l JOIN role_defs r ON r.name=l.role WHERE l.target=? AND r.target_tag<>'' AND NOT EXISTS(SELECT 1 FROM membership m WHERE m.item=l.target AND m.path=r.target_tag)",id){return invalid}
  return nil
