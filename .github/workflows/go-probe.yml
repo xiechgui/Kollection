@@ -205,3 +205,12 @@ jobs:
           name: Kollection-${{ env.BUILD_TAG }}-win-x64
           path: dist/
           retention-days: 14
+
+      - name: Collect Edge layout checks with fixture data
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: UI-check-${{ env.BUILD_TAG }}
+          path: ui-check/*.png
+          if-no-files-found: ignore
+          retention-days: 3

@@ -1,86 +1,235 @@
 <!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>拾藏 · Kollection __VERSION__</title>
 <style>
-*{box-sizing:border-box}body{margin:0;background:#f5f6f2;color:#20342f;font:15px/1.6 system-ui,"Microsoft YaHei",sans-serif}main{max-width:1250px;padding:0 4vw 44px;margin:auto}header,nav,.line,footer{display:flex;align-items:center;gap:10px;flex-wrap:wrap}header{height:84px;border-bottom:1px solid #dae1db;margin-bottom:28px}h1,h2,h3,p{margin:0}h1{letter-spacing:2px;font-size:24px}h2{font-size:21px}h3{font-size:17px;overflow-wrap:anywhere}small,.muted{color:#66786f;font-size:13px}.grow,h1{flex:1}button,input,select,textarea{font:inherit;padding:9px 13px;border:1px solid #d9e0dc;border-radius:9px;background:white;color:inherit;min-width:0}button{cursor:pointer;font-weight:550}button:hover{border-color:#13735d}button:disabled{opacity:.4;cursor:default}.primary{background:#116650;color:white;border-color:#116650}input,textarea{flex:1 1 130px}textarea{width:100%;resize:vertical}section,article{border:1px solid #e0e5df;border-radius:14px;background:white;padding:20px;margin:12px 0}aside{width:215px;flex-shrink:0}aside button{display:block;text-align:left;width:100%;border:none;background:transparent;overflow-wrap:anywhere}aside .active{color:#135e4c;background:#dfede6}aside small{display:block;padding:12px}.layout{display:flex;gap:32px}.content{flex:1;min-width:0}nav{margin:14px 0 20px}article{overflow-wrap:anywhere}article p{white-space:pre-wrap;margin-top:10px}article .line+div{margin-top:12px}.chip{display:inline-block;font-size:13px;padding:3px 9px;margin:4px 6px 0 0;border-radius:6px;color:#176350;background:#e7f3ed}.attr{background:#f3f4f0;color:#46544f}.private{color:#87591a;background:#fbefd5}form .line,form textarea{margin:8px 0}footer{justify-content:flex-end;margin-top:18px}.error{color:#a03420}section.editor{border-top:4px solid #176350}button.mini{padding:5px 10px;font-size:13px}.center{text-align:center;padding:50px 12px} [v-cloak]{display:none}
-@media(max-width:720px){.layout{display:block}aside{width:100%;display:flex;overflow:auto;margin-bottom:20px}aside button{width:auto;white-space:nowrap;padding:8px!important}aside small,h1 small{display:none}header{height:68px;margin-bottom:12px}section,article{padding:14px}button{padding:8px}form .line input{flex-basis:100px}}
-.people{margin:12px 0}.people summary{cursor:pointer;padding:8px}.gallery{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,260px),1fr));gap:16px;align-items:start}.gallery article{margin:0;padding:0 14px 14px;min-width:0;overflow:hidden;box-shadow:0 3px 8px #182c2310}.poster{border:0;padding:0;width:calc(100% + 28px);margin:0 -14px 12px;position:relative;display:grid;place-items:center;aspect-ratio:16/10;border-radius:0;background:linear-gradient(145deg,#142f2c,#326758);color:#e3f6e9;overflow:hidden}.poster img{width:100%;height:100%;object-fit:contain;position:absolute;background:#172524}.poster strong{font:600 21px monospace;letter-spacing:1px}.poster span{position:absolute;left:10px;bottom:10px;color:white;background:#101f1ddd;border-radius:5px;font:12px system-ui;padding:4px 7px}.gallery h3{font-size:15px;line-height:1.55}.brief{font-size:13px;color:#537366;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}.gallery article.open{grid-column:1/-1}.open .poster{max-height:420px}.gallery article:not(.open) h3{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
-.filters{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(min(160px,100%),1fr))}.filters label{font-size:13px;color:#4c685e}.filters input,.filters select{font-size:14px;display:block;width:100%;margin-top:4px}.people>button{overflow-wrap:anywhere}
-.shade{position:fixed;inset:0;background:#102f2c77;z-index:9;display:flex;justify-content:flex-end}.drawer{height:100%;width:min(100%,600px);margin:0;overflow:auto;overflow-wrap:anywhere;border-radius:0}.drawer h2,.drawer h3,.drawer p{margin:14px 0}.credit{width:100%;text-align:left;margin:3px 0}.filebox{padding:12px 16px;background:#f5f6f2;margin-top:14px;border-radius:12px;font-size:14px}
-
-:root{--ink:#1b3735;--accent:#166954;--line:#dae4df}
-body{color:var(--ink);background:#f2f5f3;line-height:1.55}main{max-width:1440px;padding:0 4vw 60px}
-header{min-height:86px;height:auto;padding:16px 0;margin-bottom:22px;gap:8px}
-h1{display:flex;gap:10px;align-items:center;font-size:23px;letter-spacing:1px}
-h1:before{content:"";width:32px;height:35px;border-radius:8px 8px 4px 4px;background:linear-gradient(135deg,#2b9478,#115246);clip-path:polygon(0 0,100% 0,100% 100%,50% 77%,0 100%);box-shadow:inset 0 0 0 5px #ffffff20}
-h1 small{letter-spacing:0;font-weight:450;font-size:12px}button{transition:background .14s,border-color .14s}button:hover:not(.primary,.poster,.active){background:#edf6f1}
-:focus-visible{outline:3px solid #46a68a70;outline-offset:2px}input[type=checkbox]{accent-color:var(--accent)}
-aside{width:225px;max-height:calc(100vh - 48px);overflow:auto;position:sticky;top:22px;background:#e7eee9;border-radius:16px;padding:12px}
-aside button{font-size:14px}aside button.active{background:white;box-shadow:0 2px 6px #142e2910}summary{cursor:pointer}
-article,section{border-color:var(--line);box-shadow:0 2px 5px #132e2404}
-article:hover{border-color:#a6c6ba}nav input{padding:12px 15px}nav{gap:8px}.line{row-gap:10px}
-.drawer{padding:26px 28px 48px}.drawer>.line:first-child{position:sticky;top:-26px;padding:14px 0;background:white;border-bottom:1px solid var(--line)}.drawer img{display:block;margin:auto;border-radius:10px}.drawer p{white-space:pre-wrap}
-section details{margin-top:14px}section .line+.line{margin-top:10px}.gallery .poster:focus-visible{outline-offset:-4px}
-.statusbar{display:flex;align-items:center;gap:12px;font-size:13px;color:#43675f;padding:10px 14px;border:1px solid #cbe7d8;background:#e6f3eb;border-radius:12px;margin-bottom:18px}
-@media(max-width:800px){header{margin-bottom:10px;padding:12px 0}header h1{flex-basis:100%;margin:0;font-size:20px}h1 small{display:inline;font-size:11px}header button{font-size:13px}aside{width:100%;max-height:none;display:flex;position:static;padding:6px;overflow:auto}.layout{display:block}.people{margin:0;min-width:max-content}.people[open]{max-height:210px;overflow:auto}.content{padding-top:12px}nav input{flex-basis:100%}.drawer{padding:16px}.drawer>.line:first-child{top:-16px}article .line h3{flex-basis:100%;order:2}main{padding:0 3vw 42px}.statusbar{flex-wrap:wrap}}
-:root{--base:#f1f4f7;--paper:#fff;--fg:#192b3b;--sub:#596f7d;--rule:#dbe3e9;--soft:#e8eff3;--brand:#106352;--tint:#def3eb}
-html.dark{color-scheme:dark;--base:#101821;--paper:#19252f;--fg:#e2ecf2;--sub:#a5bac9;--rule:#344451;--soft:#223441;--brand:#82d9be;--tint:#153e37}
-body{background:var(--base);color:var(--fg);font-family:"Segoe UI","Microsoft YaHei",sans-serif}
-main{max-width:1620px;padding-inline:3vw}
-header{border-color:var(--rule);min-height:76px}header button:not(.primary){background:transparent;border-color:transparent}
-h1 small,.muted,small,.filters label,.brief{color:var(--sub)}
-aside,.filebox,.chip.attr{background:var(--soft);color:var(--fg)}
-section,article,.drawer>.line:first-child,input,button,textarea,select,aside button.active{background:var(--paper);border-color:var(--rule);color:var(--fg)}
-button.primary{color:#fff;background:#12674f}button:hover:not(.primary,.poster,.active),.chip,.statusbar{background:var(--tint);color:var(--brand);border-color:var(--rule)}
-aside button{background:transparent}aside button.active{color:var(--brand)}
-.dark .private{background:#493516;color:#ffdc9f}.dark .error{color:#ffaea0}
-article,section,aside{border-radius:12px}.gallery article{box-shadow:0 4px 14px #101a2410}
-@media(min-width:801px){.layout{gap:22px}nav{position:sticky;top:0;background:var(--base);padding:10px 0;z-index:3}header{gap:4px}}
-
-.sheet{overflow:auto;max-height:70vh;background:var(--paper);border-radius:12px;border:1px solid var(--rule)}table{border-collapse:collapse;table-layout:fixed;font-size:14px}td,th{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left;padding:11px;border-bottom:1px solid var(--rule)}th{position:sticky;top:0;background:var(--soft);cursor:pointer}th span{position:absolute;right:0;top:0;bottom:0;width:10px;border-right:2px solid var(--rule);cursor:col-resize;touch-action:none}tr:hover{background:var(--tint)}td button{padding:0;border:none;background:none}
-.faces{display:grid;gap:16px;grid-template-columns:repeat(auto-fill,minmax(144px,1fr));margin:16px 0}.faces button{overflow:hidden;padding:14px;display:grid;justify-items:center;gap:7px}.faces img,.faces b{width:108px;height:108px;border-radius:50%;object-fit:cover;background:var(--tint);display:grid;place-items:center;font-size:28px;color:var(--brand)}.faces span{overflow-wrap:anywhere}
-
-
-
-.remote .localonly{display:none!important}.remote h1{touch-action:manipulation}
+:root{
+ --bg:#f6f7fb;--card:#fff;--ink:#1d2437;--text:#465066;--muted:#70798e;--edge:#e4e7ef;--subtle:#f1f3f8;
+ --accent:#5747d7;--tint:#efedff;--hover:#f5f5fa;--gold:#bb7511;--danger:#bd3653;--side:242px;
+ --shadow:0 2px 4px #22244704,0 1px 2px #22244704
+}
+.dark{
+ color-scheme:dark;--bg:#12141c;--card:#1b1f2a;--ink:#edf0fa;--text:#c1c7da;--muted:#a2aac1;
+ --edge:#303648;--subtle:#272e3e;--accent:#b3aaff;--tint:#353058;--hover:#262b3c;--gold:#fbc369;--danger:#ffa6b6
+}
+*{box-sizing:border-box;scrollbar-width:thin;scrollbar-color:var(--edge) transparent}
+body{margin:0;background:var(--bg);font:14px/1.57 "Segoe UI",Inter,"PingFang SC","Microsoft YaHei",sans-serif;color:var(--ink)}
+[v-cloak],.remote .localonly,.hamburger,.mobileBrand{display:none!important}
+svg{height:18px;width:18px;flex:none;vertical-align:middle}
+h1,h2,h3,p{margin:0}h2{font-size:25px;letter-spacing:-.5px;line-height:1.36}h3{font-size:16px;line-height:1.5}
+h1,.mobileBrand{font:700 22px/1.2 "Segoe UI",Arial,sans-serif;display:flex;align-items:center;gap:10px;letter-spacing:-.8px;user-select:none;touch-action:manipulation}
+.logo{width:34px;height:34px}
+small,.muted,.brief{color:var(--muted);font-size:13px}
+p{color:var(--text);margin:9px 0}
+button,input,select,textarea{font:inherit;color:var(--text);background:var(--card);border:1px solid var(--edge);padding:8px 12px;min-width:0;border-radius:9px}
+input,textarea,select{max-width:100%;color:var(--ink)}input::placeholder,textarea::placeholder{color:var(--muted)}
+input[type=checkbox]{flex:none;accent-color:var(--accent);width:16px;height:16px;vertical-align:middle}
+button,summary,select,input[type=checkbox]{cursor:pointer}
+button{display:inline-flex;align-items:center;justify-content:center;gap:7px;font-weight:500;line-height:1.45;transition:background .13s,color .13s,border-color .13s;overflow-wrap:anywhere}
+button:not(:disabled):hover,summary:hover{color:var(--accent);background:var(--hover)}
+button:disabled{opacity:.45;cursor:default}
+button.primary{background:linear-gradient(180deg,#7260ef,#5c49dc);border-color:#5f4ae0;color:white;box-shadow:0 2px 4px #4e36c022,inset 0 1px #ffffff1a;font-weight:600;padding:9px 16px}
+button.primary:not(:disabled):hover{background:#5040ce;color:white}
+:focus-visible{outline:3px solid #8877ed70;outline-offset:2px}
+button.icon,button.plain,button.titlelink{background:transparent;border-color:transparent;padding:6px;color:var(--muted)}
+button.icon{height:34px;width:34px;flex:none}button.icon:hover,button.plain:hover{background:var(--subtle)}
+button.on,button.density[aria-pressed=true]{color:var(--accent);background:var(--tint);border-color:transparent}
+button.mini{padding:6px 10px;font-size:13px}
+button.remove:hover:not(:disabled){color:var(--danger);background:#dc395611}
+.grow{flex:1;min-width:0}.line,footer,.chips,.bar,.pageTitle,.toolbar,.actions,.group,.entryTop,.subline,.credits,.segments,.meta{display:flex;align-items:center;flex-wrap:wrap;gap:9px}
+.line input:not([type=checkbox]){flex:1 1 135px}.line select{max-width:100%}.line+.line{margin-top:10px}label{color:var(--text)}
+aside{position:fixed;inset:0 auto 0 0;width:var(--side);border-right:1px solid var(--edge);background:var(--card);z-index:5;display:flex;flex-direction:column;padding:0 13px}
+aside h1{padding:0 11px;height:78px;flex:none}
+.sidebody{overflow:auto;flex:1;min-height:114px;padding-bottom:18px}
+.heading{display:flex;align-items:center;gap:7px;font-size:12px;font-weight:600;color:var(--muted);letter-spacing:.6px;margin:22px 12px 9px}
+.heading:first-child{margin-top:14px}.heading span{font-size:11px;border-radius:6px;padding:1px 6px;background:var(--subtle)}
+aside button{border:0;background:none;text-align:left;justify-content:flex-start;width:100%;padding:10px 12px;gap:11px;margin:1px 0}
+aside button>svg{color:var(--muted)}
+aside button>span,.version span{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+aside .selected,aside .selected:hover:not(:disabled){color:var(--accent);font-weight:600;background:var(--tint)}
+aside .selected svg{color:inherit}
+aside .group{gap:0}
+aside .refine{width:100%;margin:3px 0 5px;font-size:13px}
+aside .hint{display:block;margin:8px 12px;font-size:12px}
+aside .addRule{color:var(--muted)}
+.people{margin-top:16px}.people summary{padding:8px 12px}
+.tools{border-top:1px solid var(--edge);padding:10px 0 14px;max-height:48dvh;overflow:auto}
+.tools button{padding-block:8px}
+.version{display:flex;align-items:center;gap:6px;margin:13px 11px 2px;font-size:11px;white-space:nowrap}
+.version i{background:#25ae81;width:7px;height:7px;border-radius:50%;box-shadow:0 0 0 3px #20b98915}
+.version span{margin-left:auto;font-size:10.5px}
+.workspace{margin-left:var(--side);min-width:0}
+header{display:flex;align-items:center;gap:18px;padding:15px clamp(18px,3vw,56px);background:var(--card);border-bottom:1px solid var(--edge);position:sticky;top:0;z-index:3}
+nav{flex:1;max-width:580px;background:var(--bg);border:1px solid var(--edge);display:flex;align-items:center;padding:0 12px;gap:10px;border-radius:11px;color:var(--muted);min-width:0;height:42px}
+nav:focus-within{border-color:#8578ee;box-shadow:0 0 0 3px #7662eb16;background:var(--card)}
+nav input{padding:0;flex:1;width:0;border:0;outline:0!important;background:transparent}
+nav input::-webkit-search-cancel-button{display:none}
+kbd{font:12px "Segoe UI",sans-serif;color:var(--muted);background:var(--card);padding:2px 7px;border-radius:5px;border:1px solid var(--edge);white-space:nowrap}
+.actions{margin-left:auto;flex-wrap:nowrap;gap:12px}.mode svg{width:21px;height:21px}
+.content{max-width:1540px;margin:0 auto;padding:30px clamp(18px,3vw,56px) 52px}
+.pageTitle{gap:12px;margin-bottom:21px;overflow-wrap:anywhere}
+.pageTitle small{border:1px solid var(--edge);background:var(--card);border-radius:7px;padding:2px 8px;font-size:12px}
+.pageTitle .private{margin-left:auto;color:var(--accent);background:var(--tint)}
+.bar{justify-content:space-between;margin-bottom:18px}
+.toolbar{margin-left:auto;gap:8px}.toolbar>button,.segments button,.sort{font-size:13px;min-height:36px}
+.segments{padding:3px;gap:2px;background:var(--edge);border-radius:10px}
+.segments button{padding:6px 12px;font-weight:500;background:none;border:0;color:var(--muted);min-height:32px;border-radius:7px}
+.segments button[aria-pressed=true]{color:var(--accent);box-shadow:0 1px 4px #27326415;background:var(--card);font-weight:600}
+.sort{display:flex;align-items:center;gap:3px;background:var(--card);border:1px solid var(--edge);border-radius:9px}
+.sort button,.sort select{padding:5px 7px;border:0;color:var(--text);background:none}.sort option{background:var(--card)}
+.sort button{border-radius:0 8px 8px 0;border-left:1px solid var(--edge)}
+.chips{margin:-4px 0 16px}
+.chip{display:inline-flex;max-width:100%;align-items:center;color:var(--accent);border:none;background:var(--tint);padding:4px 9px;border-radius:6px;font-size:12px;gap:5px;overflow-wrap:anywhere}
+.chip svg{width:14px;height:14px}
+.chips button,.credits button{font-size:13px}
+section,article,.sheet,.faces button{border:1px solid var(--edge);box-shadow:var(--shadow);border-radius:14px;padding:20px;background:var(--card);min-width:0;overflow-wrap:anywhere}
+section{margin:0 0 16px}section>h3{margin-bottom:12px}section small{display:inline-block;margin:6px 0}
+.filters{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(168px,100%),1fr));gap:14px;align-items:end}
+.filters label{font-size:13px}
+.filters select,.filters input{display:block;margin-top:5px;width:100%}
+footer{justify-content:flex-end;margin-top:18px}
+.error{color:var(--danger)}.error:empty{display:none}
+textarea{width:100%;min-height:100px;resize:vertical}
+details{color:var(--text);font-size:13px}summary{font-weight:500;padding:4px 0;overflow-wrap:anywhere}section details{margin-top:12px}
+.empty{text-align:center;padding:clamp(42px,9vh,115px) 20px clamp(60px,12vh,148px);background:radial-gradient(ellipse 300px 160px at center 33%,#907bf510,transparent),var(--card)}
+.empty .art{display:block;width:230px;max-width:90%;height:auto;margin:0 auto 13px}
+.empty h3{font-size:21px}.empty p{color:var(--muted);margin:8px auto 22px}
+.empty button{margin:4px}.pages{justify-content:center}.pages input{width:72px;text-align:center}
+.cards{display:grid;gap:12px}
+article{display:flex;gap:18px;transition:border-color .15s;align-items:flex-start;padding:18px 20px}
+article:hover{border-color:#9d95dc99}
+.thumb{flex:none;width:72px}.thumb:has(img){width:148px}
+.thumb img,.glyph{display:block;width:100%;border-radius:10px;object-fit:cover;aspect-ratio:1.45}
+.glyph{display:grid;place-items:center;background:var(--tint);color:var(--accent);aspect-ratio:1}
+.glyph[data-type=video]{background:#318dc217;color:#3595c4}.glyph[data-type=person]{background:#27ae9019;color:#2ca68b}.glyph svg{width:29px;height:29px}
+.entry{min-width:0;flex:1}.entryTop{gap:6px;flex-wrap:nowrap}.entryTop h3{flex:1;min-width:0}
+button.titlelink{padding:0;border:0;color:var(--ink);text-align:left;background:none;font-weight:inherit;white-space:normal}
+button.titlelink:hover:not(:disabled){background:none}
+.rowActions{display:flex;align-items:center;gap:2px;flex:none}.rowActions button{font-size:13px}.rowActions svg{height:16px;width:16px}
+.subline{color:var(--muted);gap:8px;font-size:12px;margin-top:5px}.subline small{font-variant-numeric:tabular-nums}.subline svg{width:14px;height:14px}.subline b{color:var(--gold)}.subline b svg{fill:currentColor}
+.note{white-space:pre-wrap}.meta{font-size:13px;color:var(--text);gap:6px 15px;margin:9px 0 4px}
+.meta span{max-width:100%}.credits{gap:3px 14px}.credits button.plain{color:var(--accent);padding:2px 0}
+.compact .cards{gap:5px}.compact .cards article{padding:9px 14px;gap:12px;border-radius:10px}
+.compact .cards h3{font-size:14px}.compact .cards .thumb{width:46px}.compact .cards .thumb img{aspect-ratio:1}
+.compact .cards .subline{margin:0}.compact .cards .meta,.compact .cards .note{font-size:12px;margin:4px 0}
+.compact .cards .note{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.faces,.gallery{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(265px,100%),1fr));align-items:start;gap:16px}
+.gallery article{display:block;padding:12px}.gallery article.open{grid-column:1/-1}
+.gallery .rowActions{width:100%;justify-content:flex-end}.gallery .entryTop{flex-wrap:wrap}
+.gallery .entry{padding:8px 4px 0}.gallery .entryTop h3{flex:auto;width:100%;font-size:15px}
+.poster{display:block;overflow:hidden;width:100%;border:none;padding:0;position:relative;aspect-ratio:1.45;background:var(--subtle);color:var(--accent);font-size:20px}
+.poster img{display:block;width:100%;height:100%;object-fit:cover}
+.poster span{position:absolute;bottom:8px;left:8px;color:#fff;background:#0b0d17be;font-size:12px;padding:4px 9px;border-radius:5px}
+.open .poster{max-height:44vh}.open .poster img{object-fit:contain}
+.faces{grid-template-columns:repeat(auto-fill,minmax(135px,1fr))}
+.faces button{flex-direction:column;min-height:180px;text-align:center}.faces b,.faces img{width:84px;height:84px;object-fit:cover;border-radius:50%;display:grid;place-items:center;background:var(--tint);font-size:25px;color:var(--accent)}
+.sheet{overflow:auto;max-height:68vh;padding:0}table{border-collapse:collapse;table-layout:fixed;font-size:14px}
+td,th{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left;padding:11px;border-bottom:1px solid var(--edge)}
+th{position:sticky;top:0;background:var(--subtle);cursor:pointer}
+th span{position:absolute;right:0;top:0;bottom:0;width:11px;border-right:2px solid var(--edge);cursor:col-resize;touch-action:none}
+th span:hover{border-color:var(--accent)}tr:hover{background:var(--hover)}td button{padding:0;border:none;background:none;color:var(--accent)}
+.shade,.scrim{position:fixed;inset:0;z-index:8;background:#12172e66;display:flex;justify-content:flex-end;backdrop-filter:blur(3px)}
+.shade.center{align-items:center;justify-content:center;padding:16px}body:has(.shade),body:has(.scrim){overflow:hidden}
+.shade section{margin:0;max-height:100%;overflow:auto;overscroll-behavior:contain;padding:24px;box-shadow:0 22px 80px #11142d2b}
+.signin{width:min(100%,400px)}.signin input{width:100%}.signin footer button:first-child{margin-right:auto}
+.editor{width:min(100%,720px)}.editor .line, .editor textarea{margin:9px 0}
+.editor .titleFields{display:grid}.editor h3{font-size:20px}
+.editor footer{position:sticky;bottom:-24px;background:var(--card);padding:14px 0;border-top:1px solid var(--edge)}
+.drawer{width:min(100%,620px);border-radius:0;height:100%}
+.drawer>.line:first-child{position:sticky;top:-24px;background:var(--card);border-bottom:1px solid var(--edge);padding:14px 0;margin:-14px 0 20px;z-index:1}
+.drawer h2{font-size:22px}.drawer img{display:block;max-width:100%;margin:12px auto;border-radius:9px}
+.drawer .chip{margin:5px 5px 5px 0}.drawer .credit{display:block;text-align:left;width:100%;margin:6px 0}
+.filebox{padding:15px;background:var(--subtle);border-radius:10px;margin:12px 0}.filebox p{font-size:13px}
+.filebox button{margin:4px 4px 4px 0}
+@media(max-width:1100px){:root{--side:210px}.content,header{padding-inline:20px}.bar{gap:10px}.toolbar{flex-wrap:wrap}.segments button{padding-inline:9px}.thumb:has(img){width:104px}}
+@media(max-width:860px){
+ .workspace{margin:0}aside{width:min(300px,85vw);display:none}aside.opened{display:flex;z-index:10}
+ .mobileBrand{display:none!important}
+ .content{padding-top:22px}.mode svg{width:19px;height:19px}.actions,header{gap:8px}
+ .hamburger{display:inline-flex!important}header{padding:11px 15px}kbd{display:none}
+ .thumb:has(img){width:88px}.thumb img{aspect-ratio:1}
+}
+@media(max-width:640px){
+ header{flex-wrap:wrap;padding:10px 13px 12px;gap:9px 5px}
+ .mobileBrand{display:inline-flex!important;font-size:18px;gap:6px}.mobileBrand .logo{width:26px;height:26px}
+ nav{order:3;flex-basis:100%;height:38px;max-width:none}.lock span{display:none}
+ .actions{gap:1px}.actions .lock{padding:6px;border:none}.actions .primary{padding:8px 10px;font-size:13px;margin-left:4px}
+ .content{padding:18px 13px 36px}.pageTitle{margin-bottom:14px;gap:7px}.pageTitle h2{font-size:21px}.pageTitle .private{padding:3px 5px;font-size:11px}
+ .bar{margin-bottom:12px}.segments{width:100%}.segments button{flex:1;font-size:13px;white-space:nowrap}
+ .toolbar{margin-left:0;width:100%;gap:5px}.toolbar>button{padding:7px 8px;gap:4px}.toolbar .density{margin-right:auto}
+ .toolbar svg{width:16px;height:16px}.sort select{padding:5px 3px}.sort button{padding:5px}
+ .cards article{padding:13px;gap:10px;display:grid;grid-template-columns:auto minmax(0,1fr)}
+ .cards .thumb,.cards .thumb:has(img){width:46px}.cards .thumb img{aspect-ratio:1}
+ .cards .entry{display:contents}.cards .entry>*{grid-column:1/-1}.cards .thumb+.entry .entryTop{grid-column:2;grid-row:1}
+ .cards .entryTop{align-items:center}.cards .entryTop h3{font-size:14px}.rowActions button{padding:4px}.cards .rowActions svg{height:15px;width:15px}
+ .cards .rowActions .plain svg{display:none}.cards .rowActions{gap:0}.cards .rowActions button.icon{width:25px}
+ .cards .meta,.cards .subline,.cards .note,.cards details{margin:0!important}.cards .meta{font-size:12px;gap:3px 9px}
+ section,.shade section{padding:15px}.drawer>.line:first-child{top:-15px}.editor footer{bottom:-15px}
+ .filters{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+ .empty{padding:45px 16px 64px}.empty .art{width:181px}.empty h3{font-size:18px}
+ .empty p{font-size:13px}.shade.center{padding:9px}.gallery{grid-template-columns:repeat(auto-fill,minmax(min(215px,100%),1fr))}
+ .pages{gap:6px;font-size:13px}.pages input{width:56px}
+}
+@media(max-width:375px){.mobileBrand .logo,.toolbar .density,.actions .primary svg{display:none}.toolbar>button{padding:6px}.toolbar>button svg{display:none}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
-<main id="app" v-cloak>
-<header><h1 @click="tapLogo">拾藏 <small>Kollection __VERSION__</small></h1><button class="mode" @click="palette(true)" :aria-pressed="dark">{{dark?'浅色':'深色'}}</button><button class="localonly" v-if="token" @click="showSources?showSources=false:plugins()">插件</button><button v-if="token" @click="statsView">统计</button><button class="localonly" v-if="token" @click="openHub">任务中心</button><button class="localonly mini" @click="backupPanel?clearBackup():backups('backups')">备份</button><button v-if="token" class="localonly mini" @click="panel=!panel">索引影片</button><button v-if="token" @click="lock">立即锁定</button><button class="localonly primary" @click="begin()" :disabled="edit||auth">＋ 新建收藏</button></header><div v-if="token" class="statusbar"><b>私密库已解锁</b><span class="grow">{{remote?'局域网只读':'新建内容保存到私密库'}}</span><span>{{remote?'轻点标题三次锁定':'Alt + K 锁定'}}</span></div>
-<section v-if="token&&showSources"><div class="line"><h3 class="grow">元数据插件</h3><button @click="plugins()">重新加载</button></div>
-<small>修改主程序旁 plugins 文件夹内的 JSON 后即可重载。每次请求也会重读配置。</small>
-<div v-for="p in sources" class="line filebox"><b>{{p.Name}}</b><small class="grow">{{p.Ready?p.Host:'缺少凭据或配置无效'}}</small><button @click="plugins(p)">{{p.Disabled?'启用':'停用'}}</button><button class="localonly" :disabled="p.Disabled||!p.Ready" @click="source=provider=p.Name;bulk=true;showSources=false">选用</button></div></section>
-<section v-if="token&&stats"><h3>私密库统计</h3><div class="filters"><b>{{stats.Items}} 条收藏</b><b>{{stats.Movies}} 部影片</b><b>{{stats.Files}} 个文件</b><b>{{size(stats.Bytes)}}</b><b>{{stats.Rated}} 条评分</b><b>{{stats.Watched}} 次观看</b></div>
-<p v-for="d in stats.Drives"><b>{{d.Letter}}</b> · {{size(d.Bytes)}} · {{d.Files}} 个文件 · {{d.Unavailable}} 个不可用<progress style="display:block;width:100%;accent-color:#176350" :max="stats.Bytes||1" :value="d.Bytes"></progress></p>
-<small>以最后一次扫描记录为准，含已离线和缺失的文件。重新打开刷新。</small></section>
-<section v-if="token&&hub"><h3>后台任务</h3>
-<div class="line"><select v-model="jobRoot" style="max-width:100%"><option v-for="r in roots">{{r}}</option></select><select v-model="jobKind"><option>参数分析</option><option>重复检测</option></select><button :disabled="!jobRoot||job.State==='运行中'" @click="work('jobStart')">开始任务</button></div>
-<p v-if="job.State" style="overflow-wrap:anywhere">{{job.Root}} · {{job.Kind}} · {{job.State}} · 已处理 {{job.Done}} · 失败 {{job.Failed}}</p>
-<button v-if="job.State==='运行中'" @click="work('jobPause')">暂停</button><button v-if="job.State==='已暂停'" @click="work('jobResume')">继续任务</button><small>{{tip}} 锁定后暂停，解锁后可续跑。</small>
-<div><button @click="getDup">查看重复文件</button><small v-if="checked"> 已核实 {{dup.length}} 个文件 · 各目录需分别检测</small></div><p v-for="v in dup" style="overflow-wrap:anywhere"><button class="chip" @click="view(v.Item)">#{{v.Item}}</button> {{v.Hash.slice(0,12)}} · {{size(v.Bytes)}} · {{v.Path}}</p></section>
-<section v-if="backupPanel"><h3>{{token?'私密库 · 加密备份':'普通库 · 本机备份'}}</h3><small>位置 %APPDATA%\KollectionPreview\backups · 包含库内资料与封面，原视频须另行备份。</small>
-<div class="line"><input v-if="token" v-model="secret" type="password" autocomplete="off" placeholder="再次输入私密库密码"><button @click="backups('backup')">立即备份</button></div>
-<div class="line"><select v-model="snapshot"><option v-for="n in backupList">{{n}}</option></select><button :disabled="!snapshot" @click="backups('restore')">恢复选中备份</button></div><p>{{backupMsg}}</p></section>
-<section v-if="auth"><form @submit.prevent="unlock('unlock')"><input type="password" autocomplete="off" placeholder="密码（至少 12 位）" v-model="pw" required><button>解锁</button><button type="button" class="localonly alt" @click="unlock('create')">首次创建</button><button type="button" class="alt" @click="auth=false;pw=''">取消</button></form></section>
-
-<section v-if="token&&panel" class="editor">
-<h3>本地影片 · 私密库</h3><button @click="drives">重新检测盘符</button>
-<p class="muted">输入存放影片的文件夹完整路径。递归读取视频文件信息，不修改原文件。相同番号归为一条收藏。</p>
-<form @submit.prevent="scan" autocomplete="off"><div class="line"><input required placeholder="文件夹路径" list="recent" v-model="root" :disabled="busy"><datalist id="recent"><option v-for="p in roots" :value="p"></option></datalist><button class="primary" :disabled="busy">{{busy?'正在扫描…':'扫描到私密库'}}</button></div></form>
-<button class="mini" style="overflow-wrap:anywhere" v-for="p in roots" :disabled="busy" @click="root=p">{{p}}</button>
-<p role="status">{{report}}</p>
-<div class="line"><button class="localonly" @click="analyze(0)" :disabled="busy||!roots.includes(root)">分析此目录待处理视频</button><button v-if="analyzing" @click="stop=true">本文件结束后停止</button></div>
-<small>批量分析使用已索引目录，跳过已有参数的文件。请先重扫更新过的目录。</small>
-</section>
-<p role="status" v-if="token&&progress">{{progress}}</p><div class="layout"><aside><button @click="toggleBin">{{bin?'退出回收站':'回收站'}}</button><button v-if="undo" @click="revert">撤销上一步</button><button class="localonly" @click="rule()">＋ 保存当前筛选</button><div class="line" v-for="(_,k) in rules"><button class="grow" @click="rule(k)">{{k}}</button><button class="localonly" style="width:auto" :aria-label="'移除 '+k" @click="rule(k,true)">×</button></div><button :class="{active:!tag}" @click="resetFilters">全部收藏</button><details v-if="token&&actors.length" class="people"><summary>演员库 · {{actors.length}}</summary><input placeholder="筛选演员" autocomplete="off" v-model="personSearch" style="width:100%"><button v-for="a in actors.filter(a=>a.Name.includes(personSearch))" :class="{active:actor===a.ID}" @click="selectActor(a.ID)">{{a.Name}} · {{a.Count}}</button></details><button v-if="token" @click="actorsView">{{faces?'返回收藏':'演员头像墙'}}</button><small>标签目录</small>
-<button v-for="p in paths" :key="p" :title="p" :class="{active:tag===p}" :style="{paddingLeft:12+14*(p.split('/').length-1)+'px'}" @click="filter(p)">{{p.split('/').pop()}}</button></aside>
+<main id="app" v-cloak :class="{compact:dense}">
+<div v-if="menu" class="scrim" @click="menu=false"></div>
+<aside :inert="!!detail||auth||edit" :class="{opened:menu}" aria-label="收藏导航">
+<h1 @click="tapLogo"><svg class="logo" viewBox="0 0 36 36" aria-hidden="true"><rect width="36" height="36" rx="10" fill="#6454e8"/><path d="m7 12 11-5 11 5-11 5z" fill="white"/><path d="m7 17.5 11 5 11-5" fill="none" stroke="#ddd9ff" stroke-width="3.1" stroke-linejoin="round"/><path d="m7 23 11 5 11-5" fill="none" stroke="#b4adff" stroke-width="3.1" stroke-linejoin="round"/></svg> Kollection</h1>
+<div class="sidebody">
+<div class="heading">收藏库</div>
+<button :class="{selected:!bin&&!tag&&!actor&&!criteria.Favorite&&!faces}" @click="home()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z"/></svg> 全部收藏</button>
+<button :class="{selected:criteria.Favorite&&!bin}" @click="home(true)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 3 2.9 5.9 6.5.9-4.7 4.6 1.1 6.5-5.8-3-5.8 3 1.1-6.5-4.7-4.6 6.5-.9z"/></svg> 星标收藏</button>
+<button v-if="token" :class="{selected:faces}" @click="actorsView();menu=false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 21v-2a6 5 0 0 0-13 0v2M12.5 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0M16 4q6 3 0 7m1 4q5 1 5 6"/></svg> {{faces?'返回收藏':'演员头像墙'}}</button>
+<button :class="{selected:bin}" @click="toggleBin();menu=false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M9 6V3h6v3m4 0-1 14a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1L5 6m5 4v7m4-7v7"/></svg> {{bin?'退出回收站':'回收站'}}</button>
+<button v-if="undo" @click="revert();menu=false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 4 3 9l5 5M3 9h11a6 5 0 1 1 0 10h-2"/></svg> 撤销上一步</button>
+<div class="heading">智能收藏夹</div>
+<div class="group" v-for="(_,k) in rules"><button class="grow" @click="rule(k);menu=false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 7q0-2 2-2h6l2 2h8q2 0 2 2v9q0 2-2 2H4q-2 0-2-2zM2 10h20"/></svg> <span>{{k}}</span></button><button class="localonly icon remove" :aria-label="'移除 '+k" @click="rule(k,true)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+<button class="localonly addRule" v-if="!bin&&!faces" @click="rule()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M12 5v14"/></svg> 保存当前筛选</button>
+<div class="heading">标签目录 <span>{{paths.length}}</span></div>
+<input v-if="paths.length>8" class="refine" placeholder="查找标签" v-model="tagQuery" autocomplete="off">
+<small v-if="!paths.length" class="hint">添加收藏后可用标签分类</small>
+<button v-for="p in visibleTags" :key="p" :title="p" :class="{selected:!faces&&tag===p}" :style="{paddingLeft:12+12*Math.min(7,p.split('/').length-1)+'px'}" @click="byTag(p)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4a1 1 0 0 1 1-1h8l9 9-9 9-9-9zM8 8h.1"/></svg> <span>{{p.split('/').pop()}}</span></button>
+<details v-if="token&&actors.length" class="people"><summary>演员库 · {{actors.length}}</summary>
+<input class="refine" placeholder="筛选演员" autocomplete="off" v-model="personSearch"><button v-for="a in actors.filter(a=>a.Name.includes(personSearch))" :class="{selected:actor===a.ID}" @click="selectActor(a.ID);menu=false">{{a.Name}} · {{a.Count}}</button></details>
+</div>
+<div class="tools">
+<button v-if="token" class="localonly" :class="{selected:panel}" @click="utility('scan')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4h18v16H3zM7 4v16M17 4v16M3 9h4m-4 6h4m10-6h4m-4 6h4"/></svg> 索引影片</button>
+<button v-if="token" class="localonly" :class="{selected:hub}" @click="utility('jobs')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m2 6 2 2 4-5m-6 14 2 2 4-5M12 6h9m-9 11h9"/></svg> 任务中心</button>
+<button v-if="token" :class="{selected:!!stats}" @click="utility('stats')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20V11m8 9V4m8 16v-6"/></svg> 统计</button>
+<button v-if="token" class="localonly" :class="{selected:showSources}" @click="utility('plugins')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 14V9h5q-2-6 3-6t3 6h5v5q-6-2-6 3t6 3H4v-1q6 1 6-2t-6-3z"/></svg> 插件</button>
+<button class="localonly" :class="{selected:backupPanel}" @click="utility('backup')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4h18v5H3zM5 9v11h14V9m-9 4h4"/></svg> 备份</button>
+<small class="version"><i></i>{{remote?'局域网只读':'本机运行'}} <span>__VERSION__</span></small></div>
+</aside>
+<div class="workspace" :inert="menu||!!detail||auth||edit">
+<header>
+<button class="hamburger icon" @click="menu=true" aria-label="打开导航"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18"/></svg></button>
+<strong class="mobileBrand" @click="tapLogo"><svg class="logo" viewBox="0 0 36 36" aria-hidden="true"><rect width="36" height="36" rx="10" fill="#6454e8"/><path d="m7 12 11-5 11 5-11 5z" fill="white"/><path d="m7 17.5 11 5 11-5" fill="none" stroke="#ddd9ff" stroke-width="3.1" stroke-linejoin="round"/><path d="m7 23 11 5 11-5" fill="none" stroke="#b4adff" stroke-width="3.1" stroke-linejoin="round"/></svg> Kollection</strong>
+<nav><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.5 20.5 16 16 M18 10.5a7.5 7.5 0 1 1-15 0 7.5 7.5 0 1 1 15 0"/></svg> <input ref="searchBox" type="search" aria-label="搜索收藏" placeholder="搜索标题、标签、属性或路径" autocomplete="off" spellcheck="false" v-model="q" @input="delayed" @keydown.enter.prevent="runSearch"><kbd v-if="!q">Ctrl K</kbd><button class="icon" v-else @click="clearSearch" aria-label="清除搜索"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></nav>
+<div class="actions">
+<button class="mode icon" @click="palette(true)" :title="dark?'浅色模式':'深色模式'" :aria-label="dark?'浅色模式':'深色模式'" :aria-pressed="dark"><template v-if="dark"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1 1m12 12 1 1M5 19l1-1M18 6l1-1"/></svg></template><template v-else><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 15A9 9 0 0 1 9 3a9 9 0 1 0 11 12Z"/></svg></template></button>
+<button v-if="token" @click="lock" class="lock" aria-label="立即锁定"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 10h14v11H5zM8 10V7a4 4 0 0 1 8 0v3m-4 5v2"/></svg> <span>立即锁定</span></button>
+<button class="localonly primary" @click="begin()" :disabled="edit||auth"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M12 5v14"/></svg> 新建收藏</button>
+</div>
+</header>
 <div class="content">
-<div class="line"><h2 class="grow">{{tag||'全部收藏'}}</h2><small>{{total}} 条收藏</small></div>
-<button v-if="actor" @click="selectActor(0)">演员 · {{actors.find(a=>a.ID===actor)?.Name}} ×</button><nav><button @click="faces=false;grid=!grid;wall=false;filter(tag)" :aria-pressed="grid">{{grid?'卡片':'表格'}}</button><input type="search" placeholder="搜索标题、标签、属性、关联对象或路径" autocomplete="off" v-model="q" @input="delayed"><button :class="{primary:active}" type="button" @click="advanced=!advanced">{{active?'组合筛选中':'组合筛选'}}</button><button class="localonly" v-if="token&&!bin" @click="bulk=!bulk">批量操作</button><button v-if="token" type="button" :class="{primary:wall}" :aria-pressed="wall" @click="faces=false;grid=false;wall=!wall;expanded=0;filter(tag)">{{wall?'列表视图':'海报墙'}}</button></nav>
-<section v-if="token&&bulk"><div class="line"><label><input type="checkbox" v-model="allMode">全部筛选结果（跨页）</label><button :disabled="allMode" @click="selectPage">本页私密项全选</button><button @click="picked=[]">取消选择</button><small>{{allMode?'按全部匹配的私密项执行':'已选 '+picked.length+' 条'}}</small></div>
-<div class="line"><input placeholder="按优先级输入，如 local > javbus" v-model="source" autocomplete="off"><button @click="scrape(false)" :disabled="busy||(!allMode&&!picked.length)">批量刮削</button><button v-if="busy" @click="cancelled=true">停止队列</button><button v-if="failed.length" @click="scrape(true)">重试失败项</button></div>
-<details><summary>批量编辑与标签</summary><form autocomplete="off" @submit.prevent="batch">
-<div class="line"><input v-model="patch.AddTags" placeholder="添加标签"><input v-model="patch.RemoveTags" placeholder="移除精确标签"></div>
-<div class="line"><input v-model="patch.Key" placeholder="文本属性名"><input v-model="patch.Value" placeholder="批量属性值"><label><input type="checkbox" v-model="patch.Replace">覆盖同名文本</label></div>
-<div class="line"><input v-model="patch.Note" placeholder="追加备注"><button :disabled="busy||(!allMode&&!picked.length)">应用到所选</button></div></form></details><p role="status">{{queue}}</p></section>
+<div class="pageTitle"><h2>{{bin?'回收站':faces?'演员头像墙':tag|| (actor?actorName:criteria.Favorite?'星标收藏':'全部收藏')}}</h2><small aria-live="polite">{{total}} 条收藏</small><span v-if="token" class="private chip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 10h14v11H5zM8 10V7a4 4 0 0 1 8 0v3m-4 5v2"/></svg> {{remote?'私密库 · 只读':'私密库已解锁'}}</span></div>
+<div class="bar">
+<div class="segments" v-if="!faces" aria-label="浏览方式">
+<button @click="mode('cards')" :aria-pressed="!grid&&!wall"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h2m4 0h10M4 12h2m4 0h10M4 19h2m4 0h10"/></svg> <span>{{wall?'列表视图':'卡片'}}</span></button>
+<button @click="mode('grid')" :aria-pressed="grid"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4h18v16H3zM3 9h18m-18 5h18M10 9v11"/></svg> <span>表格</span></button>
+<button v-if="token&&!bin" @click="mode('wall')" :aria-pressed="wall"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4h8v10H3zM15 4h6v6h-6zM3 18h8v2H3zM15 14h6v6h-6z"/></svg> <span>海报墙</span></button></div>
+<div class="toolbar">
+<button v-if="!grid&&!faces&&!wall" class="icon density" :aria-pressed="dense" :title="dense?'舒展布局':'紧凑布局'" aria-label="切换紧凑布局" @click="density"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 5h18M3 10h18M3 15h18M3 20h18"/></svg></button>
+<div class="sort"><select aria-label="排序方式" :value="sort" @change="order(Number($event.target.value))"><option v-for="(name,k) in cols" :value="k">{{k===0?'添加顺序':name}}</option></select><button @click="order(sort)" :aria-label="asc?'改为降序':'改为升序'" :title="asc?'当前升序':'当前降序'"><template v-if="asc"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 20V4m-4 4 4-4 4 4m2-3h3m-3 6h6m-6 6h9"/></svg></template><template v-else><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 4v16m-4-4 4 4 4-4m2-11h9m-9 6h6m-6 6h3"/></svg></template></button></div>
+<button v-if="!faces" :class="{on:advanced||badges.length}" type="button" @click="advanced=!advanced"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h4m4 0h10M3 17h10m4 0h4M11 7a2 2 0 1 1-4 0 2 2 0 1 1 4 0m6 10a2 2 0 1 1-4 0 2 2 0 1 1 4 0"/></svg> 组合筛选</button>
+<button class="localonly" v-if="token&&!bin&&!faces" @click="bulk=!bulk" :class="{on:bulk}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m2 6 2 2 4-5m-6 14 2 2 4-5M12 6h9m-9 11h9"/></svg> 批量操作</button>
+</div>
+</div>
+<div class="chips" v-if="!faces&&(badges.length||q)">
+<button class="chip" v-if="q" @click="clearSearch">搜索 · {{q}} <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+<button v-for="b in badges" :key="b.key" class="chip" @click="discardFilter(b.key)">{{b.label}} <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+<button class="plain" @click="resetFilters">清除全部</button>
+</div>
 <section v-if="advanced"><form style="display:block" @submit.prevent="applyFilters">
 <div class="filters">
 <label>最低评分<select v-model="pending.Rating"><option :value="0">不限</option><option v-for="n in 5" :value="n">{{n}} 星</option></select></label>
@@ -96,9 +245,99 @@ article,section,aside{border-radius:12px}.gallery article{box-shadow:0 4px 14px 
 <label>最低帧率<input type="number" min="0" step="any" placeholder="例如 59.94" v-model="pending.FPS"></label>
 <label>文件状态<select v-model="pending.Status"><option value="">不限</option><option value="online">上次扫描存在</option><option value="missing">文件缺失</option><option value="offline">目录离线</option><option value="todo">未分析</option></select></label>
 </div><footer><button type="button" @click="resetFilters">清空条件</button><button class="primary">应用筛选</button></footer></form></section>
-<section class="editor" v-if="edit"><form @submit.prevent="add" autocomplete="off">
+<section v-if="token&&showSources"><div class="line"><h3 class="grow">元数据插件</h3><button @click="plugins()">重新加载</button></div>
+<small>修改主程序旁 plugins 文件夹内的 JSON 后即可重载。每次请求也会重读配置。</small>
+<div v-for="p in sources" class="line filebox"><b>{{p.Name}}</b><small class="grow">{{p.Ready?p.Host:'缺少凭据或配置无效'}}</small><button @click="plugins(p)">{{p.Disabled?'启用':'停用'}}</button><button class="localonly" :disabled="p.Disabled||!p.Ready" @click="source=provider=p.Name;bulk=true;showSources=false">选用</button></div></section>
+<section v-if="token&&stats"><h3>私密库统计</h3><div class="filters"><b>{{stats.Items}} 条收藏</b><b>{{stats.Movies}} 部影片</b><b>{{stats.Files}} 个文件</b><b>{{size(stats.Bytes)}}</b><b>{{stats.Rated}} 条评分</b><b>{{stats.Watched}} 次观看</b></div>
+<p v-for="d in stats.Drives"><b>{{d.Letter}}</b> · {{size(d.Bytes)}} · {{d.Files}} 个文件 · {{d.Unavailable}} 个不可用<progress style="display:block;width:100%;accent-color:#176350" :max="stats.Bytes||1" :value="d.Bytes"></progress></p>
+<small>以最后一次扫描记录为准，含已离线和缺失的文件。重新打开刷新。</small></section>
+<section v-if="token&&hub"><h3>后台任务</h3>
+<div class="line"><select v-model="jobRoot" style="max-width:100%"><option v-for="r in roots">{{r}}</option></select><select v-model="jobKind"><option>参数分析</option><option>重复检测</option></select><button :disabled="!jobRoot||job.State==='运行中'" @click="work('jobStart')">开始任务</button></div>
+<p v-if="job.State" style="overflow-wrap:anywhere">{{job.Root}} · {{job.Kind}} · {{job.State}} · 已处理 {{job.Done}} · 失败 {{job.Failed}}</p>
+<button v-if="job.State==='运行中'" @click="work('jobPause')">暂停</button><button v-if="job.State==='已暂停'" @click="work('jobResume')">继续任务</button><small>{{tip}} 锁定后暂停，解锁后可续跑。</small>
+<div><button @click="getDup">查看重复文件</button><small v-if="checked"> 已核实 {{dup.length}} 个文件 · 各目录需分别检测</small></div><p v-for="v in dup" style="overflow-wrap:anywhere"><button class="chip" @click="view(v.Item)">#{{v.Item}}</button> {{v.Hash.slice(0,12)}} · {{size(v.Bytes)}} · {{v.Path}}</p></section>
+<section v-if="backupPanel"><h3>{{token?'私密库 · 加密备份':'普通库 · 本机备份'}}</h3><small>位置 %APPDATA%\KollectionPreview\backups · 包含库内资料与封面，原视频须另行备份。</small>
+<div class="line"><input v-if="token" v-model="secret" type="password" autocomplete="off" placeholder="再次输入私密库密码"><button @click="backups('backup')">立即备份</button></div>
+<div class="line"><select v-model="snapshot"><option v-for="n in backupList">{{n}}</option></select><button :disabled="!snapshot" @click="backups('restore')">恢复选中备份</button></div><p>{{backupMsg}}</p></section>
+<section v-if="token&&panel" class="scanner">
+<h3>本地影片 · 私密库</h3><button @click="drives">重新检测盘符</button>
+<p class="muted">输入存放影片的文件夹完整路径。递归读取视频文件信息，不修改原文件。相同番号归为一条收藏。</p>
+<form @submit.prevent="scan" autocomplete="off"><div class="line"><input required placeholder="文件夹路径" list="recent" v-model="root" :disabled="busy"><datalist id="recent"><option v-for="p in roots" :value="p"></option></datalist><button class="primary" :disabled="busy">{{busy?'正在扫描…':'扫描到私密库'}}</button></div></form>
+<button class="mini" style="overflow-wrap:anywhere" v-for="p in roots" :disabled="busy" @click="root=p">{{p}}</button>
+<p role="status">{{report}}</p>
+<div class="line"><button class="localonly" @click="analyze(0)" :disabled="busy||!roots.includes(root)">分析此目录待处理视频</button><button v-if="analyzing" @click="stop=true">本文件结束后停止</button></div>
+<small>批量分析使用已索引目录，跳过已有参数的文件。请先重扫更新过的目录。</small>
+</section>
+<p role="status" v-if="token&&progress">{{progress}}</p>
+<section v-if="token&&bulk"><div class="line"><label><input type="checkbox" v-model="allMode">全部筛选结果（跨页）</label><button :disabled="allMode" @click="selectPage">本页私密项全选</button><button @click="picked=[]">取消选择</button><small>{{allMode?'按全部匹配的私密项执行':'已选 '+picked.length+' 条'}}</small></div>
+<div class="line"><input placeholder="按优先级输入，如 local > javbus" v-model="source" autocomplete="off"><button @click="scrape(false)" :disabled="busy||(!allMode&&!picked.length)">批量刮削</button><button v-if="busy" @click="cancelled=true">停止队列</button><button v-if="failed.length" @click="scrape(true)">重试失败项</button></div>
+<details><summary>批量编辑与标签</summary><form autocomplete="off" @submit.prevent="batch">
+<div class="line"><input v-model="patch.AddTags" placeholder="添加标签"><input v-model="patch.RemoveTags" placeholder="移除精确标签"></div>
+<div class="line"><input v-model="patch.Key" placeholder="文本属性名"><input v-model="patch.Value" placeholder="批量属性值"><label><input type="checkbox" v-model="patch.Replace">覆盖同名文本</label></div>
+<div class="line"><input v-model="patch.Note" placeholder="追加备注"><button :disabled="busy||(!allMode&&!picked.length)">应用到所选</button></div></form></details><p role="status">{{queue}}</p></section>
+<p v-if="!auth&&!edit" class="error" role="alert">{{msg}}</p>
+<div v-if="faces" class="faces"><button v-for="i in rows.filter(x=>x.Private)" @click="view(i.ID)"><img v-if="covers[i.ID]" :src="covers[i.ID]" alt="头像"><b v-else>{{i.Title.slice(0,1)}}</b><span>{{i.Title}}</span><small>{{actors.find(a=>a.ID===i.ID)?.Count||0}} 部作品</small></button></div><div v-else-if="grid" class="sheet"><table :style="{width:widths.reduce((a,b)=>a+b,0)+'px'}"><colgroup><col v-for="w in widths" :style="{width:w+'px'}"></colgroup>
+<thead><tr><th tabindex="0" @keydown.enter="order(k)" v-for="(name,k) in cols" @click="order(k)">{{name}}{{sort===k?(asc?' ↑':' ↓'):''}}<span @click.stop @pointerdown.prevent="resizeCol($event,k)"></span></th></tr></thead>
+<tbody><tr v-for="i in rows"><td><input v-if="bulk&&i.Private" type="checkbox" v-model="picked" :value="i.ID">{{i.Private?'私':'普'}} #{{i.ID}}</td><td :title="i.Title"><span v-if="bin||(remote&&!i.Private)">{{i.Title}}</span><button v-else @click="i.Private?view(i.ID):begin(i)">{{i.Title}}</button></td><td :title="i.Tags">{{i.Tags}}</td><td>{{i.Profile.Rating||'—'}}</td><td>{{i.Videos.length}}</td><td>{{size(i.Videos.reduce((a,v)=>a+v.Bytes,0))}}</td></tr></tbody></table></div>
+<div v-else :class="wall?'gallery':'cards'"><article :class="{open:wall&&expanded===i.ID}" v-for="i in rows" :key="String(i.Private)+i.ID">
+<button v-if="wall" class="poster" :aria-expanded="expanded===i.ID" @click="expanded=expanded===i.ID?0:i.ID" :aria-label="'查看 '+i.Title">
+<img v-if="i.Private&&covers[i.ID]" :src="covers[i.ID]" alt="影片封面"><strong v-else>{{product(i)||'#'+i.ID}}</strong>
+<span>{{product(i)||'待识别'}} · {{i.Videos.length}} 个文件</span></button>
+<div class="thumb" v-if="!wall&&!bin">
+<img v-if="i.Private&&covers[i.ID]" :src="covers[i.ID]" alt="封面"><div class="glyph" v-else :data-type="i.Videos.length?'video':i.Tags.includes('人物/演员')?'person':'item'"><template v-if="i.Videos.length"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4h18v16H3zM7 4v16M17 4v16M3 9h4m-4 6h4m10-6h4m-4 6h4"/></svg></template><template v-else-if="i.Tags.includes('人物/演员')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 21v-2a6 5 0 0 0-13 0v2M12.5 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0M16 4q6 3 0 7m1 4q5 1 5 6"/></svg></template><template v-else><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 4q0-1 1-1h10q1 0 1 1v17l-6-4-6 4z"/></svg></template></div>
+</div>
+<div class="entry">
+<div class="entryTop">
+<input v-if="bulk&&i.Private" type="checkbox" v-model="picked" :value="i.ID" :aria-label="'选择 #'+i.ID">
+<h3><button v-if="!bin&&i.Private" class="titlelink" @click="view(i.ID)">{{i.Title}}</button><template v-else>{{i.Title}}</template></h3>
+<div class="rowActions">
+<button class="plain" v-if="i.Private&&!bin" @click="view(i.ID)">详情</button>
+<button class="localonly plain" v-if="!bin" @click="begin(i)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 5 4 4M4 16 17 3q1-1 2 0l2 2q1 1 0 2L8 20l-5 1z"/></svg> 编辑</button>
+<button class="localonly" :class="bin?'':'icon remove'" :aria-label="bin?'还原':'移到回收站'" :title="bin?'还原':'移到回收站'" @click="recycle(i)"><template v-if="bin"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 4 3 9l5 5M3 9h11a6 5 0 1 1 0 10h-2"/></svg> 还原</template><template v-else><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M9 6V3h6v3m4 0-1 14a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1L5 6m5 4v7m4-7v7"/></svg></template></button>
+</div></div>
+<div class="subline"><small>#{{i.ID}}</small><span v-if="i.Private" title="私密"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 10h14v11H5zM8 10V7a4 4 0 0 1 8 0v3m-4 5v2"/></svg></span><b v-if="i.Profile.Favorite" title="星标"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 3 2.9 5.9 6.5.9-4.7 4.6 1.1 6.5-5.8-3-5.8 3 1.1-6.5-4.7-4.6 6.5-.9z"/></svg></b><b v-if="i.Profile.Rating">{{i.Profile.Rating}} ★</b><span v-if="i.Profile.State">{{i.Profile.State}}</span>
+<button v-for="p in i.Tags.split(' ').filter(Boolean)" v-if="!bin" class="chip" @click="byTag(p)">{{p}}</button></div>
+<p v-if="wall" class="brief">{{i.Links.filter(x=>x.Role==='演员').map(x=>x.Title).join(' · ')||'暂无演员资料'}}</p>
+<template v-if="!bin&&(!wall||expanded===i.ID)">
+<p class="note" v-if="i.Note">{{i.Note}}</p>
+<div class="meta" v-if="i.Fields.length"><span v-for="a in i.Fields">{{a.Name}} · {{a.Value}}</span></div>
+<div class="credits" v-if="i.Links.length"><template v-for="l in i.Links"><button class="plain" v-if="i.Private" @click="view(l.Target)">{{l.Role}} · {{l.Title}}</button><small v-else>{{l.Role}} · {{l.Title}}</small></template></div>
+<details v-if="i.Videos?.length" style="margin-top:12px">
+<summary style="cursor:pointer">视频文件 · {{i.Videos.length}} 个 · {{size(i.Videos.reduce((n,v)=>n+v.Bytes,0))}} <span v-if="i.Videos.some(v=>v.Missing||v.Offline)" class="chip private">存在离线或缺失文件</span></summary>
+<div v-for="v in i.Videos" style="margin:12px 0;border-top:1px solid #dae1db;padding-top:10px"><small>{{v.Offline?'目录离线':v.Missing?'文件缺失':'扫描时存在'}} · {{size(v.Bytes)}}</small><br>{{v.Path}}<div class="line" style="margin-top:6px"><span class="chip" v-if="v.Info">{{describe(v.Info)}}</span><button class="localonly mini" @click="variant(v)">{{v.Label||'设置版本'}}</button><button class="localonly mini" :disabled="v.Offline||v.Missing" @click="launch(v,'play')">播放</button><button class="localonly mini" :disabled="v.Offline||v.Missing" @click="launch(v,'locate')">所在目录</button><button class="localonly mini" :disabled="busy||v.Offline||v.Missing" @click="analyze(v.ID)">{{v.Info?'重新分析':'读取视频参数'}}</button></div></div>
+</template></div></article></div>
+<section class="empty" v-if="!rows.length&&!msg&&!edit&&total===0">
+<svg class="art" viewBox="0 0 270 178" aria-hidden="true">
+<defs><linearGradient id="back" x2="0.4" y2="1"><stop stop-color="#9d9bfd"/><stop offset="1" stop-color="#6053dd"/></linearGradient>
+<linearGradient id="front" x2=".25" y2="1"><stop stop-color="#aaaafe"/><stop offset="1" stop-color="#7165f4"/></linearGradient>
+<linearGradient id="card" x2=".6" y2="1"><stop stop-color="#fff"/><stop offset="1" stop-color="#e0e4ff"/></linearGradient></defs>
+<ellipse cx="138" cy="153" rx="81" ry="8" fill="#7367f5" opacity=".12"/>
+<g fill="#9587ef"><path d="M41 86q1 9 10 10-9 1-10 10-1-9-10-10 9-1 10-10M208 23q1 9 10 10-9 1-10 10-1-9-10-10 9-1 10-10"/><circle cx="228" cy="82" r="3"/><circle cx="63" cy="36" r="3"/></g>
+<path d="M65 141 54 61Q52 49 65 49h36q7 0 14 10l3 4h67q11 0 12 12l6 63q1 15-14 15H81q-14 0-16-12Z" fill="url(#back)"/>
+<g transform="rotate(-13 118 82)"><rect x="76" y="32" width="81" height="98" rx="8" fill="url(#card)" stroke="#d4d9fc" stroke-width="1.4"/><path d="M89 52h46M89 62h31M89 72h40" stroke="#b9bff3" stroke-width="5" stroke-linecap="round"/></g>
+<g transform="rotate(10 160 76)"><rect x="124" y="38" width="72" height="74" rx="8" fill="white" stroke="#d0d5f6" stroke-width="1.3"/><rect x="131" y="45" width="58" height="44" rx="4" fill="#e3e8ff"/><circle cx="173" cy="56" r="6" fill="#ffc167"/><path d="m131 79 16-18 16 15 11-9 15 14v8h-58" fill="#a7b2fe"/></g>
+<path d="M66 142 73 90Q74 80 86 80h114q12 0 10 12l-9 49q-2 12-14 12H78q-14 0-12-11Z" fill="url(#front)" stroke="#afaaff" stroke-width="1.4"/>
+<path d="M131 98h17l-4 26-8-6-9 6z" fill="#fff" opacity=".96"/><path d="M213 115q1 13 13 14-12 1-13 14-2-13-14-14 12-1 14-14" fill="#ffc668"/></svg>
+<h3>{{q||badges.length||wall?'没有匹配的收藏':bin?'回收站为空':'还没有收藏'}}</h3>
+<p>{{q||badges.length||wall?'试试其他关键词，或放宽筛选条件。':bin?'移到这里的收藏可以随时还原。':remote?'在电脑端添加收藏后即可浏览。':token?'新建一条收藏，或从本机文件夹索引影片。':'从一条收藏开始，用标签和属性整理你的资料。'}}</p>
+<button class="on" v-if="q||badges.length||wall" @click="home()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 4 3 9l5 5M3 9h11a6 5 0 1 1 0 10h-2"/></svg> 返回全部收藏</button>
+<template v-else-if="!bin&&!remote"><button class="primary" @click="begin()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M12 5v14"/></svg> 添加第一条收藏</button>
+<button v-if="token" @click="utility('scan')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 7q0-2 2-2h6l2 2h8q2 0 2 2v9q0 2-2 2H4q-2 0-2-2zM2 10h20"/></svg> 从文件夹索引</button></template>
+</section>
+<footer class="pages" v-if="total>30||offset"><button :disabled="!offset" @click="jump(offset/30)">上一页</button>
+<label>第 <input type="number" min="1" :max="Math.ceil(total/30)" :key="offset" :value="offset/30+1" aria-label="页码" @change="jump($event.target.value)" @keydown.enter.prevent="$event.target.blur()"> / {{Math.max(1,Math.ceil(total/30))}} 页</label>
+<button :disabled="offset+30>=total" @click="jump(offset/30+2)">下一页</button></footer>
+</div></div>
+<div class="shade center" v-if="auth">
+<section class="signin" role="dialog" aria-label="解锁私密库" aria-modal="true">
+<h3><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 10h14v11H5zM8 10V7a4 4 0 0 1 8 0v3m-4 5v2"/></svg> 解锁私密库</h3>
+<form @submit.prevent="unlock('unlock')"><input type="password" autocomplete="off" aria-label="私密库密码" placeholder="密码（至少 12 位）" v-model="pw" required>
+<p class="error" role="alert">{{msg}}</p>
+<footer><button class="localonly plain" type="button" @click="unlock('create')">首次创建</button><button type="button" @click="dismissAuth">取消</button><button class="primary">解锁</button></footer></form></section>
+</div>
+<div class="shade center" v-if="edit"><section class="editor" role="dialog" aria-modal="true" aria-label="编辑收藏"><form @submit.prevent="add" autocomplete="off">
 <div class="line"><h3 class="grow">{{draft.ID?'编辑收藏 #'+draft.ID:'新建收藏'}}</h3><small>{{draft.Private?'私密库':'普通库'}}</small></div>
-<div class="line"><input required placeholder="标题" v-model="draft.Title"><input placeholder="标签，如 影视/纪录片 摄影" v-model="draft.Tags"></div>
+<div class="line titleFields"><input required placeholder="标题" v-model="draft.Title"><input placeholder="标签，如 影视/纪录片 摄影" v-model="draft.Tags"></div>
 <small>用 / 建立层级，多个标签用空格分隔。</small>
 <div v-if="draft.Private&&draft.Videos?.length" class="line"><input v-model="cast" placeholder="追加演员，用逗号分隔"><button type="button" @click="cast=suggest(draft.Title).join('、')">提取候选演员</button></div>
 <div v-if="draft.Private&&draft.Videos?.length"><div class="line"><input v-model="provider" placeholder="按优先级输入，如 local > javbus"><button type="button" @click="provider='fanza'">FANZA</button><button type="button" @click="provider='javbus'">JavBus</button><button type="button" @click="metadata">读取元数据</button><button v-if="!['fanza','javbus'].includes(provider)&&!/[>,，]/.test(provider)" type="button" @click="cover(draft,true)">缓存封面</button></div><small>{{feedback}} {{coverMessage}}</small></div>
@@ -106,29 +345,9 @@ article,section,aside{border-radius:12px}.gallery article{box-shadow:0 4px 14px 
 <div class="line" v-for="(a,n) in draft.Fields"><input required placeholder="属性名" v-model="a.Name"><select v-model="a.Kind" @change="a.Value=a.Kind==='布尔'?'是':''"><option v-for="k in ['文本','数字','日期','布尔']">{{k}}</option></select><select v-if="a.Kind==='布尔'" v-model="a.Value"><option>是</option><option>否</option></select><input v-else required placeholder="属性值" :type="a.Kind==='日期'?'date':a.Kind==='数字'?'number':'text'" step="any" :value="a.Value" @input="a.Value=$event.target.value"><button type="button" @click="draft.Fields.splice(n,1)">移除</button></div>
 <div class="line" v-for="(l,n) in draft.Links"><input required placeholder="关系名，如 作者" v-model="l.Role"><input type="number" min="1" required placeholder="同库收藏编号" v-model.number="l.Target" @input="l.Title=''"><small>{{l.Title}}</small><button type="button" @click="draft.Links.splice(n,1)">移除</button></div>
 <div class="line"><button type="button" @click="draft.Fields.push({Name:'',Kind:'文本',Value:''})">＋ 添加属性</button><button type="button" @click="draft.Links.push({Role:'',Target:null})">＋ 添加关联</button></div>
-<footer><button type="button" @click="clear">取消</button><button class="primary">保存到{{draft.Private?'私密库':'普通库'}}</button></footer>
-</form></section>
-<p class="error" role="alert">{{msg}}</p>
-<div v-if="faces" class="faces"><button v-for="i in rows.filter(x=>x.Private)" @click="view(i.ID)"><img v-if="covers[i.ID]" :src="covers[i.ID]" alt="头像"><b v-else>{{i.Title.slice(0,1)}}</b><span>{{i.Title}}</span><small>{{actors.find(a=>a.ID===i.ID)?.Count||0}} 部作品</small></button></div><div v-else-if="grid" class="sheet"><table :style="{width:widths.reduce((a,b)=>a+b,0)+'px'}"><colgroup><col v-for="w in widths" :style="{width:w+'px'}"></colgroup>
-<thead><tr><th v-for="(name,k) in cols" @click="order(k)">{{name}}{{sort===k?(asc?' ↑':' ↓'):''}}<span @click.stop @pointerdown.prevent="resizeCol($event,k)"></span></th></tr></thead>
-<tbody><tr v-for="i in rows"><td><input v-if="bulk&&i.Private" type="checkbox" v-model="picked" :value="i.ID">{{i.Private?'私':'普'}} #{{i.ID}}</td><td :title="i.Title"><span v-if="bin||(remote&&!i.Private)">{{i.Title}}</span><button v-else @click="i.Private?view(i.ID):begin(i)">{{i.Title}}</button></td><td :title="i.Tags">{{i.Tags}}</td><td>{{i.Profile.Rating||'—'}}</td><td>{{i.Videos.length}}</td><td>{{size(i.Videos.reduce((a,v)=>a+v.Bytes,0))}}</td></tr></tbody></table></div>
-<div v-else :class="{gallery:wall}"><article :class="{open:wall&&expanded===i.ID}" v-for="i in rows" :key="String(i.Private)+i.ID">
-<button v-if="wall" class="poster" :aria-expanded="expanded===i.ID" @click="expanded=expanded===i.ID?0:i.ID" :aria-label="'查看 '+i.Title">
-<img v-if="i.Private&&covers[i.ID]" :src="covers[i.ID]" alt="影片封面"><strong v-else>{{product(i)||'#'+i.ID}}</strong>
-<span>{{product(i)||'待识别'}} · {{i.Videos.length}} 个文件</span></button>
-<div class="line"><input v-if="bulk&&i.Private" type="checkbox" style="flex:none" :value="i.ID" v-model="picked" :aria-label="'选择 #'+i.ID"><small>#{{i.ID}}</small><span v-if="i.Private" class="chip private">私密</span><small v-if="i.Profile.Favorite||i.Profile.Rating||i.Profile.State">{{i.Profile.Favorite?'♥ ':''}}{{i.Profile.Rating?i.Profile.Rating+'★':''}} {{i.Profile.State}}</small><h3 class="grow">{{i.Title}}</h3><button class="localonly mini" @click="recycle(i)">{{bin?'还原':'移到回收站'}}</button><button v-if="i.Private&&!bin" class="mini" @click="view(i.ID)">详情</button><button class="localonly mini" :disabled="bin||edit||auth" @click="begin(i)">编辑</button></div>
-<p class="brief" v-if="wall">{{i.Links.filter(x=>x.Role==='演员').map(x=>x.Title).join(' · ')||'暂无演员资料'}}</p>
-<template v-if="!bin&&(!wall||expanded===i.ID)"><img v-if="!wall&&i.Private&&covers[i.ID]" :src="covers[i.ID]" alt="影片封面" style="width:200px;max-width:100%;border-radius:8px;margin-top:12px"><div v-if="i.Tags"><button class="chip" v-for="p in i.Tags.split(' ')" @click="filter(p)">{{p}}</button></div>
-<p v-if="i.Note">{{i.Note}}</p>
-<div><span class="chip attr" v-for="a in i.Fields">{{a.Name}} · {{a.Value}}</span></div>
-<div v-for="l in i.Links"><small>{{l.Role}} → #{{l.Target}}</small> {{l.Title}}</div>
-<details v-if="i.Videos?.length" style="margin-top:12px">
-<summary style="cursor:pointer">视频文件 · {{i.Videos.length}} 个 · {{size(i.Videos.reduce((n,v)=>n+v.Bytes,0))}} <span v-if="i.Videos.some(v=>v.Missing||v.Offline)" class="chip private">存在离线或缺失文件</span></summary>
-<div v-for="v in i.Videos" style="margin:12px 0;border-top:1px solid #dae1db;padding-top:10px"><small>{{v.Offline?'目录离线':v.Missing?'文件缺失':'扫描时存在'}} · {{size(v.Bytes)}}</small><br>{{v.Path}}<div class="line" style="margin-top:6px"><span class="chip" v-if="v.Info">{{describe(v.Info)}}</span><button class="localonly mini" @click="variant(v)">{{v.Label||'设置版本'}}</button><button class="localonly mini" :disabled="v.Offline||v.Missing" @click="launch(v,'play')">播放</button><button class="localonly mini" :disabled="v.Offline||v.Missing" @click="launch(v,'locate')">所在目录</button><button class="localonly mini" :disabled="busy||v.Offline||v.Missing" @click="analyze(v.ID)">{{v.Info?'重新分析':'读取视频参数'}}</button></div></div>
-</details></template></article></div>
-<section class="center" v-if="!rows.length&&!msg&&!edit">{{q||tag?'没有匹配的收藏':'还没有收藏，点击右上角新建。'}}</section>
-<footer v-if="total>30"><button :disabled="!offset" @click="offset-=30;refresh()">上一页</button>{{offset/30+1}} / {{Math.ceil(total/30)}}<button :disabled="offset+30>=total" @click="offset+=30;refresh()">下一页</button></footer>
-</div></div><div v-if="detail&&token" class="shade" @click.self="closeDetail"><section class="drawer" role="dialog" aria-modal="true" aria-label="收藏详情">
+<p class="error" role="alert">{{msg}}</p><footer><button type="button" @click="clear">取消</button><button class="primary">保存到{{draft.Private?'私密库':'普通库'}}</button></footer>
+</form></section></div>
+<div v-if="detail&&token" class="shade" @click.self="closeDetail"><section class="drawer" role="dialog" aria-modal="true" aria-label="收藏详情">
 <div class="line"><button v-if="trail.length" @click="view(trail.pop(),true)">返回上级</button><small class="grow">{{detail.Tags}} · #{{detail.ID}}</small><button @click="closeDetail">关闭详情</button></div>
 <h2>{{detail.Title}}</h2><div v-if="!remote&&detail.Tags.includes('人物/演员')"><label>上传头像 <input type="file" accept="image/jpeg,image/png" @change="avatar"></label><button class="localonly" @click="begin(detail);closeDetail()">编辑资料</button></div><img v-if="covers[detail.ID]" :src="covers[detail.ID]" alt="封面" style="max-width:100%;max-height:36vh">
 <p>{{detail.Note}}</p><div v-if="!remote" class="line"><label><input type="checkbox" v-model="detail.Profile.Favorite"> 收藏</label>
@@ -331,7 +550,7 @@ const grid=ref(false),cols=['编号','标题','标签','评分','文件数','总
 function order(k){asc.value=k===sort.value?!asc.value:true;sort.value=k;remember('sort',k);remember('asc',asc.value);filter(tag.value)}
 function resizeCol(e,k){const x=e.clientX,w=widths.value[k],el=e.currentTarget;el.setPointerCapture(e.pointerId);el.onpointermove=m=>widths.value[k]=Math.max(72,Math.min(960,w+m.clientX-x));el.onlostpointercapture=()=>{el.onpointermove=null;remember('cols',widths.value)}}
 const faces=ref(false)
-function actorsView(){const next=!faces.value;rows.value=[];bin.value=grid.value=wall.value=false;resetFilters();faces.value=next;if(next)filter('人物/演员')}
+function actorsView(){bulk.value=advanced.value=false;const next=!faces.value;rows.value=[];bin.value=grid.value=wall.value=false;resetFilters();faces.value=next;if(next)filter('人物/演员')}
 async function avatar(event){
  const file=event.target.files?.[0],g=generation,d=detail.value
  if(!file)return
@@ -367,7 +586,7 @@ async function rule(name,remove=false){
  await api('saveRule',{Key,Query:q.value,Tag:tag.value,Actor:actor.value,Criteria:criteria.value,Wall:wall.value,Sort:sort.value,Asc:asc.value});await refresh()
 }
 const bin=ref(false),undo=ref(null),before=ref(null)
-function toggleBin(){bin.value=!bin.value;faces.value=wall.value=grid.value=bulk.value=false;resetFilters()}
+function toggleBin(){advanced.value=false;bin.value=!bin.value;faces.value=wall.value=grid.value=bulk.value=false;resetFilters()}
 async function recycle(i){
  const g=generation,Op=bin.value?'recover':'discard'
  try{await api(Op,{Item:{ID:i.ID,Rev:i.Rev,Private:i.Private}})
@@ -383,7 +602,7 @@ async function revert(){
 }
 const remote=location.protocol==='https:';document.documentElement.classList.toggle('remote',remote)
 let taps=0,lastTap=0,searchTimer
-function tapLogo(){const now=Date.now();taps=now-lastTap>650?1:taps+1;lastTap=now;if(taps===3){taps=0;if(token.value)lock();else auth.value=!auth.value}}
+function tapLogo(){const now=Date.now();taps=now-lastTap>650?1:taps+1;lastTap=now;if(taps===3){taps=0;menu.value=false;if(token.value)lock();else if(auth.value)dismissAuth();else if(!edit.value)auth.value=true}}
 function delayed(){clearTimeout(searchTimer);searchTimer=setTimeout(()=>filter(tag.value),250)}
 
  const stats=ref(null)
@@ -491,10 +710,10 @@ async function multi(i,spec){
   }catch(e){if(g===generation&&draft.value===i)feedback.value=e.status===424?'请配置 KOLLECTION_DMM_API_ID 和 KOLLECTION_DMM_AFFILIATE_ID 后重启。':'没有匹配资料。请检查同目录文件、插件配置或编号。'}
  }
  const actors=ref([]),actor=ref(0),cast=ref(''),personSearch=ref('')
- function selectActor(id){actor.value=id;q.value='';filter('')}
+ function selectActor(id){bin.value=false;actor.value=id;q.value='';filter('')}
  const tag=ref(''),paths=ref([]),total=ref(0),offset=ref(0)
- function filter(p){if(p!=='人物/演员')faces.value=false;picked.value=[];failed.value=[];queue.value="";pending.value.Tag=tag.value=p;pending.value.Actor=actor.value;offset.value=0;refresh()}
- function begin(i){before.value=i?JSON.parse(JSON.stringify(i)):null;window.scrollTo({top:0,behavior:"instant"});coverMessage.value=provider.value=feedback.value=cast.value='';draft.value=i?JSON.parse(JSON.stringify(i)):{Title:'',Tags:tag.value,Note:'',Private:!!token.value,Fields:[],Links:[]};edit.value=true;msg.value=''}
+ function filter(p){clearTimeout(searchTimer);if(p!=='人物/演员')faces.value=false;picked.value=[];failed.value=[];queue.value="";pending.value.Tag=tag.value=p;pending.value.Actor=actor.value;offset.value=0;refresh()}
+ function begin(i){menu.value=false;before.value=i?JSON.parse(JSON.stringify(i)):null;window.scrollTo({top:0,behavior:"instant"});coverMessage.value=provider.value=feedback.value=cast.value='';draft.value=i?JSON.parse(JSON.stringify(i)):{Title:'',Tags:tag.value,Note:'',Private:!!token.value,Fields:[],Links:[]};edit.value=true;msg.value=''}
  function clear(){cast.value=provider.value=feedback.value=coverMessage.value="";edit.value=false;draft.value={};msg.value=''}
  let generation=0,timer,seq=0
  async function api(Op,data={},t=token.value){
@@ -502,7 +721,7 @@ async function multi(i,spec){
  if(!r.ok)throw Object.assign(Error(),{permanent:r.status===424||r.status===403,status:r.status})
  return r.status===204?null:r.json()
  }
- function reset(){clearTimeout(searchTimer);bin.value=false;undo.value=before.value=null;rules.value={};forgetFrames();faces.value=false;stats.value=null;showSources.value=false;sources.value=[];dup.value=[];checked.value=false;allMode.value=false;clearTimeout(poll);hub.value=false;job.value={};tip.value=jobRoot.value="";clearBackup();patch.value={};closeDetail();bulk.value=false;picked.value=[];source.value=queue.value='';failed.value=[];cancelled.value=true;pending.value=blank();criteria.value={};active.value=advanced.value=false;wall.value=false;expanded.value=0;release();coverMessage.value='';
+ function reset(){menu.value=false;tagQuery.value="";clearTimeout(searchTimer);bin.value=false;undo.value=before.value=null;rules.value={};forgetFrames();faces.value=false;stats.value=null;showSources.value=false;sources.value=[];dup.value=[];checked.value=false;allMode.value=false;clearTimeout(poll);hub.value=false;job.value={};tip.value=jobRoot.value="";clearBackup();patch.value={};closeDetail();bulk.value=false;picked.value=[];source.value=queue.value='';failed.value=[];cancelled.value=true;pending.value=blank();criteria.value={};active.value=advanced.value=false;wall.value=false;expanded.value=0;release();coverMessage.value='';
  provider.value=feedback.value='';actors.value=[];actor.value=0;cast.value=personSearch.value='';analyzing.value=false;stop.value=true;progress.value=root.value=report.value='';roots.value=[];panel.value=busy.value=false;tag.value='';paths.value=[];total.value=offset.value=0;generation++;clearTimeout(timer);token.value=pw.value=q.value=msg.value='';rows.value=[];draft.value={};edit.value=auth.value=false
  }
  function arm(){clearTimeout(timer);if(token.value)timer=setTimeout(lock,595000)}
@@ -526,9 +745,84 @@ async function multi(i,spec){
  if(g===generation){if(before.value){const old=before.value;delete old.Videos;old.Rev++;undo.value={op:'edit',item:old}}else undo.value=null;edit.value=false;draft.value={};q.value='';filter('')}}
  catch{if(g===generation)msg.value='保存失败，请检查同库编号、重复属性、标签路径或编辑冲突。若已超时，请重新解锁。'}
  }
- addEventListener('keydown',e=>{if(e.key==='Escape')closeDetail();if((e.ctrlKey&&e.shiftKey&&e.code==='KeyL')||(e.altKey&&e.code==='KeyK')){e.preventDefault();if(token.value||auth.value)lock();else{edit.value=false;draft.value={};auth.value=true}}})
+const menu=ref(false),tagQuery=ref(''),searchBox=ref(null),dense=ref(!!pref('compact',false))
+const visibleTags=Vue.computed(()=>paths.value.filter(p=>p.toLowerCase().includes(tagQuery.value.toLowerCase().trim())))
+const actorName=Vue.computed(()=>actors.value.find(a=>a.ID===actor.value)?.Name||'演员作品')
+const badges=Vue.computed(()=>{
+ const items=[],c=criteria.value
+ const push=(key,label)=>items.push({key,label})
+ if(tag.value)push('Tag',tag.value)
+ if(actor.value)push('Actor',actorName.value)
+ if(c.Favorite)push('Favorite','星标')
+ for(const [k,v] of Object.entries({Rating:'评分 ≥ ',State:'',Exclude:'排除 ',Studio:'片商 ',From:'年份 ≥ ',To:'年份 ≤ ',Width:'宽度 ≥ ',FPS:'帧率 ≥ ',Codec:'编码 '}))if(c[k])push(k,v+c[k])
+ if(c.Cover)push('Cover',c.Cover==='yes'?'已有封面':'缺少封面')
+ if(c.Status)push('Status',({online:'上次扫描存在',missing:'文件缺失',offline:'目录离线',todo:'未分析'})[c.Status])
+ return items
+})
+function discardFilter(k){
+ pending.value={...blank(),...criteria.value,Tag:tag.value,Actor:actor.value,[k]:blank()[k]}
+ applyFilters()
+}
+function density(){dense.value=!dense.value;remember('compact',dense.value)}
+function runSearch(){clearTimeout(searchTimer);filter(tag.value)}
+function clearSearch(){q.value='';runSearch();searchBox.value?.focus()}
+function jump(n){
+ const next=Math.max(1,Math.min(Math.ceil(total.value/30),Math.trunc(Number(n))||1))
+ offset.value=(next-1)*30;refresh();window.scrollTo(0,0)
+}
+function mode(v){
+ faces.value=false;grid.value=v==='grid';wall.value=v==='wall'&&!!token.value&&!bin.value;expanded.value=0
+ filter(tag.value)
+}
+function home(favorite=false){
+ menu.value=bin.value=wall.value=faces.value=advanced.value=bulk.value=false
+ tagQuery.value=q.value='';pending.value={...blank(),Favorite:favorite}
+ applyFilters();window.scrollTo(0,0)
+}
+function byTag(p){menu.value=faces.value=bin.value=false;filter(p);window.scrollTo(0,0)}
+function utility(key){
+ menu.value=false
+ const opened={scan:panel.value,jobs:hub.value,stats:stats.value,plugins:showSources.value,backup:backupPanel.value}
+ panel.value=showSources.value=false;stats.value=null;clearBackup()
+ if(hub.value)openHub()
+ if(opened[key])return
+ if(key==='scan')panel.value=true
+ if(key==='jobs')openHub()
+ if(key==='stats')statsView()
+ if(key==='plugins')plugins()
+ if(key==='backup')backups('backups')
+ window.scrollTo(0,0)
+}
+function dismissAuth(){pw.value=msg.value='';auth.value=false}
+function shortcuts(e){
+ const typing=e.target.matches?.('input,textarea,select,[contenteditable]')
+ if((e.ctrlKey||e.metaKey)&&e.code==='KeyK'||(!typing&&e.key==='/')){
+  if(!edit.value&&!detail.value&&!auth.value){
+   e.preventDefault();menu.value=false
+   Vue.nextTick(()=>{searchBox.value?.focus();searchBox.value?.select()})
+  }
+  return
+ }
+ if(e.key==='Escape'){
+  if(detail.value)closeDetail()
+  else if(auth.value)dismissAuth()
+  else if(menu.value)menu.value=false
+  else if(edit.value){if(confirm('放弃本次编辑？'))clear()}
+  else if(e.target===searchBox.value)clearSearch()
+  else if(advanced.value)advanced.value=false
+  else utility('')
+ }
+}
+addEventListener('keydown',shortcuts)
+matchMedia('(min-width: 861px)').addEventListener('change',()=>menu.value=false)
+Vue.watch([auth,edit,detail,menu],()=>Vue.nextTick(()=>{
+ const el=document.querySelector('.shade input[placeholder="标题"],.shade input[type=password],.drawer>.line button,aside.opened button')
+ if(el)el.focus({preventScroll:true})
+}))
+
+ addEventListener('keydown',e=>{if((e.ctrlKey&&e.shiftKey&&e.code==='KeyL')||(e.altKey&&e.code==='KeyK')){e.preventDefault();if(token.value||auth.value)lock();else{edit.value=false;draft.value={};auth.value=true}}})
  addEventListener('pagehide',()=>{const t=token.value;reset();if(t)api('lock',{},t).catch(()=>{})})
  addEventListener('pageshow',()=>refresh());refresh()
- return {remote,tapLogo,delayed,bin,undo,recycle,revert,toggleBin,rules,rule,frame,frames,seconds,faces,actorsView,avatar,grid,cols,widths,sort,asc,order,resizeCol,dark,palette,stats,statsView,plugins,showSources,sources,personal,dup,checked,getDup,variant,drives,allMode,hub,job,jobRoot,jobKind,tip,work,openHub,backups,backupPanel,backupList,snapshot,secret,backupMsg,clearBackup,batch,patch,launch,aliases,other,manage,detailMsg,detail,incoming,trail,view,closeDetail,picked,bulk,source,queue,cancelled,failed,selectPage,scrape,advanced,pending,active,applyFilters,resetFilters,product,wall,expanded,cover,covers,coverMessage,provider,metadata,feedback,actors,actor,personSearch,cast,selectActor,suggest,analyze,describe,stop,progress,analyzing,scan,size,roots,panel,root,busy,report,begin,clear,filter,tag,paths,total,offset,q,rows,draft,edit,pw,auth,token,msg,add,refresh,lock,unlock}
+ return {menu,tagQuery,visibleTags,actorName,badges,discardFilter,searchBox,dense,density,runSearch,clearSearch,jump,mode,home,byTag,utility,dismissAuth,remote,tapLogo,delayed,bin,undo,recycle,revert,toggleBin,rules,rule,frame,frames,seconds,faces,actorsView,avatar,grid,cols,widths,sort,asc,order,resizeCol,dark,palette,stats,statsView,plugins,showSources,sources,personal,dup,checked,getDup,variant,drives,allMode,hub,job,jobRoot,jobKind,tip,work,openHub,backups,backupPanel,backupList,snapshot,secret,backupMsg,clearBackup,batch,patch,launch,aliases,other,manage,detailMsg,detail,incoming,trail,view,closeDetail,picked,bulk,source,queue,cancelled,failed,selectPage,scrape,advanced,pending,active,applyFilters,resetFilters,product,wall,expanded,cover,covers,coverMessage,provider,metadata,feedback,actors,actor,personSearch,cast,selectActor,suggest,analyze,describe,stop,progress,analyzing,scan,size,roots,panel,root,busy,report,begin,clear,filter,tag,paths,total,offset,q,rows,draft,edit,pw,auth,token,msg,add,refresh,lock,unlock}
 }}).mount('#app')
 </script></html>
