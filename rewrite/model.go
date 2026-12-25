@@ -61,8 +61,8 @@ func upgrade(db *sql.DB)error{
  for id,raw:=range old{p,err:=tags(raw);if err!=nil{p=strings.Fields(raw)};if e=indexTags(tx,id,p);e!=nil{return e}}
  return tx.Commit()
 }
-func save(db *sql.DB,i Item)error{return saveWithPicture(db,i,nil)}
-func saveWithPicture(db *sql.DB,i Item,raw []byte)error{
+func save(db *sql.DB,i Item)error{return saveBundle(db,i,nil,nil)}
+func saveBundle(db *sql.DB,i Item,raw []byte,files []Asset)error{
  var preview []byte
  var mime string
  if len(raw)>0{
@@ -88,6 +88,7 @@ func saveWithPicture(db *sql.DB,i Item,raw []byte)error{
   if _,e=tx.Exec("INSERT OR REPLACE INTO pictures(item,mime,original) VALUES(?,?,?)",i.ID,mime,raw);e!=nil{return e}
   if _,e=tx.Exec("INSERT OR REPLACE INTO artwork(item,data) VALUES(?,?)",i.ID,preview);e!=nil{return e}
  }
+ if e=writeAssets(tx,i.ID,files);e!=nil{return e}
  if e=writeDisplay(tx,i);e!=nil{return e}
  if e=indexTags(tx,i.ID,paths);e!=nil{return e}
  for _,f:=range i.Fields{
@@ -136,6 +137,7 @@ func collect(db *sql.DB,private bool,r Request,out *Result)error{
  rows.Close();if e=rows.Err();e!=nil{return e}
  filter:=` FROM items i WHERE (?3=0 OR EXISTS(SELECT 1 FROM links x WHERE x.item=i.id AND x.role='演员' AND x.target=?3)) AND (?1='' OR EXISTS(SELECT 1 FROM membership WHERE item=i.id AND path=?1))
  AND (?2='' OR instr(lower(i.title||' '||i.tags||' '||i.note),lower(?2))>0
+ OR EXISTS(SELECT 1 FROM assets WHERE item=i.id AND instr(lower(name||' '||path),lower(?2))>0)
  OR EXISTS(SELECT 1 FROM aliases WHERE item=i.id AND instr(lower(name),lower(?2))>0)
  OR EXISTS(SELECT 1 FROM links l JOIN aliases a ON a.item=l.target WHERE l.item=i.id AND instr(lower(a.name),lower(?2))>0)
  OR EXISTS(SELECT 1 FROM videos WHERE item=i.id AND instr(lower(path),lower(?2))>0)
@@ -177,10 +179,11 @@ func collect(db *sql.DB,private bool,r Request,out *Result)error{
  if e=db.QueryRow("SELECT count(*)"+filter,args...).Scan(&count);e!=nil{return e}
  offset:=max(0,r.Offset-out.Total);out.Total+=count
  if offset>=count||len(out.Items)>=30{return nil}
- keys:=[]string{"i.id","i.title COLLATE NOCASE","i.tags","coalesce((SELECT rating FROM personal WHERE item=i.id),0)","(SELECT count(*) FROM videos WHERE item=i.id)+EXISTS(SELECT 1 FROM pictures WHERE item=i.id)","coalesce((SELECT sum(bytes) FROM videos WHERE item=i.id),0)+coalesce((SELECT length(original) FROM pictures WHERE item=i.id),0)"}
+ keys:=[]string{"i.id","i.title COLLATE NOCASE","i.tags","coalesce((SELECT rating FROM personal WHERE item=i.id),0)","(SELECT count(*) FROM videos WHERE item=i.id)+EXISTS(SELECT 1 FROM pictures WHERE item=i.id)+(SELECT count(*) FROM assets WHERE item=i.id)","coalesce((SELECT sum(bytes) FROM videos WHERE item=i.id),0)+coalesce((SELECT length(original) FROM pictures WHERE item=i.id),0)+coalesce((SELECT sum(length(data)) FROM assets WHERE item=i.id),0)"}
  if r.Sort<0||r.Sort>=len(keys){return invalid}
  order:=keys[r.Sort];if !r.Asc{order+=" DESC"}
  rows,e=db.Query(`SELECT i.id,i.rev,i.title,i.tags,i.note,coalesce((SELECT body FROM presentation WHERE item=i.id),'null'),
+ (SELECT json_group_array(json_object('ID',id,'Name',name,'Path',path,'Mime',mime,'Bytes',bytes)) FROM (SELECT id,name,path,mime,coalesce(length(data),0) AS bytes FROM assets WHERE item=i.id ORDER BY pos,id)),
  coalesce((SELECT rating FROM personal WHERE item=i.id),0),coalesce((SELECT state FROM personal WHERE item=i.id),''),coalesce((SELECT favorite FROM personal WHERE item=i.id),EXISTS(SELECT 1 FROM membership WHERE item=i.id AND path='收藏')),
  (SELECT json_group_array(stamp) FROM (SELECT stamp FROM watched WHERE item=i.id ORDER BY rowid DESC LIMIT 50)),EXISTS(SELECT 1 FROM artwork WHERE item=i.id),coalesce((SELECT length(original) FROM pictures WHERE item=i.id),0),
  (SELECT json_group_array(json_object('Second',coalesce((SELECT second FROM frames WHERE video=v.rowid AND stamp=v.mtime AND bytes=v.bytes),-1),'Label',coalesce((SELECT label FROM variants WHERE video=v.rowid),''),'ID',v.rowid,'Info',json(t.info),'Path',v.path,'Bytes',v.bytes,'Missing',json(CASE WHEN v.missing THEN 'true' ELSE 'false' END),'Offline',json(CASE WHEN r.offline THEN 'true' ELSE 'false' END))) FROM videos v JOIN roots r ON r.path=v.root LEFT JOIN technical t ON t.path=v.path AND t.bytes=v.bytes AND t.stamp=v.mtime WHERE v.item=i.id),
@@ -188,9 +191,9 @@ func collect(db *sql.DB,private bool,r Request,out *Result)error{
  (SELECT json_group_array(json_object('Role',role,'Target',target,'Title',title)) FROM (SELECT l.role,l.target,t.title FROM links l JOIN items t ON t.id=l.target WHERE l.item=i.id ORDER BY l.rowid))`+filter+" ORDER BY "+order+",i.id DESC LIMIT ? OFFSET ?",append(args,30-len(out.Items),offset)...)
  if e!=nil{return e};defer rows.Close()
  for rows.Next(){
-  i:=Item{Private:private};var a,b,v,hist,display string
-  if e=rows.Scan(&i.ID,&i.Rev,&i.Title,&i.Tags,&i.Note,&display,&i.Profile.Rating,&i.Profile.State,&i.Profile.Favorite,&hist,&i.HasCover,&i.PictureBytes,&v,&a,&b);e!=nil{return e}
-  if json.Unmarshal([]byte(display),&i.Display)!=nil||json.Unmarshal([]byte(hist),&i.Profile.History)!=nil||json.Unmarshal([]byte(v),&i.Videos)!=nil||json.Unmarshal([]byte(a),&i.Fields)!=nil||json.Unmarshal([]byte(b),&i.Links)!=nil{return invalid}
+  i:=Item{Private:private};var a,b,v,hist,display,assets string
+  if e=rows.Scan(&i.ID,&i.Rev,&i.Title,&i.Tags,&i.Note,&display,&assets,&i.Profile.Rating,&i.Profile.State,&i.Profile.Favorite,&hist,&i.HasCover,&i.PictureBytes,&v,&a,&b);e!=nil{return e}
+  if json.Unmarshal([]byte(assets),&i.Assets)!=nil||json.Unmarshal([]byte(display),&i.Display)!=nil||json.Unmarshal([]byte(hist),&i.Profile.History)!=nil||json.Unmarshal([]byte(v),&i.Videos)!=nil||json.Unmarshal([]byte(a),&i.Fields)!=nil||json.Unmarshal([]byte(b),&i.Links)!=nil{return invalid}
   out.Items=append(out.Items,i)
  }
  return rows.Err()

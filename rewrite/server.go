@@ -39,6 +39,7 @@ type Library struct{
 type Personal struct{Rating int;Favorite bool;State string;History []string}
 type Item struct{
  Display *Presentation
+ Assets []Asset
  Profile Personal
  ID int64
  Title, Tags, Note string
@@ -54,6 +55,7 @@ type Item struct{
 }
 type Request struct{
  Template *Blueprint
+ Files []Asset
  Public bool // explicit public scope for reads, navigation and preferences
  Bin bool
  PrivateOnly bool
@@ -130,6 +132,7 @@ func(l *Library) api(w http.ResponseWriter,r *http.Request){
  limit:=int64(2<<20)
  if r.Header.Get("X-Avatar")=="1"{limit=6<<20}
  if r.Header.Get("X-Picture")=="1"{limit=19<<20}
+ if r.Header.Get("X-Files")=="1"&&r.TLS==nil{limit=84<<20}
  if r.Method!="POST"||r.Header.Get("Origin")!=origin+r.Host||r.Header.Get("Content-Type")!="application/json"||json.NewDecoder(http.MaxBytesReader(w,r.Body,limit)).Decode(&req)!=nil{w.WriteHeader(400);return}
  if r.TLS!=nil&&!readOnly(req){w.WriteHeader(403);return}
  l.Lock();defer l.Unlock()
@@ -173,6 +176,11 @@ func(l *Library) api(w http.ResponseWriter,r *http.Request){
  // An omitted scope always means private, even when an ID also exists in public.
  var scoped *sql.DB
  if req.Public{scoped=l.public}else if ok{scoped=s.db}
+ if req.Op=="asset"{
+  if scoped==nil{fail();return}
+  if err:=sendAsset(w,scoped,req);err!=nil{w.WriteHeader(404)}
+  return
+ }
  if req.Op=="templates"||req.Op=="saveTemplate"||req.Op=="removeTemplate"{
   if scoped==nil{fail();return}
   data,err:=templateAction(scoped,req)
@@ -252,7 +260,7 @@ func(l *Library) api(w http.ResponseWriter,r *http.Request){
   db:=l.public
   if i.Private{if !ok{fail();return};db=s.db}
   if (req.Op=="edit")!=(i.ID>0)||i.ID<0{fail();return}
-  if err:=saveWithPicture(db,i,req.Image);err!=nil{w.WriteHeader(409);return}
+  if err:=saveBundle(db,i,req.Image,req.Files);err!=nil{w.WriteHeader(409);return}
   w.WriteHeader(204);return
  }
  if req.Op!="list"||req.Offset<0{fail();return}
@@ -277,7 +285,7 @@ func main(){
  go func(){for range time.Tick(time.Second){l.expire()}}()
  server:=http.Server{ReadTimeout:10*time.Second,WriteTimeout:10*time.Minute,Handler:http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){
   w.Header().Set("Cache-Control","no-store")
-  w.Header().Set("Content-Security-Policy","default-src 'self'; img-src 'self' blob:; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'")
+  w.Header().Set("Content-Security-Policy","default-src 'self'; img-src 'self' blob:; media-src 'self' blob:; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'")
   if r.TLS==nil&&r.Host!=host{w.WriteHeader(403);return}
   switch r.URL.Path{
   case "/":w.Header().Set("Content-Type","text/html; charset=utf-8");fmt.Fprint(w,strings.ReplaceAll(page,"__VERSION__",version))

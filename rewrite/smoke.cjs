@@ -261,5 +261,37 @@ app.stderr.pipe(process.stderr)
  await a.getByPlaceholder('属性值',{exact:true}).waitFor()
  await a.locator('.editor').getByText('取消',{exact:true}).click()
  console.log('PASS custom template, display, fields, role and reuse')
+ await start('图片')
+ await title.fill('Sample album')
+ const upload=a.getByLabel('添加附件',{exact:true})
+ await upload.setInputFiles([
+  {name:'alpha.png',mimeType:'image/png',buffer:png},
+  {name:'beta.png',mimeType:'image/png',buffer:png},
+  {name:'demo.pdf',mimeType:'application/pdf',buffer:Buffer.from('%PDF-sample')},
+  {name:'clip.mp4',mimeType:'video/mp4',buffer:fs.readFileSync('sample.mp4')},
+  {name:'notes.epub',mimeType:'application/epub+zip',buffer:Buffer.from('book')},
+ ])
+ await button('引用路径').click()
+ await a.locator('.bundle input:not([type=file])').fill('D:\\sample\\external.mp4')
+ await button('加入引用').click()
+ await a.getByLabel('下移附件').first().click()
+ await button('保存到普通库').click()
+ const album=a.locator('article').filter({hasText:'Sample album'})
+ await album.locator('img').evaluate(el=>el.decode())
+ await album.getByText('详情',{exact:true}).click()
+ await a.locator('.photoStrip img').nth(1).evaluate(el=>el.decode())
+ await a.locator('.photoStrip button').first().click()
+ await a.getByAltText('beta.png',{exact:true}).evaluate(el=>el.decode())
+ await button('下一张').click()
+ await a.getByAltText('alpha.png',{exact:true}).evaluate(el=>el.decode())
+ await button('播放').click()
+ await a.locator('.assetPlayer video').waitFor()
+ await button('关闭详情').click()
+ await album.getByText('编辑',{exact:true}).click()
+ await a.getByLabel('移除附件').first().click()
+ a.once('dialog',d=>d.accept())
+ await button('保存到普通库').click()
+ await album.getByText('附件 5',{exact:false}).waitFor()
+ console.log('PASS album preview, reordering, video element, PDF, EPUB, reference, and removal')
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1}).finally(()=>app.kill())
