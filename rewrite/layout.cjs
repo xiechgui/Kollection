@@ -4,11 +4,11 @@ const {readFileSync}=require('node:fs')
 const assert=require('node:assert/strict')
 const html=readFileSync('index.html','utf8').replaceAll('__VERSION__','v'+readFileSync('VERSION','utf8').trim())
 const mock=[
- ['京都散步指南','旅行 摄影','沿着鸭川向北，寻找藏在街道转角的老书店和咖啡馆。',[['地点','京都'],['季节','秋季']]],
+ ['雨后的京都 · 色彩练习','图片/插画 城市','收集雨后街道的色彩，作为下次绘画的参考。',[['来源链接','https://www.pixiv.net/artworks/123456'],['平台','Pixiv'],['画师','青川'],['系列','雨与街道']]],
  ['设计中的设计','书籍 设计/灵感','',[['作者','原研哉'],['出版社','山东人民出版社']]],
- ['山海之间 · 生活在极地','影视/纪录片 旅行','',[['片商','North Studio'],['发行日期','2025-06-12'],['清晰度','4K']]],
- ['东京街头摄影集 Vol. 04','摄影 旅行','雨夜的霓虹与街景。',[]],
- ['我的摄影笔记','摄影 资料','关于色彩、光线与构图的练习。',[]],
+ ['山海之间 · 生活在极地','视频/网络 纪录片','',[['来源链接','https://www.youtube.com/watch?v=example'],['平台','YouTube'],['频道','North Studio'],['时长','27 分钟']]],
+ ['黄昏的回声','音乐 原声','',[['艺术家','夏野'],['专辑','季节来信']]],
+ ['第二章 · 沿海列车','写作 笔记','列车穿过隧道时，窗外的海面忽然亮了起来。',[]],
  ['Untitled '.repeat(45)+'word'.repeat(65),'摄影 旅行 设计 书籍 资料 参考 灵感','',[]]
 ].map(([Title,Tags,Note,pairs],i)=>({
  ID:i+1,Rev:1,Title,Tags,Note,Private:i===2,Fields:pairs.map(([Name,Value])=>({Name,Value,Kind:'文本'})),
@@ -33,7 +33,7 @@ const mock=[
   if(d.Op==='detail')return route.fulfill({json:{Entry:mock[2],Incoming:[],Aliases:[]}})
   if(d.Op!=='list')return route.fulfill({status:204})
   const rows=empty?[]:mock.filter(i=>(!i.Private||req.headers()['x-session'])&&i.Title.includes(d.Query)&&(!d.Tag||i.Tags.includes(d.Tag))&&(!d.Criteria.Favorite||i.Profile.Favorite))
-  return route.fulfill({json:{Items:rows,Total:rows.length,Tags:empty?[]:['影视','影视/纪录片','旅行','书籍','设计','设计/灵感','摄影'],Rules:empty?{}:{'每周精选':'{}'},Actors:[],Roots:[]}})
+  return route.fulfill({json:{Items:rows,Total:rows.length,Tags:empty?[]:['图片','图片/插画','书籍','视频','视频/网络','音乐','人物','写作','笔记','设计','设计/灵感'],Roots:empty?[]:['X'],Rules:empty?{}:{'每周精选':'{}'},Actors:[]}})
  })
  const capture=async name=>p.screenshot({path:'ui-check/'+name+'.png',animations:'disabled'})
  const fit=async()=>assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'horizontal overflow at '+p.viewportSize().width)
@@ -50,7 +50,7 @@ const mock=[
  await p.locator('.mode').click()
  await capture('dark')
  await p.locator('.mode').click()
- await p.getByText('详情',{exact:true}).click()
+ await p.locator('article').nth(2).getByText('详情',{exact:true}).click()
  await capture('detail')
  await p.keyboard.press('Escape')
  for(const w of [1024,861,768,640,430,375,360,320,390])await size(w)
@@ -70,7 +70,22 @@ const mock=[
  assert.equal(await p.getByLabel('发行年份止',{exact:true}).inputValue(),'')
  await p.getByText('新建收藏',{exact:true}).click()
  await fit()
+ await p.getByLabel('收藏模板',{exact:true}).selectOption({label:'写作'})
+ await p.getByPlaceholder('在这里写作或记录想法…').fill('FIRST\nSECOND')
+ await fit()
  await p.getByText('取消',{exact:true}).click()
+ await p.getByText('画廊',{exact:true}).click()
+ await fit()
+ await size(1360,860)
+ await capture('gallery')
+ await p.getByText('新建收藏',{exact:true}).click()
+ await p.getByLabel('来源链接',{exact:true}).fill('https://www.artstation.com/artwork/demo')
+ await p.locator('.sourceBox .chip').waitFor()
+ assert.equal(await p.getByLabel('收藏模板',{exact:true}).inputValue(),'插画')
+ await p.getByPlaceholder('标题',{exact:true}).fill('远方的灯塔')
+ await capture('editor')
+ await p.getByText('取消',{exact:true}).click()
+ await size(390)
  await p.getByText('表格',{exact:true}).click()
  await fit()
  await p.locator('.lock').click()

@@ -47,10 +47,12 @@ type Item struct{
  Links []Link
  Videos []Video
  Related int64
+ PictureBytes int64
  HasCover bool
  Private bool
 }
 type Request struct{
+ Public bool // explicit public scope for reads, navigation and preferences
  Bin bool
  PrivateOnly bool
  Image []byte
@@ -123,7 +125,9 @@ func(l *Library) unlock(password string,create bool)(string,error){
 func(l *Library) api(w http.ResponseWriter,r *http.Request){
  var req Request
  origin:="http://";if r.TLS!=nil{origin="https://"}
- limit:=int64(65536);if r.Header.Get("X-Avatar")=="1"{limit=6<<20}
+ limit:=int64(2<<20)
+ if r.Header.Get("X-Avatar")=="1"{limit=6<<20}
+ if r.Header.Get("X-Picture")=="1"{limit=19<<20}
  if r.Method!="POST"||r.Header.Get("Origin")!=origin+r.Host||r.Header.Get("Content-Type")!="application/json"||json.NewDecoder(http.MaxBytesReader(w,r.Body,limit)).Decode(&req)!=nil{w.WriteHeader(400);return}
  if r.TLS!=nil&&!readOnly(req){w.WriteHeader(403);return}
  l.Lock();defer l.Unlock()
@@ -164,8 +168,22 @@ func(l *Library) api(w http.ResponseWriter,r *http.Request){
   pic,e:=thumbnail(req.Image);if e!=nil{fail();return}
   if _,e=s.db.Exec("INSERT OR REPLACE INTO artwork VALUES(?,?)",req.Focus,pic);e!=nil{fail();return};w.WriteHeader(204);return
  }
+ // An omitted scope always means private, even when an ID also exists in public.
+ scoped:=s.db
+ if req.Public{scoped=l.public}
+ if req.Op=="targets"{
+  if scoped==nil{fail();return}
+  list,e:=findTargets(scoped,req.Focus,req.Query)
+  if e!=nil{fail();return}
+  json.NewEncoder(w).Encode(list);return
+ }
+ if req.Op=="picture"||req.Op=="cover"&&req.Public{
+  if scoped==nil{fail();return}
+  if e:=sendPicture(w,scoped,req);e!=nil{w.WriteHeader(404)}
+  return
+ }
  if req.Op=="personal"{
-  if !ok||saveProfile(s.db,req)!=nil{fail();return};w.WriteHeader(204);return
+  if scoped==nil||saveProfile(scoped,req)!=nil{fail();return};w.WriteHeader(204);return
  }
  if req.Op=="stats"{if !ok{fail();return};o,e:=overview(s.db);if e!=nil{fail();return};json.NewEncoder(w).Encode(o);return}
  if req.Op=="duplicates"{if !ok{fail();return};out,e:=duplicates(s.db);if e!=nil{fail();return};json.NewEncoder(w).Encode(out);return}
@@ -205,14 +223,14 @@ func(l *Library) api(w http.ResponseWriter,r *http.Request){
   w.WriteHeader(204);return
  }
  if req.Op=="detail"{
-  if !ok||req.Focus<1{fail();return}
+  if scoped==nil||req.Focus<1{fail();return}
   out:=Result{}
-  if e:=collect(s.db,true,Request{Focus:req.Focus},&out);e!=nil||len(out.Items)!=1{fail();return}
+  if e:=collect(scoped,!req.Public,Request{Focus:req.Focus},&out);e!=nil||len(out.Items)!=1{fail();return}
   var aliases []string
-  ar,e:=s.db.Query("SELECT name FROM aliases WHERE item=? ORDER BY name",req.Focus);if e!=nil{fail();return}
+  ar,e:=scoped.Query("SELECT name FROM aliases WHERE item=? ORDER BY name",req.Focus);if e!=nil{fail();return}
   for ar.Next(){var name string;if ar.Scan(&name)==nil{aliases=append(aliases,name)}};ar.Close()
   var titles []Link
-  rs,e:=s.db.Query("SELECT l.role,i.id,i.title FROM links l JOIN items i ON i.id=l.item WHERE l.target=? AND l.item NOT IN (SELECT item FROM trash) ORDER BY i.id DESC",req.Focus)
+  rs,e:=scoped.Query("SELECT l.role,i.id,i.title FROM links l JOIN items i ON i.id=l.item WHERE l.target=? AND l.item NOT IN (SELECT item FROM trash) ORDER BY i.id DESC",req.Focus)
   if e!=nil{fail();return}
   defer rs.Close()
   for rs.Next(){var x Link;if rs.Scan(&x.Role,&x.Target,&x.Title)!=nil{fail();return};titles=append(titles,x)}
@@ -226,7 +244,7 @@ func(l *Library) api(w http.ResponseWriter,r *http.Request){
   db:=l.public
   if i.Private{if !ok{fail();return};db=s.db}
   if (req.Op=="edit")!=(i.ID>0)||i.ID<0{fail();return}
-  if err:=save(db,i);err!=nil{w.WriteHeader(409);return}
+  if err:=saveWithPicture(db,i,req.Image);err!=nil{w.WriteHeader(409);return}
   w.WriteHeader(204);return
  }
  if req.Op!="list"||req.Offset<0{fail();return}
