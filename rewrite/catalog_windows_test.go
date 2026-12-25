@@ -41,5 +41,9 @@ func TestDefinitionsAndEdges(t *testing.T){
  i=get(db,Request{Focus:i.ID});if len(i.Fields)!=0{t.Fatal("batch prune")}
  var n int;must(db.QueryRow("SELECT count(*) FROM edge_values").Scan(&n));if n!=0{t.Fatal("dangling edge values")}
  must(changeRule(db,"dropTag",Rule{Path:"共享"}))
+ must(save(db,Item{Title:"temporary",Tags:"样例/删除",Fields:[]Field{{"测试专属","文本","test-only"}}}))
+ must(changeRule(db,"dropTag",Rule{Path:"样例/删除"}))
+ must(db.QueryRow("SELECT count(*) FROM fields WHERE name='测试专属'").Scan(&n));if n!=0{t.Fatal("tag definition cascade")}
+ must(db.QueryRow("SELECT count(*) FROM items WHERE title='temporary' AND tags=''").Scan(&n));if n!=1{t.Fatal("item should survive definition removal")}
  if changeRule(db,"dropTag",Rule{Path:"人物"})==nil{t.Fatal("parent deletion")}
 }

@@ -29,7 +29,7 @@ const mock=[
   if(path==='/')return route.fulfill({body:html,contentType:'text/html; charset=utf-8'})
   if(path!=='/api')return route.abort()
   const d=req.postDataJSON()
-  if(d.Op==='catalog')return route.fulfill({json:{Paths:['人物','作品','作品/电影','作品/小说','图片','图片/插画','文件','游戏','音乐'],Props:[{Path:'作品/电影',Name:'电影类型',Kind:'枚举',Choices:'科幻\\n喜剧',Mode:'集合',Role:''}],Relations:[{Path:'作品/电影',Role:'出演',TargetTag:'人物',Multiple:true}]}})
+  if(d.Op==='catalog')return route.fulfill({json:{Paths:['人物','作品','作品/电影','作品/小说','图片','图片/插画','文件','游戏','音乐'],Props:[{Path:'作品/电影',Name:'电影类型',Kind:'枚举',Choices:'科幻\n喜剧',Mode:'集合',Role:''}],Relations:[{Path:'作品/电影',Role:'出演',TargetTag:'人物',Multiple:true}]}})
   if(d.Op==='unlock')return route.fulfill({json:'fixture'})
   if(d.Op==='detail')return route.fulfill({json:{Entry:mock[2],Incoming:[],Aliases:[]}})
   if(d.Op!=='list')return route.fulfill({status:204})

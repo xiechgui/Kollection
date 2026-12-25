@@ -57,10 +57,10 @@ func templateAction(db *sql.DB,r Request)(any,error){
  }
  b:=r.Template
  if b==nil{return nil,invalid}
+ tx,err:=db.Begin();if err!=nil{return nil,err};defer tx.Rollback()
  var result sql.Result
- var err error
  if r.Op=="removeTemplate"{
-  result,err=db.Exec("DELETE FROM templates WHERE id=? AND rev=?",b.ID,b.Rev)
+  result,err=tx.Exec("DELETE FROM templates WHERE id=? AND rev=?",b.ID,b.Rev)
  }else{
   b.Name=strings.TrimSpace(b.Name)
   paths,e:=tags(b.Tags)
@@ -74,17 +74,38 @@ func templateAction(db *sql.DB,r Request)(any,error){
    switch f.Kind{case "文本","数字","日期","布尔":default:return nil,invalid}
    if f.Value!=""{return nil,invalid}
   }
+  // Templates register their suggested schema atomically, even before first use.
+  if len(paths)==0&&(len(b.Fields)>0||len(b.Roles)>0){return nil,invalid}
+  if e=registerPaths(tx,paths);e!=nil{return nil,e}
+  for _,f:=range b.Fields{
+   inherited:=false
+   for _,p:=range paths{
+    if exists(tx,"SELECT 1 FROM bindings b JOIN prop_defs d ON d.name=b.name WHERE b.name=?1 AND d.kind=?2 AND b.path<>'' AND (?3=b.path OR substr(?3,1,length(b.path)+1)=b.path||'/')",f.Name,f.Kind,p){inherited=true;break}
+   }
+   if !inherited{if e=grantField(tx,0,paths[0],f);e!=nil{return nil,e}}
+  }
+  for _,role:=range b.Roles{
+   if role=="所属收藏"{return nil,invalid}
+   inherited:=false
+   for _,p:=range paths{
+    if exists(tx,"SELECT 1 FROM tag_roles WHERE role=?1 AND (?2=path OR substr(?2,1,length(path)+1)=path||'/')",role,p){inherited=true;break}
+   }
+   if inherited{continue}
+   if exists(tx,"SELECT 1 FROM role_defs WHERE name=?",role){
+    if _,e=tx.Exec("INSERT OR IGNORE INTO tag_roles VALUES(?,?)",paths[0],role);e!=nil{return nil,e}
+   }else if e=bindRole(tx,Rule{Path:paths[0],Role:role});e!=nil{return nil,e}
+  }
   raw,e:=json.Marshal(b);if e!=nil{return nil,e}
   if b.ID==0{
-   result,err=db.Exec("INSERT INTO templates(name,rev,body) VALUES(?,1,?)",b.Name,string(raw))
+   result,err=tx.Exec("INSERT INTO templates(name,rev,body) VALUES(?,1,?)",b.Name,string(raw))
    if err!=nil{return nil,err}
    b.ID,err=result.LastInsertId();b.Rev=1
-   return b,err
+   if err!=nil{return nil,err};return b,tx.Commit()
   }
-  result,err=db.Exec("UPDATE templates SET name=?,body=?,rev=rev+1 WHERE id=? AND rev=?",b.Name,string(raw),b.ID,b.Rev)
+  result,err=tx.Exec("UPDATE templates SET name=?,body=?,rev=rev+1 WHERE id=? AND rev=?",b.Name,string(raw),b.ID,b.Rev)
   b.Rev++
  }
  if err!=nil{return nil,err}
  if n,e:=result.RowsAffected();e!=nil||n!=1{return nil,invalid}
- return b,nil
+ return b,tx.Commit()
 }
