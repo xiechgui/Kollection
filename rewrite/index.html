@@ -171,7 +171,7 @@ th span:hover{border-color:var(--accent)}tr:hover{background:var(--hover)}td but
 @media(max-width:375px){.mobileBrand .logo,.toolbar .density,.actions .primary svg{display:none}.toolbar>button{padding:6px}.toolbar>button svg{display:none}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
-<main id="app" v-cloak :class="{compact:dense}">
+<main id="app" v-cloak><div :class="{compact:dense}">
 <div v-if="menu" class="scrim" @click="menu=false"></div>
 <aside :inert="!!detail||auth||edit" :class="{opened:menu}" aria-label="收藏导航">
 <h1 @click="tapLogo"><svg class="logo" viewBox="0 0 36 36" aria-hidden="true"><rect width="36" height="36" rx="10" fill="#6454e8"/><path d="m7 12 11-5 11 5-11 5z" fill="white"/><path d="m7 17.5 11 5 11-5" fill="none" stroke="#ddd9ff" stroke-width="3.1" stroke-linejoin="round"/><path d="m7 23 11 5 11-5" fill="none" stroke="#b4adff" stroke-width="3.1" stroke-linejoin="round"/></svg> Kollection</h1>
@@ -361,7 +361,7 @@ th span:hover{border-color:var(--accent)}tr:hover{background:var(--hover)}td but
 <div v-for="v in detail.Videos" class="filebox"><b>{{size(v.Bytes)}}</b> {{v.Info?describe(v.Info):'未分析'}}<p>{{v.Path}}</p><img v-if="frames[v.ID]" :src="frames[v.ID]" alt="视频截图"><div class="line"><input type="number" min="0" step="1" v-if="!remote" placeholder="秒数，默认 1/4 处" v-model="seconds[v.ID]"><button class="localonly" :disabled="v.Offline||v.Missing" @click="frame(v,'capture')">截取预览</button><button class="localonly" v-if="frames[v.ID]" @click="frame(v,'poster')">设为封面</button></div><button class="localonly mini" @click="variant(v)">{{v.Label||'设置版本'}}</button><button class="localonly mini" :disabled="v.Offline||v.Missing" @click="launch(v,'play')">播放</button><button class="localonly mini" :disabled="v.Offline||v.Missing" @click="launch(v,'locate')">所在目录</button></div>
 <h3 v-if="incoming.length">关联作品 · {{incoming.length}}</h3>
 <button v-for="l in incoming" class="credit" @click="view(l.Target)">{{l.Title}}</button>
-</section></div></main>
+</section></div></div></main>
 <script src="/vue.js"></script>
 <script>
 function names(raw){
@@ -823,6 +823,6 @@ Vue.watch([auth,edit,detail,menu],()=>Vue.nextTick(()=>{
  addEventListener('keydown',e=>{if((e.ctrlKey&&e.shiftKey&&e.code==='KeyL')||(e.altKey&&e.code==='KeyK')){e.preventDefault();if(token.value||auth.value)lock();else{edit.value=false;draft.value={};auth.value=true}}})
  addEventListener('pagehide',()=>{const t=token.value;reset();if(t)api('lock',{},t).catch(()=>{})})
  addEventListener('pageshow',()=>refresh());refresh()
- return {menu,tagQuery,visibleTags,actorName,badges,discardFilter,searchBox,dense,density,runSearch,clearSearch,jump,mode,home,byTag,utility,dismissAuth,remote,tapLogo,delayed,bin,undo,recycle,revert,toggleBin,rules,rule,frame,frames,seconds,faces,actorsView,avatar,grid,cols,widths,sort,asc,order,resizeCol,dark,palette,stats,statsView,plugins,showSources,sources,personal,dup,checked,getDup,variant,drives,allMode,hub,job,jobRoot,jobKind,tip,work,openHub,backups,backupPanel,backupList,snapshot,secret,backupMsg,clearBackup,batch,patch,launch,aliases,other,manage,detailMsg,detail,incoming,trail,view,closeDetail,picked,bulk,source,queue,cancelled,failed,selectPage,scrape,advanced,pending,active,applyFilters,resetFilters,product,wall,expanded,cover,covers,coverMessage,provider,metadata,feedback,actors,actor,personSearch,cast,selectActor,suggest,analyze,describe,stop,progress,analyzing,scan,size,roots,panel,root,busy,report,begin,clear,filter,tag,paths,total,offset,q,rows,draft,edit,pw,auth,token,msg,add,refresh,lock,unlock}
+ return {criteria,menu,tagQuery,visibleTags,actorName,badges,discardFilter,searchBox,dense,density,runSearch,clearSearch,jump,mode,home,byTag,utility,dismissAuth,remote,tapLogo,delayed,bin,undo,recycle,revert,toggleBin,rules,rule,frame,frames,seconds,faces,actorsView,avatar,grid,cols,widths,sort,asc,order,resizeCol,dark,palette,stats,statsView,plugins,showSources,sources,personal,dup,checked,getDup,variant,drives,allMode,hub,job,jobRoot,jobKind,tip,work,openHub,backups,backupPanel,backupList,snapshot,secret,backupMsg,clearBackup,batch,patch,launch,aliases,other,manage,detailMsg,detail,incoming,trail,view,closeDetail,picked,bulk,source,queue,cancelled,failed,selectPage,scrape,advanced,pending,active,applyFilters,resetFilters,product,wall,expanded,cover,covers,coverMessage,provider,metadata,feedback,actors,actor,personSearch,cast,selectActor,suggest,analyze,describe,stop,progress,analyzing,scan,size,roots,panel,root,busy,report,begin,clear,filter,tag,paths,total,offset,q,rows,draft,edit,pw,auth,token,msg,add,refresh,lock,unlock}
 }}).mount('#app')
 </script></html>
