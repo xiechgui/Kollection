@@ -362,7 +362,7 @@ th span:hover{border-color:var(--accent)}tr:hover{background:var(--hover)}td but
 <strong>{{i.Title}}</strong></button>
 <div class="line"><input v-if="bulk&&i.Private" type="checkbox" :value="i.ID" v-model="picked" :aria-label="'选择 #'+i.ID"><small class="grow">{{i.Private?'私密 · ':''}}{{platformOf(i)||i.Tags||'通用'}}</small><button class="localonly plain" @click="begin(i)">编辑</button></div>
 </article></div>
-<div v-else :class="wall?'gallery':'cards'"><article :class="{open:wall&&expanded===i.ID}" v-for="i in rows" :key="String(i.Private)+i.ID">
+<div v-else :class="wall?'gallery':'cards'"><article :class="{open:wall&&expanded===i.ID,prose:i.Display?.Layout==='正文',album:i.Display?.Layout==='图集'}" v-for="i in rows" :key="String(i.Private)+i.ID">
 <button v-if="wall" class="poster" :aria-expanded="expanded===i.ID" @click="expanded=expanded===i.ID?0:i.ID" :aria-label="'查看 '+i.Title">
 <img v-if="covers[keyOf(i)]" :src="covers[keyOf(i)]" alt="影片封面"><strong v-else>{{product(i)||'#'+i.ID}}</strong>
 <span>{{product(i)||'待识别'}} · {{i.Videos.length}} 个文件</span></button>
