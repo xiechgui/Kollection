@@ -425,7 +425,7 @@ th span:hover{border-color:var(--accent)}tr:hover{background:var(--hover)}td but
 </div>
 <small>模板提供标签和常用属性。空格分隔多个标签，用 / 表示层级。</small>
 <div v-if="draft.Private&&draft.Videos?.length" class="line"><input v-model="cast" placeholder="追加演员，用逗号分隔"><button type="button" @click="cast=suggest(draft.Title).join('、')">提取候选演员</button></div>
-<div v-if="draft.Private&&draft.Videos?.length"><div class="line"><input v-model="provider" placeholder="按优先级输入，如 local > javbus"><button type="button" @click="provider='fanza'">FANZA</button><button type="button" @click="provider='javbus'">JavBus</button><button type="button" @click="metadata">读取元数据</button><button v-if="!['fanza','javbus'].includes(provider)&&!/[>,，]/.test(provider)" type="button" @click="cover(draft,true)">缓存封面</button></div><small>{{feedback}} {{coverMessage}}</small></div>
+<div v-if="draft.Private&&draft.Videos?.length"><div class="line"><input v-model="provider" placeholder="按优先级输入，如 local > javbus"><button type="button" @click="provider='fanza'">FANZA</button><button type="button" @click="provider='javbus'">JavBus</button><button type="button" @click="metadata">读取元数据</button><button v-if="!['fanza','javbus'].includes(provider)&&!/[>,，]/.test(provider)" type="button" @click="cover(draft,true)">缓存封面</button></div><small>{{feedback}}</small> <small role="status" class="coverStatus">{{coverMessage}}</small></div>
 <div class="noteTitle"><label for="bodyText">{{asText?'正文':'内容与备注'}}</label><small>{{(draft.Note||'').length.toLocaleString()}} 字符</small></div>
 <textarea id="bodyText" :class="{writing:asText}" :placeholder="asText?'在这里写作或记录想法…':'备注'" v-model="draft.Note"></textarea>
 <div class="pictureDrop" @dragover.prevent @drop.prevent="loadFile($event.dataTransfer.files[0])">
@@ -684,15 +684,17 @@ Vue.createApp({setup(){
  async function cover(i,fetchNew=false){
   const g=generation,n=seq,Provider=fetchNew?provider.value.trim():'',Code=product(i)
   if(Provider&&!confirm('将向 '+Provider+' 请求 '+Code+' 的封面，继续吗？'))return
+  if(fetchNew)coverMessage.value='正在缓存封面…'
   try{
    const r=await fetch('/api',{method:'POST',headers:{'Content-Type':'application/json','X-Session':token.value},body:JSON.stringify({Op:fetchNew?'cacheCover':'cover',Public:!i.Private,Item:{ID:i.ID},Provider,Code})})
    if(!r.ok)throw Error()
    const blob=await r.blob()
-   if(g!==generation||n!==seq)return
+   // A debounced list refresh must not suppress a save in the still-open editor.
+   if(g!==generation||(fetchNew?draft.value!==i:n!==seq))return
    if(covers.value[keyOf(i)])URL.revokeObjectURL(covers.value[keyOf(i)])
    covers.value[keyOf(i)]=URL.createObjectURL(blob)
-   if(fetchNew){arm();coverMessage.value='封面已单独存入加密库。'}
-  }catch{if(g===generation&&fetchNew)coverMessage.value='读取失败，请检查封面位置和格式。'}
+   if(fetchNew){i.HasCover=true;arm();coverMessage.value='封面已单独存入加密库。'}
+  }catch{if(g===generation&&fetchNew&&draft.value===i)coverMessage.value='读取失败，请检查封面位置和格式。'}
  }
  async function launch(v,op){
  if(!token.value||v.Offline||v.Missing||!confirm('将通过 Windows 打开文件或目录，可能留下访问记录。继续？'))return

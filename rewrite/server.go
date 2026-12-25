@@ -169,8 +169,8 @@ func(l *Library) api(w http.ResponseWriter,r *http.Request){
   if _,e=s.db.Exec("INSERT OR REPLACE INTO artwork VALUES(?,?)",req.Focus,pic);e!=nil{fail();return};w.WriteHeader(204);return
  }
  // An omitted scope always means private, even when an ID also exists in public.
- scoped:=s.db
- if req.Public{scoped=l.public}
+ var scoped *sql.DB
+ if req.Public{scoped=l.public}else if ok{scoped=s.db}
  if req.Op=="targets"{
   if scoped==nil{fail();return}
   list,e:=findTargets(scoped,req.Focus,req.Query)
