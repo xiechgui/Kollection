@@ -470,6 +470,11 @@ Vue.createApp({setup(){
  }
  function blank(){return {Favorite:false,Rating:0,State:'',Actor:0,Tag:'',Exclude:'',Studio:'',Cover:'',Codec:'',Status:'',From:'',To:'',Width:'',FPS:''}}
  const advanced=ref(false),pending=ref(blank()),criteria=ref({}),active=ref(false)
+ function filterForm(values){
+  const draft={...blank(),...values}
+  for(const k of ['From','To','Width','FPS'])if(!draft[k])draft[k]=''
+  return draft
+ }
  function applyFilters(){
   const {Tag,Actor,...c}=pending.value
   for(const k of ['From','To','Width','FPS'])c[k]=Number(c[k])||0
@@ -580,7 +585,7 @@ async function frame(v,Kind){
 const rules=ref({})
 async function rule(name,remove=false){
  if(remove){if(!confirm('移除收藏夹 '+name+'？不会删除收藏。'))return;await api('removeRule',{Key:name});await refresh();return}
- if(name){bin.value=false;const r=JSON.parse(rules.value[name]);q.value=r.Query;pending.value={...blank(),...r.Criteria,Tag:r.Tag,Actor:r.Actor};wall.value=!!token.value&&r.Wall;faces.value=grid.value=false;sort.value=r.Sort;asc.value=r.Asc;applyFilters();return}
+ if(name){bin.value=false;const r=JSON.parse(rules.value[name]);q.value=r.Query;pending.value=filterForm({...r.Criteria,Tag:r.Tag,Actor:r.Actor});wall.value=!!token.value&&r.Wall;faces.value=grid.value=false;sort.value=r.Sort;asc.value=r.Asc;applyFilters();return}
  const Key=prompt('为当前已应用的筛选条件命名')?.trim()
  if(!Key||(Object.hasOwn(rules.value,Key)&&!confirm('覆盖同名条件？')))return
  await api('saveRule',{Key,Query:q.value,Tag:tag.value,Actor:actor.value,Criteria:criteria.value,Wall:wall.value,Sort:sort.value,Asc:asc.value});await refresh()
@@ -760,7 +765,7 @@ const badges=Vue.computed(()=>{
  return items
 })
 function discardFilter(k){
- pending.value={...blank(),...criteria.value,Tag:tag.value,Actor:actor.value,[k]:blank()[k]}
+ pending.value=filterForm({...criteria.value,Tag:tag.value,Actor:actor.value,[k]:blank()[k]})
  applyFilters()
 }
 function density(){dense.value=!dense.value;remember('compact',dense.value)}
