@@ -25,11 +25,12 @@ func batch(db *sql.DB,r Request)error{
   if _,e=tx.Exec("DELETE FROM membership WHERE item=?",s.ID);e!=nil{return e}
   if e=indexTags(tx,s.ID,paths);e!=nil{return e}
   if key!=""{
-   q:="INSERT INTO fields(item,name,kind,value) VALUES(?,?,'文本',?) ON CONFLICT(item,name) DO NOTHING"
-   if r.Replace{q="INSERT INTO fields(item,name,kind,value) VALUES(?,?,'文本',?) ON CONFLICT(item,name) DO UPDATE SET value=excluded.value WHERE fields.kind='文本'"}
-   result,er:=tx.Exec(q,s.ID,key,r.Value);if er!=nil{return er}
-   if n,_:=result.RowsAffected();n!=1&&r.Replace{return invalid}
+   if !exists(tx,"SELECT 1 FROM fields WHERE item=? AND name=?",s.ID,key)||r.Replace{
+    if _,e=tx.Exec("DELETE FROM fields WHERE item=? AND name=?",s.ID,key);e!=nil{return e}
+    if e=writeValues(tx,s.ID,paths,grants{},0,"",[]Field{{key,"文本",r.Value}});e!=nil{return e}
+   }
   }
+  if e=prune(tx,s.ID);e!=nil{return e}
  }
  return tx.Commit()
 }

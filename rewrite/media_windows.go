@@ -109,9 +109,9 @@ func createVideo(tx *sql.Tx,c candidate)(int64,error){
  id,e:=r.LastInsertId();if e!=nil{return 0,e}
  if e=indexTags(tx,id,strings.Fields(labels));e!=nil{return 0,e}
  if c.Code!=""{if _,e=tx.Exec("INSERT INTO groups_media VALUES(?,?)",c.Code,id);e!=nil{return 0,e}}
- for _,f:=range []Field{{"番号","文本",c.Code},{"标称清晰度","文本",c.Quality}}{
-  if f.Value!=""{if _,e=tx.Exec("INSERT INTO fields VALUES(?,?,?,?)",id,f.Name,f.Kind,f.Value);e!=nil{return 0,e}}
- }
+ var values []Field
+ for _,f:=range []Field{{"番号","文本",c.Code},{"标称清晰度","文本",c.Quality}}{if f.Value!=""{values=append(values,f)}}
+ if e=writeValues(tx,id,strings.Fields(labels),grants{},0,"",values);e!=nil{return 0,e}
  return id,nil
 }
 func syncFiles(ctx context.Context,db *sql.DB,root string,files []candidate)(Summary,error){

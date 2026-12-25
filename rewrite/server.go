@@ -54,6 +54,7 @@ type Item struct{
  Private bool
 }
 type Request struct{
+ Rule Rule
  Template *Blueprint
  Files []Asset
  Public bool // explicit public scope for reads, navigation and preferences
@@ -176,6 +177,14 @@ func(l *Library) api(w http.ResponseWriter,r *http.Request){
  // An omitted scope always means private, even when an ID also exists in public.
  var scoped *sql.DB
  if req.Public{scoped=l.public}else if ok{scoped=s.db}
+ switch req.Op{
+ case "catalog","defineTag","defineRole","defineProperty","dropRole","dropTag","dropProperty":
+  if scoped==nil{fail();return}
+  if req.Op!="catalog"{
+   if e:=changeRule(scoped,req.Op,req.Rule);e!=nil{w.WriteHeader(409);return}
+  }
+  data,e:=catalog(scoped);if e!=nil{fail();return};json.NewEncoder(w).Encode(data);return
+ }
  if req.Op=="asset"{
   if scoped==nil{fail();return}
   if err:=sendAsset(w,scoped,req);err!=nil{w.WriteHeader(404)}
@@ -246,10 +255,10 @@ func(l *Library) api(w http.ResponseWriter,r *http.Request){
   ar,e:=scoped.Query("SELECT name FROM aliases WHERE item=? ORDER BY name",req.Focus);if e!=nil{fail();return}
   for ar.Next(){var name string;if ar.Scan(&name)==nil{aliases=append(aliases,name)}};ar.Close()
   var titles []Link
-  rs,e:=scoped.Query("SELECT l.role,i.id,i.title FROM links l JOIN items i ON i.id=l.item WHERE l.target=? AND l.item NOT IN (SELECT item FROM trash) ORDER BY i.id DESC",req.Focus)
+  rs,e:=scoped.Query("SELECT l.id,coalesce(nullif(d.inverse,''),l.role),i.id,i.title,(SELECT json_group_array(json_object('Name',name,'Kind',kind,'Value',value)) FROM edge_values WHERE edge=l.id) FROM links l JOIN items i ON i.id=l.item LEFT JOIN role_defs d ON d.name=l.role WHERE l.target=? AND l.item NOT IN (SELECT item FROM trash) ORDER BY i.id DESC,l.id",req.Focus)
   if e!=nil{fail();return}
   defer rs.Close()
-  for rs.Next(){var x Link;if rs.Scan(&x.Role,&x.Target,&x.Title)!=nil{fail();return};titles=append(titles,x)}
+  for rs.Next(){var x Link;var raw string;if rs.Scan(&x.ID,&x.Role,&x.Target,&x.Title,&raw)!=nil||json.Unmarshal([]byte(raw),&x.Fields)!=nil{fail();return};titles=append(titles,x)}
   json.NewEncoder(w).Encode(map[string]any{"Entry":out.Items[0],"Incoming":titles,"Aliases":aliases});return
  }
  if req.Op=="metadata"{if !ok{fail();return};if req.Provider=="fanza"{if _,err:=provider("fanza");err!=nil{w.WriteHeader(424);return}};reply,e:=l.metadata(t,req);if e!=nil{w.WriteHeader(422);return};json.NewEncoder(w).Encode(reply);return}
@@ -276,7 +285,7 @@ func main(){
  if len(os.Args)==2&&os.Args[1]=="--version"{fmt.Println(version);return}
  if len(os.Args)==2&&os.Args[1]=="--probe"{selfTest();return}
  dir,e:=os.UserConfigDir();if e!=nil{panic(e)}
- dir=filepath.Join(dir,"KollectionPreview")
+ dir=filepath.Join(dir,"KollectionPreview-v11")
  if os.MkdirAll(dir,0700)!=nil{panic("cannot create storage")}
  l,e:=newLibrary(dir);if e!=nil{panic("cannot open library")}
  ln,e:=net.Listen("tcp4","127.0.0.1:5279");if e!=nil{ln,e=net.Listen("tcp4","127.0.0.1:0")};if e!=nil{panic("cannot listen")}

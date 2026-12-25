@@ -28,7 +28,7 @@ func TestGeneralCollection(t *testing.T){
  if err!=nil{t.Fatal(err)}
  call(Request{Op:"add",Item:Item{Title:"Example Artist",Tags:"人物/画师"}},"",204)
  call(Request{Op:"add",Item:Item{Title:"Example Secret",Private:true,Tags:"人物/画师"},Image:pic},token,204)
- call(Request{Op:"add",Item:Item{Title:"Example Work",Tags:"图片/插画",Fields:[]Field{{"平台","文本","Demo"},{"系列","文本","Sample"}},Links:[]Link{{"画师",1,""}}},Image:pic},"",204)
+ call(Request{Op:"add",Item:Item{Title:"Example Work",Tags:"图片/插画",Fields:[]Field{{"平台","文本","Demo"},{"系列","文本","Sample"}},Links:[]Link{{Role:"画师",Target:1}}},Image:pic},"",204)
  call(Request{Op:"add",Item:Item{Title:"Bad"},Image:[]byte("not a picture")},"",409)
  call(Request{Op:"add",Item:Item{Title:"Draft",Tags:"写作",Note:strings.Repeat("文",26000)}},"",204)
  call(Request{Op:"picture",Focus:1},"",403)

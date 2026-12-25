@@ -11,13 +11,13 @@ import(
 )
 
 // Use a fresh SQLCipher connection for private snapshots. Do not export plaintext.
-var tables=[]string{"items","membership","fields","links","aliases","roots","videos","groups_media","technical","artwork","volumes","variants","fingerprints","personal","watched","disabled","frames","smart","trash","pictures","templates","presentation","assets"}
+var tables=[]string{"tag_defs","prop_defs","role_defs","bindings","tag_roles","items","membership","fields","links","edge_values","aliases","roots","videos","groups_media","technical","artwork","volumes","variants","fingerprints","personal","watched","disabled","frames","smart","trash","pictures","templates","presentation","assets"}
 func copyLibrary(src,dst *sql.DB)error{
  from,e:=src.Begin();if e!=nil{return e};defer from.Rollback()
  var check string
  if e=from.QueryRow("PRAGMA integrity_check").Scan(&check);e!=nil||check!="ok"{return invalid}
  var version int
- if e=from.QueryRow("PRAGMA user_version").Scan(&version);e!=nil||version!=1{return invalid}
+ if e=from.QueryRow("PRAGMA user_version").Scan(&version);e!=nil||version!=2{return invalid}
  tx,e:=dst.Begin();if e!=nil{return e};defer tx.Rollback()
  if _,e=tx.Exec("PRAGMA defer_foreign_keys=ON; DELETE FROM jobs; DELETE FROM idx");e!=nil{return e}
  for n:=len(tables)-1;n>=0;n--{if _,e=tx.Exec("DELETE FROM "+tables[n]);e!=nil{return e}}

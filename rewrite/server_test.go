@@ -40,10 +40,15 @@ func TestCatalog(t *testing.T){
  db:=l.public;defer db.Close()
  add:=func(i Item){if err:=save(db,i);err!=nil{t.Fatal(err)}}
  add(Item{Title:"作者甲"});add(Item{Title:"出版社"})
- add(Item{Title:"原题",Tags:"图书/技术/编程 收藏",Fields:[]Field{{"年份","数字","2026"},{"首版","日期","2026-02-01"},{"已读","布尔","是"},{"语种","文本","日文"}},Links:[]Link{{"作者",1,""},{"出版",2,""}}})
+ add(Item{Title:"原题",Tags:"图书/技术/编程 收藏",Fields:[]Field{{"年份","数字","2026"},{"首版","日期","2026-02-01"},{"已读","布尔","是"},{"语种","文本","日文"}},Links:[]Link{{Role:"作者",Target:1},{Role:"出版",Target:2}}})
  get:=func(q,tag string)Result{var r Result;if err:=collect(db,false,Request{Query:q,Tag:tag},&r);err!=nil{t.Fatal(err)};return r}
  r:=get("作者甲","图书")
  if r.Total!=1||len(r.Items[0].Fields)!=4||len(r.Items[0].Links)!=2||get("日文","图书/技术").Total!=1{t.Fatal(r)}
+ // Share definitions with the replacement tag before removing the original.
+ tx,e:=db.Begin();if e!=nil{t.Fatal(e)}
+ if e=registerPaths(tx,[]string{"书籍"});e!=nil{t.Fatal(e)}
+ if _,e=tx.Exec("INSERT INTO bindings SELECT '书籍','',name,required,initial,position,section,caption FROM bindings WHERE path='图书/技术/编程'; INSERT INTO tag_roles SELECT '书籍',role FROM tag_roles WHERE path='图书/技术/编程'");e!=nil{t.Fatal(e)}
+ if e=tx.Commit();e!=nil{t.Fatal(e)}
  i:=r.Items[0];i.Title="新版";i.Tags="书籍";add(i)
  if save(db,i)==nil||get("","图书").Total!=0{t.Fatal("stale edit")}
  i.Rev++;i.Links[0].Target=999

@@ -35,9 +35,11 @@ func merge(db *sql.DB,r Request)error{
  if e=tx.QueryRow(`SELECT count(*) FROM fields f JOIN fields g ON f.name=g.name WHERE f.item=? AND g.item=? AND (f.value<>g.value OR f.kind<>g.kind)`,a,b).Scan(&conflict);e!=nil||conflict>0{return invalid}
  paths,e:=tags(x.tags+" "+y.tags);if e!=nil{return e}
  for _,q:=range []string{
-  "INSERT OR IGNORE INTO fields SELECT ?1,name,kind,value FROM fields WHERE item=?2",
+  "INSERT INTO fields SELECT ?1,name,kind,value FROM fields f WHERE item=?2 AND NOT EXISTS(SELECT 1 FROM fields g WHERE g.item=?1 AND g.name=f.name)",
   "UPDATE items SET rev=rev+1 WHERE id IN (SELECT item FROM links WHERE target=?2) AND id<>?1",
-  "INSERT OR IGNORE INTO links SELECT CASE WHEN item=?2 THEN ?1 ELSE item END,role,CASE WHEN target=?2 THEN ?1 ELSE target END FROM links WHERE (item=?2 OR target=?2) AND item<>?1 AND target<>?1",
+  "DELETE FROM links WHERE (item=?1 AND target=?2) OR (item=?2 AND target=?1)",
+  "UPDATE links SET item=?1 WHERE item=?2",
+  "UPDATE links SET target=?1 WHERE target=?2",
   "UPDATE watched SET item=?1 WHERE item=?2",
   "UPDATE personal SET item=?1 WHERE item=?2",
   "UPDATE videos SET item=?1 WHERE item=?2",
@@ -59,6 +61,8 @@ func merge(db *sql.DB,r Request)error{
   if _,e=tx.Exec("INSERT INTO aliases VALUES(?,?)",y.title,a);e!=nil{return e}
  }
  if e=indexTags(tx,a,paths);e!=nil{return e}
+ if exists(tx,"SELECT 1 FROM links l JOIN role_defs r ON r.name=l.role WHERE (l.item=?1 OR l.target=?1) AND r.multiple=0 GROUP BY l.item,l.role,l.target HAVING count(*)>1",a){return invalid}
+ if e=prune(tx,a);e!=nil{return e}
  note:=strings.TrimSpace(x.note+"\n合并自 "+y.title+"\n"+y.note)
  if _,e=tx.Exec("UPDATE items SET tags=?,note=?,rev=rev+1 WHERE id=?",strings.Join(paths," "),note,a);e!=nil{return e}
  return tx.Commit()
