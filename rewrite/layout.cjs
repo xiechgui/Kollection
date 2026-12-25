@@ -1,0 +1,76 @@
+// Exercise the same embedded HTML at several viewport sizes without a real library.
+const {chromium}=require('playwright-core')
+const {readFileSync}=require('node:fs')
+const assert=require('node:assert/strict')
+const html=readFileSync('index.html','utf8').replaceAll('__VERSION__','v'+readFileSync('VERSION','utf8').trim())
+const mock=[
+ ['京都散步指南','旅行 摄影','沿着鸭川向北，寻找藏在街道转角的老书店和咖啡馆。',[['地点','京都'],['季节','秋季']]],
+ ['设计中的设计','书籍 设计/灵感','',[['作者','原研哉'],['出版社','山东人民出版社']]],
+ ['山海之间 · 生活在极地','影视/纪录片 旅行','',[['片商','North Studio'],['发行日期','2025-06-12'],['清晰度','4K']]],
+ ['东京街头摄影集 Vol. 04','摄影 旅行','雨夜的霓虹与街景。',[]],
+ ['我的摄影笔记','摄影 资料','关于色彩、光线与构图的练习。',[]],
+ ['Untitled '.repeat(45)+'word'.repeat(65),'摄影 旅行 设计 书籍 资料 参考 灵感','',[]]
+].map(([Title,Tags,Note,pairs],i)=>({
+ ID:i+1,Rev:1,Title,Tags,Note,Private:i===2,Fields:pairs.map(([Name,Value])=>({Name,Value,Kind:'文本'})),
+ Videos:i===2?[{ID:1,Path:'X:\\Demo\\polar.mp4',Bytes:1280000000,Second:-1}]:[],Links:[],
+ Profile:{Favorite:i===2,Rating:i===2?4:0,State:i===2?'在看':''}
+}))
+;(async()=>{
+ const browser=await chromium.launch({channel:'chrome',headless:true})
+ try{
+ const p=await browser.newPage({viewport:{width:1360,height:860},locale:'zh-CN'})
+ const errors=[]
+ p.on('pageerror',e=>{console.error(e);errors.push(e)})
+ p.setDefaultTimeout(10000)
+ let empty=true
+ await p.route('**/*',route=>{
+  const req=route.request(),path=new URL(req.url()).pathname
+  if(path==='/vue.js')return route.fulfill({path:'node_modules/vue/dist/vue.global.prod.js',contentType:'text/javascript'})
+  if(path==='/')return route.fulfill({body:html,contentType:'text/html; charset=utf-8'})
+  if(path!=='/api')return route.abort()
+  const d=req.postDataJSON()
+  if(d.Op==='unlock')return route.fulfill({json:'fixture'})
+  if(d.Op==='detail')return route.fulfill({json:{Entry:mock[2],Incoming:[],Aliases:[]}})
+  if(d.Op!=='list')return route.fulfill({status:204})
+  const rows=empty?[]:mock.filter(i=>(!i.Private||req.headers()['x-session'])&&i.Title.includes(d.Query)&&(!d.Tag||i.Tags.includes(d.Tag))&&(!d.Criteria.Favorite||i.Profile.Favorite))
+  return route.fulfill({json:{Items:rows,Total:rows.length,Tags:empty?[]:['影视','影视/纪录片','旅行','书籍','设计','设计/灵感','摄影'],Rules:empty?{}:{'每周精选':'{}'},Actors:[],Roots:[]}})
+ })
+ const capture=async name=>p.screenshot({path:'ui-check/'+name+'.png',animations:'disabled'})
+ const fit=async()=>assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'horizontal overflow at '+p.viewportSize().width)
+ const size=async(width,height=844)=>{await p.setViewportSize({width,height});await fit()}
+ await p.goto('http://127.0.0.1:5279/')
+ await p.getByText('还没有收藏',{exact:true}).waitFor()
+ await capture('empty')
+ empty=false
+ await p.keyboard.press('Alt+k')
+ await p.getByLabel('私密库密码',{exact:true}).fill('mock-only-password')
+ await p.getByRole('button',{name:'解锁',exact:true}).click()
+ await p.getByText('6 条收藏',{exact:true}).waitFor()
+ await capture('desktop')
+ await p.locator('.mode').click()
+ await capture('dark')
+ await p.locator('.mode').click()
+ await p.getByText('详情',{exact:true}).click()
+ await capture('detail')
+ await p.keyboard.press('Escape')
+ for(const w of [1024,861,768,640,430,375,360,320,390])await size(w)
+ await capture('mobile')
+ await p.locator('.hamburger').click()
+ await p.locator('aside').getByText('星标收藏',{exact:true}).click()
+ await p.getByText('1 条收藏',{exact:true}).waitFor()
+ await p.locator('.chips .chip').first().click()
+ await p.getByText('6 条收藏',{exact:true}).waitFor()
+ await p.getByText('组合筛选',{exact:true}).click()
+ await fit()
+ await p.getByText('新建收藏',{exact:true}).click()
+ await fit()
+ await p.getByText('取消',{exact:true}).click()
+ await p.getByText('表格',{exact:true}).click()
+ await fit()
+ await p.locator('.lock').click()
+ await p.getByText('5 条收藏',{exact:true}).waitFor()
+ assert.equal(await p.getByText(mock[2].Title,{exact:true}).count(),0)
+ assert.equal(errors.length,0)
+ console.log('PASS Chrome mobile, long content, theme, detail, favorites, editor, filtering, grid and locking')
+ }finally{await browser.close()}
+})().catch(e=>{console.error(e);process.exitCode=1})

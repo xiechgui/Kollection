@@ -305,7 +305,7 @@ th span:hover{border-color:var(--accent)}tr:hover{background:var(--hover)}td but
 <details v-if="i.Videos?.length" style="margin-top:12px">
 <summary style="cursor:pointer">视频文件 · {{i.Videos.length}} 个 · {{size(i.Videos.reduce((n,v)=>n+v.Bytes,0))}} <span v-if="i.Videos.some(v=>v.Missing||v.Offline)" class="chip private">存在离线或缺失文件</span></summary>
 <div v-for="v in i.Videos" style="margin:12px 0;border-top:1px solid #dae1db;padding-top:10px"><small>{{v.Offline?'目录离线':v.Missing?'文件缺失':'扫描时存在'}} · {{size(v.Bytes)}}</small><br>{{v.Path}}<div class="line" style="margin-top:6px"><span class="chip" v-if="v.Info">{{describe(v.Info)}}</span><button class="localonly mini" @click="variant(v)">{{v.Label||'设置版本'}}</button><button class="localonly mini" :disabled="v.Offline||v.Missing" @click="launch(v,'play')">播放</button><button class="localonly mini" :disabled="v.Offline||v.Missing" @click="launch(v,'locate')">所在目录</button><button class="localonly mini" :disabled="busy||v.Offline||v.Missing" @click="analyze(v.ID)">{{v.Info?'重新分析':'读取视频参数'}}</button></div></div>
-</template></div></article></div>
+</details></template></div></article></div>
 <section class="empty" v-if="!rows.length&&!msg&&!edit&&total===0">
 <svg class="art" viewBox="0 0 270 178" aria-hidden="true">
 <defs><linearGradient id="back" x2="0.4" y2="1"><stop stop-color="#9d9bfd"/><stop offset="1" stop-color="#6053dd"/></linearGradient>
