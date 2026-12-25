@@ -42,6 +42,14 @@ func TestAssets(t *testing.T){
  list:=string(call(Request{Op:"list",Query:"guide.pdf"},"",200))
  var result Result
  if json.Unmarshal([]byte(list),&result)!=nil||len(result.Items)!=1||len(result.Items[0].Assets)!=5||strings.Contains(list,"iVBOR")||strings.Contains(list,"secret"){t.Fatal("metadata only",list)}
+ var nodes Result
+ if e=collect(db,false,Request{Tag:"文件"},&nodes);e!=nil||nodes.Total!=5{t.Fatal("resource count",nodes.Total,e)}
+ var file Item
+ for _,node:=range nodes.Items{if node.Title=="IMAGE.PNG"{file=node}}
+ if file.ID==0||len(file.Assets)!=1||len(file.Links)!=1||file.Links[0].Target!=1{t.Fatal("resource",file)}
+ file.Tags+=" 摄影";file.Fields=[]Field{{"文件备注","文本","样例"}}
+ call(Request{Op:"edit",Item:file},"",204)
+ if !bytes.Equal(call(Request{Op:"asset",Public:true,Focus:file.ID,Cursor:1},"",200),png){t.Fatal("file bytes")}
  i:=result.Items[0];i.Title="edited"
  change:=Request{Op:"edit",Item:i,Files:[]Asset{{ID:2},{ID:1},{ID:1}}}
  call(change,"",409)
@@ -50,6 +58,8 @@ func TestAssets(t *testing.T){
  call(Request{Op:"add",Item:Item{Title:"bad"},Files:[]Asset{{ID:1}}},"",409)
  call(Request{Op:"add",Item:Item{Title:"bad"},Files:[]Asset{{Name:"bad.jpg",Data:[]byte("bad")}}},"",409)
  call(Request{Op:"add",Item:Item{Title:"bad"},Files:[]Asset{{Path:"relative"}}},"",409)
+ nodes=Result{}
+ if e=collect(db,false,Request{Tag:"文件"},&nodes);e!=nil||nodes.Total!=5{t.Fatal("detaching removed original",e)}
  clone,e:=newLibrary(t.TempDir());if e!=nil{t.Fatal(e)};defer clone.public.Close()
  if e=copyLibrary(db,clone.public);e!=nil{t.Fatal(e)}
  out:=Result{}

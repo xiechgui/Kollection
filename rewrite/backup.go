@@ -11,7 +11,7 @@ import(
 )
 
 // Use a fresh SQLCipher connection for private snapshots. Do not export plaintext.
-var tables=[]string{"tag_defs","prop_defs","role_defs","bindings","tag_roles","items","membership","fields","links","edge_values","aliases","roots","videos","groups_media","technical","artwork","volumes","variants","fingerprints","personal","watched","disabled","frames","smart","trash","pictures","templates","presentation","assets"}
+var tables=[]string{"tag_defs","prop_defs","role_defs","bindings","tag_roles","items","membership","fields","links","edge_values","aliases","roots","videos","groups_media","technical","artwork","volumes","variants","fingerprints","personal","watched","disabled","frames","smart","trash","pictures","templates","presentation","assets","file_nodes"}
 func copyLibrary(src,dst *sql.DB)error{
  from,e:=src.Begin();if e!=nil{return e};defer from.Rollback()
  var check string

@@ -9,6 +9,7 @@ import (
 )
 
 const catalogDDL=`
+CREATE TABLE file_nodes(file INTEGER PRIMARY KEY,kind TEXT,source INTEGER,UNIQUE(kind,source));
 CREATE TABLE tag_defs(id INTEGER PRIMARY KEY AUTOINCREMENT,path TEXT UNIQUE NOT NULL,parent INTEGER REFERENCES tag_defs(id));
 CREATE TABLE prop_defs(name TEXT PRIMARY KEY,kind TEXT NOT NULL,mode TEXT NOT NULL,choices TEXT NOT NULL);
 CREATE TABLE role_defs(name TEXT PRIMARY KEY,inverse TEXT NOT NULL,target_tag TEXT NOT NULL,multiple INTEGER NOT NULL);
@@ -94,6 +95,7 @@ func bindRole(tx *sql.Tx,r Rule)error{
  return e
 }
 func seedCatalog(tx *sql.Tx)error{
+ if e:=bindRole(tx,Rule{Path:"文件",Role:"所属收藏",Inverse:"文件资源"});e!=nil{return e}
  for _,path:=range []string{"影片","电影","作品/电影"}{
   if e:=bindRole(tx,Rule{Path:path,Role:"演员",Inverse:"出演作品",TargetTag:"人物",Multiple:true});e!=nil{return e}
   if e:=bind(tx,Rule{Path:path,Name:"电影类型",Kind:"文本",Mode:"集合"});e!=nil{return e}

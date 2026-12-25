@@ -141,7 +141,10 @@ func syncFiles(ctx context.Context,db *sql.DB,root string,files []candidate)(Sum
    if c.Code!=""{if e=tx.QueryRow("SELECT count(*) FROM groups_media WHERE code=?",c.Code).Scan(&before);e!=nil{return s,e}}
    id,err:=createVideo(tx,c);if err!=nil{return s,err}
    if before==0{s.Created++}
-   _,e=tx.Exec("INSERT INTO videos(path,root,item,bytes,mtime) VALUES(?,?,?,?,?)",c.Path,root,id,c.Bytes,c.Modified);s.Added++
+   var result sql.Result
+   result,e=tx.Exec("INSERT INTO videos(path,root,item,bytes,mtime) VALUES(?,?,?,?,?)",c.Path,root,id,c.Bytes,c.Modified)
+   if e==nil{e=scanFile(tx,id,result,c.Path)}
+   s.Added++
   }
   if e!=nil{return s,e}
  }

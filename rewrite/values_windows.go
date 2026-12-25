@@ -89,6 +89,10 @@ func writeLinks(tx *sql.Tx,i Item,paths []string,old grants)error{
  type pair struct{role string;target int64}
  seen:=map[pair]bool{}
  for _,l:=range i.Links{
+  if l.Role=="所属收藏"||exists(tx,"SELECT 1 FROM links WHERE id=? AND role='所属收藏'",l.ID){
+   if l.Role!="所属收藏"||!exists(tx,"SELECT 1 FROM links WHERE id=? AND item=? AND target=? AND role='所属收藏'",l.ID,i.ID,l.Target){return invalid}
+   delete(ids,l.ID);continue
+  }
   l.Role=strings.TrimSpace(l.Role)
   if !exists(tx,"SELECT 1 FROM active_roles WHERE item=? AND role=?",i.ID,l.Role){
    if old.roles[l.Role]{continue}
@@ -115,10 +119,11 @@ func writeLinks(tx *sql.Tx,i Item,paths []string,old grants)error{
   }
   if e=writeValues(tx,i.ID,nil,old,l.ID,l.Role,l.Fields);e!=nil{return e}
  }
- for id:=range ids{if _,e=tx.Exec("DELETE FROM links WHERE id=?",id);e!=nil{return e}}
+ for id:=range ids{if _,e=tx.Exec("DELETE FROM links WHERE id=? AND role<>'所属收藏'",id);e!=nil{return e}}
  return checkTarget(tx,i.ID)
 }
 func checkTarget(tx *sql.Tx,id int64)error{
+ if exists(tx,"SELECT 1 FROM file_nodes WHERE file=?1 AND NOT EXISTS(SELECT 1 FROM membership WHERE item=?1 AND path='文件')",id){return invalid}
  if exists(tx,"SELECT 1 FROM links l JOIN role_defs r ON r.name=l.role WHERE l.target=? AND r.target_tag<>'' AND NOT EXISTS(SELECT 1 FROM membership m WHERE m.item=l.target AND m.path=r.target_tag)",id){return invalid}
  return nil
 }

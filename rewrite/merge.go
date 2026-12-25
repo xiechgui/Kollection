@@ -21,6 +21,7 @@ func merge(db *sql.DB,r Request)error{
  a,b:=r.Focus,r.Other
  if a==b||a<1||b<1{return invalid}
  tx,e:=db.Begin();if e!=nil{return e};defer tx.Rollback()
+ if exists(tx,"SELECT 1 FROM file_nodes WHERE file IN (?,?)",a,b){return invalid}
  type record struct{title,note,tags,code string;actor,cover bool}
  get:=func(id,rev int64)(x record,e error){
   e=tx.QueryRow(`SELECT title,note,tags,coalesce((SELECT code FROM groups_media WHERE item=id LIMIT 1),''),
@@ -46,6 +47,7 @@ func merge(db *sql.DB,r Request)error{
   "UPDATE groups_media SET item=?1 WHERE item=?2",
   "UPDATE artwork SET item=?1 WHERE item=?2",
   "UPDATE pictures SET item=?1 WHERE item=?2",
+  "UPDATE file_nodes SET source=?1 WHERE source=?2 AND kind='原图'",
   "UPDATE assets SET item=?1,pos=pos+1+coalesce((SELECT max(pos) FROM assets WHERE item=?1),-1) WHERE item=?2",
   "UPDATE OR IGNORE presentation SET item=?1 WHERE item=?2",
   "DELETE FROM presentation WHERE item=?2",

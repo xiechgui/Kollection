@@ -16,6 +16,8 @@ func TestMedia(t *testing.T){
  write(filepath.Join(root,"ABC-002.mp4"))
  scan:=func()Summary{l.Lock();defer l.Unlock();s,err:=l.scan(token,root);if err!=nil{t.Fatal(err)};return s}
  if s:=scan();s.Added!=4||s.Created!=3{t.Fatal(s)}
+ var nodes Result
+ if e=collect(db,true,Request{Tag:"文件/视频"},&nodes);e!=nil||nodes.Total!=4||len(nodes.Items[0].Videos)!=1{t.Fatal("scanned file items",nodes.Total,e)}
  var r Result
  if e=collect(db,true,Request{Tag:"收藏",Query:"b.MKV"},&r);e!=nil||r.Total!=1||len(r.Items[0].Videos)!=2||len(r.Items[0].Fields)!=2{t.Fatal(r,e)}
  i:=r.Items[0];i.Title="手动名称";if e=save(db,i);e!=nil{t.Fatal(e)}

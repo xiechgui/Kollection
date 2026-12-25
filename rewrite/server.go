@@ -38,6 +38,7 @@ type Library struct{
 }
 type Personal struct{Rating int;Favorite bool;State string;History []string}
 type Item struct{
+ Storage string
  Display *Presentation
  Assets []Asset
  Profile Personal

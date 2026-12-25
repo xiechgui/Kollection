@@ -25,7 +25,7 @@ func sendPicture(w http.ResponseWriter,db *sql.DB,r Request)error{
  if r.Op=="cover"{
   err=db.QueryRow("SELECT data FROM artwork WHERE item=? AND item NOT IN (SELECT item FROM trash)",r.Item.ID).Scan(&data)
  }else{
-  err=db.QueryRow("SELECT mime,original FROM pictures WHERE item=? AND item NOT IN (SELECT item FROM trash)",r.Focus).Scan(&mime,&data)
+  err=db.QueryRow("SELECT mime,original FROM pictures WHERE item=coalesce((SELECT source FROM file_nodes WHERE file=?1 AND kind='原图'),?1) AND ?1 NOT IN (SELECT item FROM trash)",r.Focus).Scan(&mime,&data)
  }
  if err!=nil{return err}
  if mime!="image/jpeg"&&mime!="image/png"&&mime!="image/gif"{return invalid}
@@ -45,6 +45,7 @@ func findTargets(db *sql.DB,exclude int64,query string)([]Candidate,error){
  out:=[]Candidate{}
  if q==""||len(q)>512{return out,nil}
  rows,err:=db.Query(`SELECT id,title,tags FROM items WHERE id<>?1 AND id NOT IN (SELECT item FROM trash)
+ AND id NOT IN (SELECT item FROM links WHERE target=?1 AND role='所属收藏')
  AND (instr(lower(title),lower(?2))>0 OR EXISTS(SELECT 1 FROM aliases WHERE item=id AND instr(lower(name),lower(?2))>0))
  ORDER BY (title=?2 COLLATE NOCASE) DESC,id DESC LIMIT 10`,exclude,q)
  if err!=nil{return nil,err}

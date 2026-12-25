@@ -7,6 +7,7 @@ import (
 
 func changeRule(db *sql.DB,op string,r Rule)error{
  tx,e:=db.Begin();if e!=nil{return e};defer tx.Rollback()
+ if r.Role=="所属收藏"||op=="dropTag"&&r.Path=="文件"{return invalid}
  if r.Path!=""&&!validPath(r.Path){return invalid}
  switch op{
  case "defineTag":

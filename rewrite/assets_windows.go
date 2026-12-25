@@ -52,10 +52,11 @@ func writeAssets(tx *sql.Tx,item int64,assets []Asset)error{
    }
   }
   if len(a.Name)>768||strings.TrimSpace(a.Name)==""||strings.ContainsAny(a.Name,"/\\:\x00\r\n"){return invalid}
-  if _,err:=tx.Exec("INSERT INTO assets(item,pos,name,path,mime,data,thumb) VALUES(?,?,?,?,?,?,?)",item,pos,a.Name,a.Path,mime,a.Data,thumb);err!=nil{return err}
+  res,err:=tx.Exec("INSERT INTO assets(item,pos,name,path,mime,data,thumb) VALUES(?,?,?,?,?,?,?)",item,pos,a.Name,a.Path,mime,a.Data,thumb);if err!=nil{return err}
+  key,err:=res.LastInsertId();if err!=nil{return err}
+  if _,err=newFile(tx,item,"附件",key,a.Name,mime);err!=nil{return err}
  }
- _,err:=tx.Exec("DELETE FROM assets WHERE item=? AND pos=-1",item)
- return err
+ return detachAssets(tx,item)
 }
 
 func sendAsset(w http.ResponseWriter,db *sql.DB,r Request)error{
@@ -64,9 +65,9 @@ func sendAsset(w http.ResponseWriter,db *sql.DB,r Request)error{
  var err error
  if r.Kind=="thumb"{
   mime="image/jpeg"
-  err=db.QueryRow("SELECT thumb FROM assets WHERE item=? AND id=? AND item NOT IN (SELECT item FROM trash)",r.Focus,r.Cursor).Scan(&data)
+  err=db.QueryRow("SELECT thumb FROM assets WHERE (item=?1 OR id=(SELECT source FROM file_nodes WHERE file=?1 AND kind='附件')) AND id=?2 AND ?1 NOT IN (SELECT item FROM trash)",r.Focus,r.Cursor).Scan(&data)
  }else{
-  err=db.QueryRow("SELECT mime,data FROM assets WHERE item=? AND id=? AND path='' AND item NOT IN (SELECT item FROM trash)",r.Focus,r.Cursor).Scan(&mime,&data)
+  err=db.QueryRow("SELECT mime,data FROM assets WHERE (item=?1 OR id=(SELECT source FROM file_nodes WHERE file=?1 AND kind='附件')) AND id=?2 AND path='' AND ?1 NOT IN (SELECT item FROM trash)",r.Focus,r.Cursor).Scan(&mime,&data)
  }
  if err!=nil||len(data)==0{return invalid}
  allowed:=false
