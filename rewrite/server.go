@@ -183,6 +183,21 @@ func(l *Library) api(w http.ResponseWriter,r *http.Request){
  var scoped *sql.DB
  if req.Public{scoped=l.public}else if ok{scoped=s.db}
  switch req.Op{
+ case "previewFolder":
+  if scoped==nil{fail();return}
+  l.Unlock()
+  preview,e:=listReferences(r.Context(),req.Root)
+  l.Lock()
+  if !req.Public{
+   current,active:=l.sessions[t]
+   if !active||current.db!=scoped||!time.Now().Before(current.until){fail();return}
+  }
+  if e!=nil{w.WriteHeader(409);return}
+  json.NewEncoder(w).Encode(preview);return
+ case "importOne":
+  if scoped==nil||req.Item.Private==req.Public{fail();return}
+  dup,e:=importOne(scoped,req);if e!=nil{w.WriteHeader(409);return}
+  json.NewEncoder(w).Encode(map[string]bool{"Duplicate":dup});return
  case "saveView":
   if scoped==nil{fail();return}
   if e:=saveView(scoped,req.Tag,req.View);e!=nil{w.WriteHeader(409);return}

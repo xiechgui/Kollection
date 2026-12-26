@@ -299,10 +299,19 @@ th span:hover{border-color:var(--accent)}tr:hover{background:var(--hover)}td but
 .logicBox{border-top:1px solid var(--edge);margin-top:16px;padding:12px 0}
 .logicRow{margin-top:7px;padding:9px 12px;background:var(--bg);border-left:3px solid var(--accent);border-radius:7px}
 .logicRow .line{gap:8px;margin:5px 0}.logicRow input:not([type=checkbox]){flex:1 1 140px;min-width:0}.logicRow select{max-width:100%}
+.intakePanel{width:min(850px,100%)}.intakePanel .segments button{flex:1}
+.intakePanel .intakeSource{margin:14px 0;padding:16px;border-radius:12px;background:var(--bg)}
+.intakeSource textarea,.intakeSource input{display:block;width:100%}
+.intakeRow{display:grid;grid-template-columns:22px minmax(0,1fr);gap:8px;padding:10px 0;border-top:1px solid var(--edge);overflow-wrap:anywhere}
+.intakeRow .line{margin:0 0 5px}.intakeRow input:not([type=checkbox]){flex:1 1 135px;width:100%}
+.intakeRow input[type=checkbox]{margin-top:12px}.intakeRow summary{font-size:13px;color:var(--muted)}.intakeRow summary span,.intakeMsg{color:var(--accent)}
+.intakeRow details[open] .line{margin-top:6px}.intakeList{max-height:38vh;overflow:auto;padding:0 6px}
+.intakePanel footer{position:static}.intakePanel .segments{display:flex;flex-wrap:wrap}
+@media(max-width:480px){.intakeRow .grow{flex-basis:100%}.intakePanel .segments button{font-size:12px;padding:6px 3px}}
 </style>
 <main id="app" v-cloak><div :class="{compact:dense}">
 <div v-if="menu" class="scrim" @click="menu=false"></div>
-<aside :inert="!!detail||auth||edit||manager" :class="{opened:menu}" aria-label="收藏导航">
+<aside :inert="!!detail||auth||edit||manager||intake" :class="{opened:menu}" aria-label="收藏导航">
 <h1 @click="tapLogo"><svg class="logo" viewBox="0 0 36 36" aria-hidden="true"><rect width="36" height="36" rx="10" fill="#6454e8"/><path d="m7 12 11-5 11 5-11 5z" fill="white"/><path d="m7 17.5 11 5 11-5" fill="none" stroke="#ddd9ff" stroke-width="3.1" stroke-linejoin="round"/><path d="m7 23 11 5 11-5" fill="none" stroke="#b4adff" stroke-width="3.1" stroke-linejoin="round"/></svg> Kollection</h1>
 <div class="sidebody">
 <div class="heading">收藏库</div>
@@ -315,6 +324,7 @@ th span:hover{border-color:var(--accent)}tr:hover{background:var(--hover)}td but
 <div class="group" v-for="(_,k) in rules"><button class="grow" @click="rule(k);menu=false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 7q0-2 2-2h6l2 2h8q2 0 2 2v9q0 2-2 2H4q-2 0-2-2zM2 10h20"/></svg> <span>{{k}}</span></button><button class="localonly icon remove" :aria-label="'移除 '+k" @click="rule(k,true)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
 <button class="localonly addRule" v-if="!bin&&!faces" @click="rule()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M12 5v14"/></svg> 保存当前筛选</button>
 <button v-if="paths.includes('文件')" :class="{selected:tag==='文件'}" @click="browseFiles"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65"><path d="M3 6h7l2 2h9v12H3zM3 10h18"/></svg>文件资源</button>
+<button class="localonly" @click="openIntake"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg>批量导入</button>
 <button class="localonly" @click="openManager"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65"><path d="M3 3h9l9 9-9 9-9-9zM7 7h2v2H7z"/></svg>标签与定义</button>
 <div class="heading">标签目录 <span>{{paths.length}}</span></div>
 <input v-if="paths.length>8" class="refine" placeholder="查找标签" v-model="tagQuery" autocomplete="off">
@@ -332,7 +342,7 @@ th span:hover{border-color:var(--accent)}tr:hover{background:var(--hover)}td but
 <button class="localonly" :class="{selected:backupPanel}" @click="utility('backup')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4h18v5H3zM5 9v11h14V9m-9 4h4"/></svg> 备份</button>
 <small class="version"><i></i>{{remote?'局域网只读':'本机运行'}} <span>__VERSION__</span></small></div>
 </aside>
-<div class="workspace" :inert="menu||!!detail||auth||edit||manager">
+<div class="workspace" :inert="menu||!!detail||auth||edit||manager||intake">
 <header>
 <button class="hamburger icon" @click="menu=true" aria-label="打开导航"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18"/></svg></button>
 <strong class="mobileBrand" @click="tapLogo"><svg class="logo" viewBox="0 0 36 36" aria-hidden="true"><rect width="36" height="36" rx="10" fill="#6454e8"/><path d="m7 12 11-5 11 5-11 5z" fill="white"/><path d="m7 17.5 11 5 11-5" fill="none" stroke="#ddd9ff" stroke-width="3.1" stroke-linejoin="round"/><path d="m7 23 11 5 11-5" fill="none" stroke="#b4adff" stroke-width="3.1" stroke-linejoin="round"/></svg> Kollection</strong>
@@ -502,6 +512,33 @@ th span:hover{border-color:var(--accent)}tr:hover{background:var(--hover)}td but
 <p class="error" role="alert">{{msg}}</p>
 <footer><button class="localonly plain" type="button" @click="unlock('create')">首次创建</button><button type="button" @click="dismissAuth">取消</button><button class="primary">解锁</button></footer></form></section>
 </div>
+<div class="shade center" v-if="intake"><section class="editor intakePanel" role="dialog" aria-modal="true" aria-label="批量导入">
+<div class="line"><h3 class="grow">批量导入</h3><span class="chip">{{token?'私密库':'普通库'}}</span><button v-if="token" @click="lock">锁定</button><button :disabled="importing" @click="closeIntake">完成</button></div>
+<div class="segments"><button v-for="s in ['网页与路径','文件夹索引','复制文件']" :aria-pressed="intakeTab===s" :disabled="importing" @click="intakeTab=s">{{s}}</button></div>
+<div class="intakeSource" v-if="intakeTab==='网页与路径'">
+<textarea v-model="pasted" autocomplete="off" placeholder="每行一条网页链接或 Windows 文件路径" rows="3" :disabled="importing"></textarea>
+<div class="line"><small class="grow">本地识别平台与编号，路径仅建立引用。</small><button @click="readLines" :disabled="importing||!pasted.trim()">添加到预览</button></div></div>
+<div class="intakeSource" v-else-if="intakeTab==='文件夹索引'">
+<label>本机文件夹路径<input placeholder="例如 D:&#92;收藏" autocomplete="off" v-model.trim="folderPath" :disabled="importing"></label>
+<div class="line"><small class="grow">包含下级文件夹，最多预览 5000 个文件。仅记录路径，不复制原件。</small><button @click="readFolder" :disabled="importing||!folderPath">扫描预览</button></div></div>
+<div class="intakeSource" v-else @dragover.prevent @drop.prevent="readFiles($event.dataTransfer.files)">
+<p>拖入或选择文件，每个文件建立一条收藏并复制为库内附件。</p>
+<input type="file" multiple aria-label="选择入库文件" :disabled="importing" @change="readFiles($event.target.files);$event.target.value=''">
+<p><small>图片最大 12 MiB，其他支持的文件最大 32 MiB。大文件可用文件夹索引。</small></p></div>
+<div class="line"><b class="grow">预览 · {{intakeRows.length}} 条</b><button v-if="intakeRows.length" :disabled="importing" @click="pickIntake(true)">全选</button><button v-if="intakeRows.length" :disabled="importing" @click="pickIntake(false)">全不选</button><button v-if="intakeRows.length" class="plain" :disabled="importing" @click="clearIntake">清空</button></div>
+<p v-if="!intakeRows.length" class="ruleEmpty">先添加来源，再核对标题、标签和映射属性。</p>
+<div v-else class="intakeList">
+<div class="intakeRow" v-for="x in visibleIntake">
+<input type="checkbox" v-model="x.selected" :disabled="importing||x.done" :aria-label="'选择 '+x.Title">
+<div><div class="line"><input aria-label="导入标题" v-model.trim="x.Title" :disabled="importing||x.done"><input aria-label="导入标签" v-model.trim="x.Tags" :disabled="importing||x.done"></div>
+<details><summary>{{x.mode}} · {{x.Fields.length}} 个属性 <span v-if="x.status">{{x.status}}</span></summary>
+<small>{{x.source}}</small>
+<div class="line" v-for="f in x.Fields"><input aria-label="映射到属性" v-model.trim="f.Name" :disabled="importing||x.done||f.fixed"><span class="grow">{{f.Value}}</span></div>
+</details></div></div></div>
+<div class="line" v-if="intakeRows.length>30"><button :disabled="!intakePage" @click="intakePage--">上一页</button><span>{{intakePage+1}} / {{Math.ceil(intakeRows.length/30)}}</span><button :disabled="(intakePage+1)*30>=intakeRows.length" @click="intakePage++">下一页</button></div>
+<p class="intakeMsg" role="status">{{intakeMsg}}</p>
+<footer><small class="grow">已选 {{selectedIntake.length}} 条 · 同库重复来源自动跳过</small><button v-if="importing" @click="stopIntake=true">停止</button><button v-else class="primary" :disabled="!selectedIntake.length" @click="runIntake">确认导入</button></footer>
+</section></div>
 <div v-if="manager" class="shade center"><section class="editor schemaPanel" role="dialog" aria-label="标签与定义" aria-modal="true">
 <div class="line schemaHead"><h3 class="grow"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3 3h9l9 9-9 9-9-9zM7 7h2v2H7z"/></svg>标签与定义</h3><span class="chip">{{token?'私密库':'普通库'}}</span><button v-if="token" @click="lock">锁定</button><button class="primary" @click="closeManager">完成</button></div>
 <div v-if="ruleMessage" class="ruleStatus" role="status">{{ruleMessage}}</div>
@@ -1392,6 +1429,106 @@ async function changeDesign(remove){
 const emptyCatalog=()=>({Paths:[],Props:[],Relations:[]})
 const blankRule=()=>({Name:'',Kind:'文本',Mode:'单值',Position:0,Initial:'',Section:'',Caption:'',Choices:'',Required:false,Role:'',TargetTag:'',Inverse:'',Multiple:false})
 const manager=ref(false),schemaData=ref(emptyCatalog()),ownerPath=ref(''),ownerRole=ref(''),ruleTab=ref('属性'),config=ref(blankRule()),ruleMessage=ref(''),ruleBusy=ref(false)
+const intake=ref(false),intakeTab=ref('网页与路径'),intakeRows=ref([]),intakeMsg=ref(''),intakePage=ref(0)
+const pasted=ref(''),folderPath=ref(''),importing=ref(false),stopIntake=ref(false)
+const visibleIntake=Vue.computed(()=>intakeRows.value.slice(intakePage.value*30,intakePage.value*30+30))
+const selectedIntake=Vue.computed(()=>intakeRows.value.filter(x=>x.selected&&!x.done))
+const pickIntake=b=>{for(const x of intakeRows.value)if(!x.done)x.selected=b}
+let intakeNo=0
+function clearIntake(){
+ intakeNo++;intakeRows.value=[];intakePage.value=0;intakeMsg.value=pasted.value=folderPath.value=''
+ stopIntake.value=importing.value=false
+}
+function closeIntake(){clearIntake();intake.value=false}
+function openIntake(){menu.value=false;clearIntake();intakeTab.value='网页与路径';intake.value=true}
+function mapSource(source,file,bytes){
+ const link=(!file&&identify(source))||null
+ const fields=[]
+ const add=(Name,v,Kind='文本',fixed=false)=>{if(v!==undefined&&v!==null&&v!=='')fields.push({Name,Value:String(v),Kind,fixed})}
+ const row={source,Fields:fields,selected:true,status:'',done:false,file}
+ if(link){
+  row.Title=link.id?link.platform+' · '+link.id:link.href
+  row.Tags=blueprints[link.kind][0]||'网页';row.mode='链接'
+  add('来源链接',link.href,'文本',true);add('平台',link.platform);add('来源编号',link.id)
+ }else{
+  const name=file?.name||source.split(/[\\/]/).pop()
+  if(!name||!file&&!/^[a-z]:[\\/]/i.test(source))return
+  const ext=name.includes('.')?name.split('.').pop().toLowerCase():''
+  const image=/^(png|jpe?g|gif)$/.test(ext)
+  const video=/^(mp4|m4v|mov|mkv|webm|avi)$/.test(ext)
+  const music=/^(mp3|m4a|ogg|wav|flac|aac|opus)$/.test(ext)
+  const book=/^(epub|pdf|mobi|azw3)$/.test(ext)
+  const note=/^(txt|md)$/.test(ext)
+  if(file&&(!(image||video||music||book||note)||!file.size||file.size>(image?12:32)*1048576))return
+  row.Title=name.replace(/\.[^.]+$/,'')||name
+  row.Tags=image||/^(webp|avif|bmp|tiff?)$/.test(ext)?'图片':video||/^(ts|wmv|flv|mpeg|mpg)$/.test(ext)?'视频/本地':music?'音乐':book?'书籍':note?'笔记':'资料/文档'
+  row.mode=file?'附件':'路径引用'
+  add('文件名',name);add('扩展名',ext);add('原始字节数',file?.size??bytes,'数字')
+  if(!file)row.Path=source
+ }
+ return row
+}
+function queueIntake(list){
+ let skipped=0
+ for(const x of list){
+  if(!x||intakeRows.value.length>=5000){skipped++;continue}
+  intakeRows.value.push(x)
+ }
+ intakeMsg.value=skipped?'已跳过 '+skipped+' 条，请检查地址、文件格式、大小或预览数量。':''
+}
+function readFiles(list){if(!importing.value)queueIntake(Array.from(list).map(f=>mapSource(f.name,f)))}
+function readLines(){
+ const lines=pasted.value.split(/\r?\n/).map(x=>x.trim().replace(/^"(.*)"$/,'$1')).filter(Boolean)
+ queueIntake(lines.map(x=>mapSource(x)));if(!intakeMsg.value)pasted.value=''
+}
+async function readFolder(){
+ if(importing.value)return
+ const n=++intakeNo;importing.value=true;stopIntake.value=false;intakeMsg.value='正在读取文件目录…'
+ try{
+  const data=await api('previewFolder',{Public:!token.value,Root:folderPath.value})
+  if(n!==intakeNo)return
+  if(stopIntake.value){intakeMsg.value='已放弃本次预览。';return}
+  queueIntake(data.Files.map(f=>mapSource(f.Path,null,f.Bytes)))
+  intakeMsg.value+=' 找到 '+data.Files.length+' 个文件，跳过 '+data.Skipped+' 项。'+(data.Truncated?'超过 5000 个文件，请按子目录分批。':'')
+ }catch{if(n===intakeNo)intakeMsg.value='无法读取文件夹，请检查路径和权限。'}
+ finally{if(n===intakeNo)importing.value=false}
+}
+async function runIntake(){
+ if(importing.value)return
+ const work=selectedIntake.value,n=++intakeNo,Public=!token.value
+ let saved=0,skipped=0,errors=0
+ importing.value=true;stopIntake.value=false
+ try{
+  for(const x of work){
+   if(n!==intakeNo||stopIntake.value)break
+   intakeMsg.value='正在导入 '+(saved+skipped+errors+1)+' / '+work.length
+   try{
+    if(!x.Title||!x.Tags||x.Fields.some(f=>!f.Name))throw Error()
+    let Files
+    if(x.Path)Files=[{Path:x.Path}]
+    if(x.file){
+     const Data=await new Promise((resolve,reject)=>{
+      const reader=new FileReader()
+      reader.onload=()=>resolve(reader.result.split(',')[1]);reader.onerror=reader.onabort=reject;reader.readAsDataURL(x.file)
+     })
+     Files=[{Name:x.file.name,Data}]
+    }
+    if(n!==intakeNo||stopIntake.value)break
+    const res=await api('importOne',{Public,Item:{Title:x.Title,Tags:x.Tags,Fields:x.Fields,Private:!Public},Files})
+    if(n!==intakeNo)return
+    if(res.Duplicate){x.status='已跳过重复项';skipped++}else{x.status='已导入';saved++}
+    x.selected=false;x.done=true;x.file=null
+   }catch(e){
+    if(n!==intakeNo)return
+    if(e.status===403){lock();return}
+    x.status='失败，请检查属性与文件';errors++
+   }
+  }
+  if(n!==intakeNo)return
+  intakeMsg.value=(stopIntake.value?'已停止 · ':'')+'新增 '+saved+' 条 · 重复 '+skipped+' 条 · 失败 '+errors+' 条'
+  if(saved){undo.value=null;resetFilters()}
+ }finally{if(n===intakeNo)importing.value=false}
+}
 const customColumns=Vue.computed(()=>[...new Set(rows.value.flatMap(i=>i.View?.Columns||[]))])
 const viewLabels={Card:'卡片',Detail:'详情',Columns:'表格'},viewKey=ref('Card')
 const viewDraft=ref({Card:[],Detail:[],Columns:[]})
@@ -1569,6 +1706,7 @@ function tagLoss(d){
 }
 
 function resetEditor(){
+ closeIntake()
  closeManager()
  clearFiles()
  design.value=null;designs.value=[];designBusy.value=false;designError.value='';customID.value=0
@@ -1798,6 +1936,7 @@ function utility(key){
 function dismissAuth(){pw.value=msg.value='';auth.value=false}
 function shortcuts(e){
  if(e.isComposing)return
+ if(intake.value){if(e.key==='Escape'&&!importing.value)closeIntake();return}
  if(manager.value){if(e.key==='Escape')closeManager();return}
  if(edit.value&&e.ctrlKey&&e.key==="Enter"){e.preventDefault();document.querySelector(".editor form")?.requestSubmit();return}
  const typing=e.target.matches?.('input,textarea,select,[contenteditable]')
@@ -1829,6 +1968,6 @@ Vue.watch([auth,edit,detail,menu],()=>Vue.nextTick(()=>{
  addEventListener('keydown',e=>{if((e.ctrlKey&&e.shiftKey&&e.code==='KeyL')||(e.altKey&&e.code==='KeyK')){e.preventDefault();if(token.value||auth.value)lock();else{clear();auth.value=true}}})
  addEventListener('pagehide',()=>{const t=token.value;reset();if(t)api('lock',{},t).catch(()=>{})})
  addEventListener('pageshow',()=>refresh());refresh()
- return {viewDraft,viewOptions,viewLabels,viewKey,shiftView,storeView,customColumns,columnValue,logicRows,newClause,switchClause,validateTree,conversion,convertField,destination,movePath,reshape,schemaQuery,filteredPaths,knownOwner,protectedTag,sharedRule,choosePath,makeChild,newDefinition,openRoleFields,browseFiles,manager,ownerPath,ownerRole,config,ruleMessage,ruleBusy,ruleTab,schemaData,openManager,closeManager,changeRule,shownRules,resetRule,schemaRoles,editRule,reuseRule,definition,availableFields,addDefined,describeEdge,files,fileDirty,fileWarning,localPath,pathMode,previews,player,assetMessage,assetLoading,picturesOf,storedBytes,appendFiles,referenceFile,moveFile,stopPlayer,playAsset,stepAsset,designs,design,designError,designBusy,customID,manageDesign,selectDesign,saveDesign:()=>changeDesign(false),removeDesign:()=>changeDesign(true),picturePreview,category,isPerson,isVideo,symbol,artPaths,sourceOf,platformOf,extraFields,keyOf,typeGroups,preset,urlDraft,parsed,sourceChanged,switchType,startType,hints,suggestField,asText,picture,busyImage,imageName,fileError,loadFile,role,targetQuery,targetList,findLinks,linkTo,tiles,chooseGallery,original,showOriginal,openItem,saving,criteria,menu,tagQuery,visibleTags,actorName,badges,discardFilter,searchBox,dense,density,runSearch,clearSearch,jump,mode,home,byTag,utility,dismissAuth,remote,tapLogo,delayed,bin,undo,recycle,revert,toggleBin,rules,rule,frame,frames,seconds,faces,actorsView,avatar,grid,cols,widths,sort,asc,order,resizeCol,dark,palette,stats,statsView,plugins,showSources,sources,personal,dup,checked,getDup,variant,drives,allMode,hub,job,jobRoot,jobKind,tip,work,openHub,backups,backupPanel,backupList,snapshot,secret,backupMsg,clearBackup,batch,patch,launch,aliases,other,manage,detailMsg,detail,incoming,trail,view,closeDetail,picked,bulk,source,queue,cancelled,failed,selectPage,scrape,advanced,pending,active,applyFilters,resetFilters,product,wall,expanded,cover,covers,coverMessage,provider,metadata,feedback,actors,actor,personSearch,cast,selectActor,suggest,analyze,describe,stop,progress,analyzing,scan,size,roots,panel,root,busy,report,begin,clear,filter,tag,paths,total,offset,q,rows,draft,edit,pw,auth,token,msg,add,refresh,lock,unlock}
+ return {intake,intakeTab,intakeRows,intakeMsg,intakePage,pasted,folderPath,importing,stopIntake,visibleIntake,selectedIntake,pickIntake,clearIntake,closeIntake,openIntake,mapSource,readFiles,readLines,readFolder,runIntake,viewDraft,viewOptions,viewLabels,viewKey,shiftView,storeView,customColumns,columnValue,logicRows,newClause,switchClause,validateTree,conversion,convertField,destination,movePath,reshape,schemaQuery,filteredPaths,knownOwner,protectedTag,sharedRule,choosePath,makeChild,newDefinition,openRoleFields,browseFiles,manager,ownerPath,ownerRole,config,ruleMessage,ruleBusy,ruleTab,schemaData,openManager,closeManager,changeRule,shownRules,resetRule,schemaRoles,editRule,reuseRule,definition,availableFields,addDefined,describeEdge,files,fileDirty,fileWarning,localPath,pathMode,previews,player,assetMessage,assetLoading,picturesOf,storedBytes,appendFiles,referenceFile,moveFile,stopPlayer,playAsset,stepAsset,designs,design,designError,designBusy,customID,manageDesign,selectDesign,saveDesign:()=>changeDesign(false),removeDesign:()=>changeDesign(true),picturePreview,category,isPerson,isVideo,symbol,artPaths,sourceOf,platformOf,extraFields,keyOf,typeGroups,preset,urlDraft,parsed,sourceChanged,switchType,startType,hints,suggestField,asText,picture,busyImage,imageName,fileError,loadFile,role,targetQuery,targetList,findLinks,linkTo,tiles,chooseGallery,original,showOriginal,openItem,saving,criteria,menu,tagQuery,visibleTags,actorName,badges,discardFilter,searchBox,dense,density,runSearch,clearSearch,jump,mode,home,byTag,utility,dismissAuth,remote,tapLogo,delayed,bin,undo,recycle,revert,toggleBin,rules,rule,frame,frames,seconds,faces,actorsView,avatar,grid,cols,widths,sort,asc,order,resizeCol,dark,palette,stats,statsView,plugins,showSources,sources,personal,dup,checked,getDup,variant,drives,allMode,hub,job,jobRoot,jobKind,tip,work,openHub,backups,backupPanel,backupList,snapshot,secret,backupMsg,clearBackup,batch,patch,launch,aliases,other,manage,detailMsg,detail,incoming,trail,view,closeDetail,picked,bulk,source,queue,cancelled,failed,selectPage,scrape,advanced,pending,active,applyFilters,resetFilters,product,wall,expanded,cover,covers,coverMessage,provider,metadata,feedback,actors,actor,personSearch,cast,selectActor,suggest,analyze,describe,stop,progress,analyzing,scan,size,roots,panel,root,busy,report,begin,clear,filter,tag,paths,total,offset,q,rows,draft,edit,pw,auth,token,msg,add,refresh,lock,unlock}
 }}).mount('#app')
 </script></html>

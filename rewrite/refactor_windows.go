@@ -144,7 +144,7 @@ func refactor(db *sql.DB,c Change)(Report,error){
 
 func fixedProp(name string)bool{
  if managedOwner(name)!=""{return true}
- switch name{case "来源链接","平台","平台编号","番号","标称清晰度","发行日期","片商","分类","别名":return true}
+ switch name{case "来源链接","平台","平台编号","来源编号","番号","标称清晰度","发行日期","片商","分类","别名":return true}
  return false
 }
 
