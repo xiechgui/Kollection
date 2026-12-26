@@ -34,6 +34,7 @@ type Library struct{
  owner string
  folder string
  public *sql.DB
+ extensionJobs map[*extensionJob]bool
  sessions map[string]Session
 }
 type Personal struct{Rating int;Favorite bool;State string;History []string}
@@ -94,7 +95,7 @@ func schema(db *sql.DB) error{
  CREATE VIRTUAL TABLE IF NOT EXISTS idx USING fts5(title,tags,note);
  CREATE TRIGGER IF NOT EXISTS insert_idx AFTER INSERT ON items BEGIN
  INSERT INTO idx(rowid,title,tags,note) VALUES(new.id,new.title,new.tags,new.note); END;`)
- if err!=nil{return err};if err=upgrade(db);err!=nil{return err};_,err=db.Exec(mediaDDL);return err
+ if err!=nil{return err};if err=upgrade(db);err!=nil{return err};_,err=db.Exec(mediaDDL+"\n"+extensionDDL);return err
 }
 func newLibrary(folder string)(*Library,error){
  db,e:=open(filepath.Join(folder,"public.db"),"")
@@ -103,6 +104,7 @@ func newLibrary(folder string)(*Library,error){
  return &Library{folder:folder,public:db,sessions:map[string]Session{}},nil
 }
 func(l *Library) lock(token string){
+ for j:=range l.extensionJobs{if j.token==token&&token!=""{j.cancel()}}
  delete(l.selections,token)
  if l.worker==token{l.worker=""}
  if l.owner==token&&l.cancel!=nil{l.cancel()}
@@ -183,6 +185,9 @@ func(l *Library) api(w http.ResponseWriter,r *http.Request){
  var scoped *sql.DB
  if req.Public{scoped=l.public}else if ok{scoped=s.db}
  switch req.Op{
+ case "extensionList","extensionEnable","extensionRun":
+  if scoped==nil{fail();return}
+  l.extensionAPI(w,r.Context(),t,scoped,req);return
  case "previewFolder":
   if scoped==nil{fail();return}
   l.Unlock()
@@ -330,6 +335,7 @@ func main(){
   if r.TLS==nil&&r.Host!=host{w.WriteHeader(403);return}
   switch r.URL.Path{
   case "/":w.Header().Set("Content-Type","text/html; charset=utf-8");fmt.Fprint(w,strings.ReplaceAll(page,"__VERSION__",version))
+  case "/plugin-kit.zip":if r.TLS!=nil||r.Method!="GET"{http.NotFound(w,r);return};sendKit(w)
   case "/vue.js":w.Header().Set("Content-Type","text/javascript");fmt.Fprint(w,vue)
   case "/api":w.Header().Set("Content-Type","application/json");l.api(w,r)
   default:w.WriteHeader(404)

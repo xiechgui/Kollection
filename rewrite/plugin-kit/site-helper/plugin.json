@@ -1,0 +1,16 @@
+{
+  "apiVersion": 1,
+  "id": "site-helper",
+  "name": "来源站点",
+  "version": "1.0.0",
+  "description": "离线识别来源主机名，不访问网站。",
+  "engine": "python",
+  "actions": [
+    "item.enrich",
+    "import.inspect"
+  ],
+  "read": [
+    "source"
+  ],
+  "timeoutMs": 3000
+}
