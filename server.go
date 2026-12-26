@@ -99,7 +99,7 @@ func schema(db *sql.DB) error{
  CREATE VIRTUAL TABLE IF NOT EXISTS idx USING fts5(title,tags,note);
  CREATE TRIGGER IF NOT EXISTS insert_idx AFTER INSERT ON items BEGIN
  INSERT INTO idx(rowid,title,tags,note) VALUES(new.id,new.title,new.tags,new.note); END;`)
- if err!=nil{return err};if err=upgrade(db);err!=nil{return err};_,err=db.Exec(mediaDDL+"\n"+extensionDDL+";"+harvestDDL);if err!=nil{return err};return setupWeb(db)
+ if err!=nil{return err};if err=upgrade(db);err!=nil{return err};_,err=db.Exec(mediaDDL+"\n"+extensionDDL+";"+harvestDDL+";"+templateChoiceDDL);if err!=nil{return err};return setupWeb(db)
 }
 func newLibrary(folder string)(*Library,error){
  db,e:=open(filepath.Join(folder,"public.db"),"")
@@ -244,6 +244,13 @@ func(l *Library) api(w http.ResponseWriter,r *http.Request){
   if err:=sendAsset(w,scoped,req);err!=nil{w.WriteHeader(404)}
   return
  }
+ if req.Op=="templateState"||req.Op=="setPreset"||req.Op=="finishSetup"{
+  if r.TLS!=nil||scoped==nil{fail();return}
+  state,e:=templateState(scoped,req)
+  if e!=nil{w.WriteHeader(409);return}
+  if req.Public{state.DataDir=l.folder}
+  json.NewEncoder(w).Encode(state);return
+ }
  if req.Op=="templates"||req.Op=="saveTemplate"||req.Op=="removeTemplate"{
   if scoped==nil{fail();return}
   data,err:=templateAction(scoped,req)
@@ -335,13 +342,22 @@ func(l *Library) api(w http.ResponseWriter,r *http.Request){
  if !req.PrivateOnly&&req.Actor==0&&!req.Wall{if collect(l.public,false,req,&out)!=nil{fail();return}}
  json.NewEncoder(w).Encode(out)
 }
+// Resolve portable storage from the executable, never the shortcut's working directory.
+func dataFolder(exe,override string)(string,error){
+ if override!=""{
+  if !filepath.IsAbs(override){return "",errors.New("KOLLECTION_DATA_DIR 必须使用绝对路径")}
+  return filepath.Clean(override),nil
+ }
+ if !filepath.IsAbs(exe){return "",invalid}
+ return filepath.Join(filepath.Dir(exe),"data"),nil
+}
 func main(){
  if len(os.Args)==2&&os.Args[1]=="--version"{fmt.Println(version);return}
  if len(os.Args)==2&&os.Args[1]=="--probe"{selfTest();return}
- dir,e:=os.UserConfigDir();if e!=nil{panic(e)}
- dir=filepath.Join(dir,"KollectionPreview-v12")
- if os.MkdirAll(dir,0700)!=nil{panic("cannot create storage")}
- l,e:=newLibrary(dir);if e!=nil{panic("cannot open library")}
+ exe,e:=os.Executable();if e!=nil{panic(e)}
+ dir,e:=dataFolder(exe,os.Getenv("KOLLECTION_DATA_DIR"));if e!=nil{panic(e)}
+ if e=os.MkdirAll(dir,0700);e!=nil{panic(fmt.Errorf("无法创建数据目录 %q，请将程序放到可写位置或指定 KOLLECTION_DATA_DIR: %w",dir,e))}
+ l,e:=newLibrary(dir);if e!=nil{panic(fmt.Errorf("无法打开收藏库 %q，请检查目录权限和可用空间: %w",dir,e))}
  ln,e:=net.Listen("tcp4","127.0.0.1:5279");if e!=nil{ln,e=net.Listen("tcp4","127.0.0.1:0")};if e!=nil{panic("cannot listen")}
  host:=ln.Addr().String()
  fmt.Println("Kollection "+version+"   http://"+host)

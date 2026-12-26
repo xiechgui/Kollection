@@ -20,6 +20,7 @@ __pycache__/
 # Local configuration and collection data
 /.env
 /plugins/
+/data/
 *.db
 *.db-*
 *.sqlite

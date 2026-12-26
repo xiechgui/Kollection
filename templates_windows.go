@@ -62,6 +62,8 @@ func templateAction(db *sql.DB,r Request)(any,error){
  if r.Op=="removeTemplate"{
   result,err=tx.Exec("DELETE FROM templates WHERE id=? AND rev=?",b.ID,b.Rev)
  }else{
+  if b.Fields==nil{b.Fields=[]Field{}}
+  if b.Roles==nil{b.Roles=[]string{}}
   b.Name=strings.TrimSpace(b.Name)
   paths,e:=tags(b.Tags)
   if e!=nil||len(paths)>100||!validDisplay(b.Presentation)||len(b.Fields)>60{return nil,invalid}
@@ -109,4 +111,44 @@ func templateAction(db *sql.DB,r Request)(any,error){
  if err!=nil{return nil,err}
  if n,e:=result.RowsAffected();e!=nil||n!=1{return nil,invalid}
  return b,tx.Commit()
+}
+
+const templateChoiceDDL = "CREATE TABLE IF NOT EXISTS template_choices(name TEXT PRIMARY KEY)"
+const setupMarker = "@setup-complete"
+
+type TemplateState struct {
+ Enabled []string
+ Custom []Blueprint
+ First bool
+ DataDir string
+}
+
+// Independent keys let two tabs change different presets without replacing
+// one another's choices. A completed empty setup is distinct from a new store.
+func templateState(db *sql.DB,r Request)(TemplateState,error){
+ s:=TemplateState{Enabled:[]string{},First:true}
+ switch r.Op{
+ case "setPreset":
+  switch r.Key{
+  case "网页","图片","插画","网络视频","影片","画师","作者","演员","创作者","游戏","小说","书籍","音乐","写作","笔记":
+  default:return s,invalid
+  }
+  q:="DELETE FROM template_choices WHERE name=?"
+  if r.Replace{q="INSERT OR IGNORE INTO template_choices VALUES(?)"}
+  if _,e:=db.Exec(q,r.Key);e!=nil{return s,e}
+ case "finishSetup":
+  if _,e:=db.Exec("INSERT OR IGNORE INTO template_choices VALUES(?)",setupMarker);e!=nil{return s,e}
+ case "templateState":
+ default:return s,invalid
+ }
+ list,e:=templateAction(db,Request{Op:"templates"});if e!=nil{return s,e}
+ s.Custom=list.([]Blueprint)
+ rows,e:=db.Query("SELECT name FROM template_choices ORDER BY name");if e!=nil{return s,e}
+ defer rows.Close()
+ for rows.Next(){
+  var key string
+  if e=rows.Scan(&key);e!=nil{return s,e}
+  if key==setupMarker{s.First=false}else{s.Enabled=append(s.Enabled,key)}
+ }
+ return s,rows.Err()
 }

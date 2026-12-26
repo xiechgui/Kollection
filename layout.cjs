@@ -22,7 +22,7 @@ const mock=[
  const errors=[]
  p.on('pageerror',e=>{console.error(e);errors.push(e)})
  p.setDefaultTimeout(10000)
- let empty=true
+ let empty=true,firstLaunch=true
  await p.route('**/*',route=>{
   const req=route.request(),path=new URL(req.url()).pathname
   if(path==='/vue.js')return route.fulfill({path:'node_modules/vue/dist/vue.global.prod.js',contentType:'text/javascript'})
@@ -31,6 +31,10 @@ const mock=[
   const d=req.postDataJSON()
   if(d.Op==='extensionList')return route.fulfill({json:[{id:'sample-series',menu:'导入示例作品',matchTag:'系列',apiVersion:2,name:'系列清单示例',engine:'python',enabled:true,permissions:['items.read','items.create','events.subscribe'],actions:['collection.run'],read:['title']},{id:'builtin-labels',name:'方括号主题',version:'1.0.0',apiVersion:1,description:'根据标题中的方括号添加主题标签与属性。',read:['title'],engine:'rules',enabled:true,actions:['item.enrich','import.inspect']},{id:'site-helper',name:'来源站点',version:'1.0.0',apiVersion:1,description:'提取来源网页的主机名。',engine:'python',actions:['item.enrich'],read:['source']}]})
   if(d.Op==='flows')return route.fulfill({json:{Tasks:[{ID:8,Title:'模拟系列 · 第 2 项',Plugin:'example',State:'已暂停',Batch:2,Info:'2 / 8'}],Listeners:[]}})
+  if(d.Op==='templateState'||d.Op==='finishSetup'){
+   if(d.Op==='finishSetup')firstLaunch=false
+   return route.fulfill({json:{Custom:[],Enabled:d.Public?[]:['写作','插画'],First:firstLaunch}})
+  }
   if(d.Op==='plugins')return route.fulfill({json:[]})
   if(d.Op==='catalog')return route.fulfill({json:{Paths:['人物','作品','作品/电影','作品/小说','图片','图片/插画','文件','游戏','音乐'],Props:[{Path:'作品/电影',Name:'电影类型',Kind:'枚举',Choices:'科幻\n喜剧',Mode:'集合',Role:''}],Relations:[{Path:'作品/电影',Role:'出演',TargetTag:'人物',Multiple:true}]}})
   if(d.Op==='unlock')return route.fulfill({json:'fixture'})
@@ -44,6 +48,17 @@ const mock=[
  const size=async(width,height=844)=>{await p.setViewportSize({width,height});await fit()}
  await p.goto('http://127.0.0.1:5279/')
  await p.getByText('还没有收藏',{exact:true}).waitFor()
+ const studio=p.getByRole('dialog',{name:'模板管理'})
+ await studio.getByText('从空白收藏库开始').waitFor()
+ await capture('template-start')
+ for(const w of [390,320]){
+  await size(w)
+  assert(await studio.evaluate(el=>[el,...el.querySelectorAll('.studioBody,.studioGrid,.studioHead')].every(x=>x.scrollWidth<=x.clientWidth+1)),'template overflow')
+  if(w===390)await capture('template-mobile')
+ }
+ await size(1360,860)
+ await studio.getByText('保持空白，进入收藏库',{exact:true}).click()
+ await studio.waitFor({state:'hidden'})
  await capture('empty')
  empty=false
  await p.keyboard.press('Alt+k')
@@ -127,6 +142,7 @@ const mock=[
  await p.getByPlaceholder('标题',{exact:true}).fill('远方的灯塔')
  await capture('editor')
  await p.getByText('管理模板',{exact:true}).click()
+ await studio.getByText('＋ 创建模板',{exact:true}).click()
  await p.getByPlaceholder('例如 独立游戏').fill('美术设定集')
  await p.getByPlaceholder('游戏/独立游戏 计划清单').fill('资料/设定集 游戏/美术')
  await p.getByPlaceholder('开发商 发行商 原声作曲').fill('画师 主美 出版社')
@@ -138,6 +154,7 @@ const mock=[
  await size(320)
  await fit()
  await p.locator('.templatePanel').getByText('返回',{exact:true}).click()
+ await studio.getByText('返回收藏编辑',{exact:true}).click()
  await p.getByLabel('添加附件',{exact:true}).setInputFiles([{name:'long'.repeat(35)+'.pdf',mimeType:'application/pdf',buffer:Buffer.from('demo')}])
  await p.locator('.bundle .fileRow').waitFor()
  await fit()

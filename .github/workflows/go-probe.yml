@@ -198,6 +198,7 @@ jobs:
           npm install --no-save --ignore-scripts playwright-core@1.55.0
           ./dist/ffprobe.exe -version
           node smoke.cjs
+          if (Test-Path -LiteralPath 'dist/data') { throw 'Refusing to package library data' }
           Set-Location dist
           Get-FileHash *.exe | ForEach-Object { "$($_.Hash)  $(Split-Path $_.Path -Leaf)" } | Set-Content SHA256SUMS.txt
       - uses: actions/upload-artifact@v4
