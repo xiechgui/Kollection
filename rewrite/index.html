@@ -294,6 +294,8 @@ th span:hover{border-color:var(--accent)}tr:hover{background:var(--hover)}td but
 .schemaPanel footer{font-size:13px}.schemaPanel .segments{display:flex}.schemaPanel .segments button{flex:1}
 .fileFacts dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(145px,100%),1fr));padding:14px;gap:14px;background:var(--bg);border-radius:12px}
 .fileFacts dl div:first-child{grid-column:1/-1}.fileFacts dt{font-size:12px;opacity:.7}.fileFacts dd{margin:4px 0 0;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.rework{margin-top:14px;border-top:1px solid var(--edge);padding:13px 0;font-size:13px}
+.rework summary{color:var(--accent);font-weight:600}.rework button{margin-top:10px}
 </style>
 <main id="app" v-cloak><div :class="{compact:dense}">
 <div v-if="menu" class="scrim" @click="menu=false"></div>
@@ -486,6 +488,10 @@ th span:hover{border-color:var(--accent)}tr:hover{background:var(--hover)}td but
 <small v-if="!filteredPaths.length">没有匹配的标签</small></div>
 <label>标签路径<input autocomplete="off" v-model.trim="ownerPath" list="knownPaths" placeholder="作品/电影" @input="resetRule()"></label>
 <div class="captionLine"><button @click="changeRule('defineTag')" :disabled="!ownerPath||knownOwner||ruleBusy">新建标签</button><button class="plain" :disabled="!knownOwner" @click="makeChild">＋ 子标签</button></div>
+<details v-if="knownOwner" class="rework" :key="ownerPath"><summary>重命名、移动或合并</summary>
+<label>目标完整路径<input placeholder="例如 美术/原画" list="knownPaths" v-model.trim="destination"></label>
+<small>填写新路径即可改名或移动。选择已有标签会合并整个分支。</small>
+<button :disabled="ruleBusy||!destination||destination===ownerPath" @click="movePath">{{schemaData.Paths.includes(destination)?'预览合并':'预览移动'}}</button></details>
 </div><div>
 <div class="captionLine"><b class="dataTitle">{{ownerPath||'选择标签'}}</b><button class="plain removeRule" :disabled="!knownOwner||protectedTag||ruleBusy" @click="changeRule('dropTag')">删除标签</button></div>
 <small>{{knownOwner?(schemaData.Counts?.[ownerPath]||0)+' 个关联条目，含子标签和回收站':'输入路径后新建标签'}}</small>
@@ -1302,6 +1308,30 @@ async function changeDesign(remove){
 const emptyCatalog=()=>({Paths:[],Props:[],Relations:[]})
 const blankRule=()=>({Name:'',Kind:'文本',Mode:'单值',Position:0,Initial:'',Section:'',Caption:'',Choices:'',Required:false,Role:'',TargetTag:'',Inverse:'',Multiple:false})
 const manager=ref(false),schemaData=ref(emptyCatalog()),ownerPath=ref(''),ownerRole=ref(''),ruleTab=ref('属性'),config=ref(blankRule()),ruleMessage=ref(''),ruleBusy=ref(false)
+const destination=ref('')
+function movePath(){
+ return reshape({Kind:schemaData.value.Paths.includes(destination.value)?'merge':'move',From:ownerPath.value,To:destination.value})
+}
+async function reshape(Change){
+ if(ruleBusy.value)return
+ const n=++ruleNo,Public=!token.value
+ ruleBusy.value=true
+ try{
+  const r=await api('refactor',{Change,Public})
+  if(n!==ruleNo)return
+  const action=Change.Kind==='merge'?'合并':Change.Kind==='move'?'移动':'更新属性'
+  if(!confirm(action+'「'+Change.From+'」 → 「'+Change.To+'」\n涉及 '+r.Tags+' 个标签、'+r.Items+' 个条目、'+r.Values+' 个值、'+r.Templates+' 个模板、'+r.Filters+' 条筛选。确认执行？'))return
+  await api('refactor',{Change:{...Change,Apply:true},Public})
+  if(n!==ruleNo)return
+  const next=await api('catalog',{Public})
+  if(n!==ruleNo)return
+  schemaData.value=next;schemaQuery.value='';undo.value=null
+  choosePath(Change.Kind==='property'?ownerPath.value:Change.To)
+  ruleMessage.value='已更新，涉及 '+r.Items+' 个条目。'
+  resetFilters()
+ }catch{if(n===ruleNo)ruleMessage.value='无法完成。请检查内置定义、目标冲突、继承值是否失去归属，或现有值能否转换。'}
+ finally{if(n===ruleNo)ruleBusy.value=false}
+}
 const schemaQuery=ref('')
 const knownOwner=Vue.computed(()=>schemaData.value.Paths.includes(ownerPath.value))
 const protectedTag=Vue.computed(()=>['文件','文件/视频','个人记录'].includes(ownerPath.value))
@@ -1337,6 +1367,7 @@ function schemaRoles(tags){
 const shownRules=Vue.computed(()=>ruleTab.value==='关系'?schemaData.value.Relations.filter(x=>hasPath(ownerPath.value,x.Path)):
  schemaData.value.Props.filter(x=>ruleTab.value==='关系属性'?ownerRole.value&&x.Role===ownerRole.value:hasPath(ownerPath.value,x.Path)))
 function resetRule(){
+ destination.value=''
  config.value=blankRule();ruleMessage.value=''
  if(!schemaRoles(ownerPath.value).some(x=>x.Role===ownerRole.value))ownerRole.value=schemaRoles(ownerPath.value)[0]?.Role||''
 }
@@ -1678,6 +1709,6 @@ Vue.watch([auth,edit,detail,menu],()=>Vue.nextTick(()=>{
  addEventListener('keydown',e=>{if((e.ctrlKey&&e.shiftKey&&e.code==='KeyL')||(e.altKey&&e.code==='KeyK')){e.preventDefault();if(token.value||auth.value)lock();else{clear();auth.value=true}}})
  addEventListener('pagehide',()=>{const t=token.value;reset();if(t)api('lock',{},t).catch(()=>{})})
  addEventListener('pageshow',()=>refresh());refresh()
- return {schemaQuery,filteredPaths,knownOwner,protectedTag,sharedRule,choosePath,makeChild,newDefinition,openRoleFields,browseFiles,manager,ownerPath,ownerRole,config,ruleMessage,ruleBusy,ruleTab,schemaData,openManager,closeManager,changeRule,shownRules,resetRule,schemaRoles,editRule,reuseRule,definition,availableFields,addDefined,describeEdge,files,fileDirty,fileWarning,localPath,pathMode,previews,player,assetMessage,assetLoading,picturesOf,storedBytes,appendFiles,referenceFile,moveFile,stopPlayer,playAsset,stepAsset,designs,design,designError,designBusy,customID,manageDesign,selectDesign,saveDesign:()=>changeDesign(false),removeDesign:()=>changeDesign(true),picturePreview,category,isPerson,isVideo,symbol,artPaths,sourceOf,platformOf,extraFields,keyOf,typeGroups,preset,urlDraft,parsed,sourceChanged,switchType,startType,hints,suggestField,asText,picture,busyImage,imageName,fileError,loadFile,role,targetQuery,targetList,findLinks,linkTo,tiles,chooseGallery,original,showOriginal,openItem,saving,criteria,menu,tagQuery,visibleTags,actorName,badges,discardFilter,searchBox,dense,density,runSearch,clearSearch,jump,mode,home,byTag,utility,dismissAuth,remote,tapLogo,delayed,bin,undo,recycle,revert,toggleBin,rules,rule,frame,frames,seconds,faces,actorsView,avatar,grid,cols,widths,sort,asc,order,resizeCol,dark,palette,stats,statsView,plugins,showSources,sources,personal,dup,checked,getDup,variant,drives,allMode,hub,job,jobRoot,jobKind,tip,work,openHub,backups,backupPanel,backupList,snapshot,secret,backupMsg,clearBackup,batch,patch,launch,aliases,other,manage,detailMsg,detail,incoming,trail,view,closeDetail,picked,bulk,source,queue,cancelled,failed,selectPage,scrape,advanced,pending,active,applyFilters,resetFilters,product,wall,expanded,cover,covers,coverMessage,provider,metadata,feedback,actors,actor,personSearch,cast,selectActor,suggest,analyze,describe,stop,progress,analyzing,scan,size,roots,panel,root,busy,report,begin,clear,filter,tag,paths,total,offset,q,rows,draft,edit,pw,auth,token,msg,add,refresh,lock,unlock}
+ return {destination,movePath,reshape,schemaQuery,filteredPaths,knownOwner,protectedTag,sharedRule,choosePath,makeChild,newDefinition,openRoleFields,browseFiles,manager,ownerPath,ownerRole,config,ruleMessage,ruleBusy,ruleTab,schemaData,openManager,closeManager,changeRule,shownRules,resetRule,schemaRoles,editRule,reuseRule,definition,availableFields,addDefined,describeEdge,files,fileDirty,fileWarning,localPath,pathMode,previews,player,assetMessage,assetLoading,picturesOf,storedBytes,appendFiles,referenceFile,moveFile,stopPlayer,playAsset,stepAsset,designs,design,designError,designBusy,customID,manageDesign,selectDesign,saveDesign:()=>changeDesign(false),removeDesign:()=>changeDesign(true),picturePreview,category,isPerson,isVideo,symbol,artPaths,sourceOf,platformOf,extraFields,keyOf,typeGroups,preset,urlDraft,parsed,sourceChanged,switchType,startType,hints,suggestField,asText,picture,busyImage,imageName,fileError,loadFile,role,targetQuery,targetList,findLinks,linkTo,tiles,chooseGallery,original,showOriginal,openItem,saving,criteria,menu,tagQuery,visibleTags,actorName,badges,discardFilter,searchBox,dense,density,runSearch,clearSearch,jump,mode,home,byTag,utility,dismissAuth,remote,tapLogo,delayed,bin,undo,recycle,revert,toggleBin,rules,rule,frame,frames,seconds,faces,actorsView,avatar,grid,cols,widths,sort,asc,order,resizeCol,dark,palette,stats,statsView,plugins,showSources,sources,personal,dup,checked,getDup,variant,drives,allMode,hub,job,jobRoot,jobKind,tip,work,openHub,backups,backupPanel,backupList,snapshot,secret,backupMsg,clearBackup,batch,patch,launch,aliases,other,manage,detailMsg,detail,incoming,trail,view,closeDetail,picked,bulk,source,queue,cancelled,failed,selectPage,scrape,advanced,pending,active,applyFilters,resetFilters,product,wall,expanded,cover,covers,coverMessage,provider,metadata,feedback,actors,actor,personSearch,cast,selectActor,suggest,analyze,describe,stop,progress,analyzing,scan,size,roots,panel,root,busy,report,begin,clear,filter,tag,paths,total,offset,q,rows,draft,edit,pw,auth,token,msg,add,refresh,lock,unlock}
 }}).mount('#app')
 </script></html>

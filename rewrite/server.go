@@ -56,6 +56,7 @@ type Item struct{
  Private bool
 }
 type Request struct{
+ Change Change
  Rule Rule
  Template *Blueprint
  Files []Asset
@@ -180,6 +181,10 @@ func(l *Library) api(w http.ResponseWriter,r *http.Request){
  var scoped *sql.DB
  if req.Public{scoped=l.public}else if ok{scoped=s.db}
  switch req.Op{
+ case "refactor":
+  if scoped==nil{fail();return}
+  report,e:=refactor(scoped,req.Change);if e!=nil{w.WriteHeader(409);return}
+  json.NewEncoder(w).Encode(report);return
  case "previewDrop":
   if scoped==nil{fail();return}
   counts,e:=previewDrop(scoped,req.Kind,req.Rule);if e!=nil{w.WriteHeader(409);return}
