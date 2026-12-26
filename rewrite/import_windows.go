@@ -50,7 +50,7 @@ func importOne(db *sql.DB,r Request)(bool,error){
   for _,f:=range i.Fields{if f.Name=="来源链接"{href=f.Value}}
   u,err:=url.Parse(href)
   if err!=nil||u.Hostname()==""||u.User!=nil||(u.Scheme!="http"&&u.Scheme!="https"){return false,invalid}
-  e=db.QueryRow("SELECT EXISTS(SELECT 1 FROM fields WHERE name='来源链接' AND value=?)",href).Scan(&duplicate)
+  hit,err:=findWeb(db,href);if err!=nil{return false,err};duplicate=hit.ID!=0
  }else{
   f:=&r.Files[0];if f.ID!=0{return false,invalid}
   if f.Path!=""{

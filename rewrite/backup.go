@@ -19,7 +19,7 @@ func copyLibrary(src,dst *sql.DB)error{
  var version int
  if e=from.QueryRow("PRAGMA user_version").Scan(&version);e!=nil||version!=3{return invalid}
  tx,e:=dst.Begin();if e!=nil{return e};defer tx.Rollback()
- if _,e=tx.Exec("PRAGMA defer_foreign_keys=ON; DELETE FROM extension_grants; DELETE FROM jobs; DELETE FROM idx");e!=nil{return e}
+ if _,e=tx.Exec("PRAGMA defer_foreign_keys=ON; DELETE FROM web_ids; DELETE FROM extension_grants; DELETE FROM jobs; DELETE FROM idx");e!=nil{return e}
  for n:=len(tables)-1;n>=0;n--{if _,e=tx.Exec("DELETE FROM "+tables[n]);e!=nil{return e}}
  for _,name:=range tables{
   if name=="tag_views"||name=="volumes"||name=="variants"||name=="fingerprints"||name=="disabled"||name=="frames"||name=="smart"||name=="trash"||name=="pictures"||name=="templates"||name=="presentation"||name=="assets"{var n int;if e=from.QueryRow("SELECT count(*) FROM sqlite_master WHERE name=?",name).Scan(&n);e!=nil{return e};if n==0{continue}}
@@ -40,6 +40,7 @@ func copyLibrary(src,dst *sql.DB)error{
   }
   rows.Close();stmt.Close();if err!=nil{return err};if err=rows.Err();err!=nil{return err}
  }
+ if e=seedWeb(tx);e!=nil{return e}
  if e=tx.QueryRow("PRAGMA integrity_check").Scan(&check);e!=nil||check!="ok"{return invalid}
  return tx.Commit()
 }

@@ -50,6 +50,7 @@ func merge(db *sql.DB,r Request)error{
   "UPDATE assets SET item=?1,pos=pos+1+coalesce((SELECT max(pos) FROM assets WHERE item=?1),-1) WHERE item=?2",
   "UPDATE OR IGNORE presentation SET item=?1 WHERE item=?2",
   "DELETE FROM presentation WHERE item=?2",
+  "UPDATE web_ids SET item=?1 WHERE item=?2",
   "UPDATE aliases SET item=?1 WHERE item=?2",
   "UPDATE items SET related=?1 WHERE related=?2",
   "DELETE FROM links WHERE item=?2 OR target=?2",

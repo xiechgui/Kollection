@@ -97,6 +97,11 @@ func saveBundle(db *sql.DB,i Item,raw []byte,files []Asset)error{
  if e=indexTags(tx,i.ID,paths);e!=nil{return e}
  if _,e=tx.Exec("DELETE FROM fields WHERE item=?1 AND name='观看记录' AND NOT EXISTS(SELECT 1 FROM membership WHERE item=?1 AND path='个人记录')",i.ID);e!=nil{return e}
  if e=writeValues(tx,i.ID,paths,old,0,"",i.Fields);e!=nil{return e}
+ for _,f:=range i.Fields{
+  if strings.TrimSpace(f.Name)=="来源链接"&&exists(tx,"SELECT 1 FROM fields WHERE item=? AND name='来源链接' AND value=?",i.ID,f.Value){
+   if e=addWebID(tx,i.ID,f.Value,false);e!=nil{return e}
+  }
+ }
  if len(i.Cast)>64{return invalid}
  for _,name:=range i.Cast{
   name=strings.TrimSpace(name);if name==""||len(name)>256{return invalid}

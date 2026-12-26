@@ -95,7 +95,7 @@ func schema(db *sql.DB) error{
  CREATE VIRTUAL TABLE IF NOT EXISTS idx USING fts5(title,tags,note);
  CREATE TRIGGER IF NOT EXISTS insert_idx AFTER INSERT ON items BEGIN
  INSERT INTO idx(rowid,title,tags,note) VALUES(new.id,new.title,new.tags,new.note); END;`)
- if err!=nil{return err};if err=upgrade(db);err!=nil{return err};_,err=db.Exec(mediaDDL+"\n"+extensionDDL);return err
+ if err!=nil{return err};if err=upgrade(db);err!=nil{return err};_,err=db.Exec(mediaDDL+"\n"+extensionDDL);if err!=nil{return err};return setupWeb(db)
 }
 func newLibrary(folder string)(*Library,error){
  db,e:=open(filepath.Join(folder,"public.db"),"")
@@ -199,6 +199,9 @@ func(l *Library) api(w http.ResponseWriter,r *http.Request){
   }
   if e!=nil{w.WriteHeader(409);return}
   json.NewEncoder(w).Encode(preview);return
+ case "lookupWeb":
+  if scoped==nil||r.TLS!=nil{fail();return}
+  hit,e:=findWeb(scoped,req.Value);if e!=nil{w.WriteHeader(400);return};json.NewEncoder(w).Encode(hit);return
  case "importOne":
   if scoped==nil||req.Item.Private==req.Public{fail();return}
   dup,e:=importOne(scoped,req);if e!=nil{w.WriteHeader(409);return}
