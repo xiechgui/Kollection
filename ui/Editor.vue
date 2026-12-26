@@ -2,6 +2,7 @@
 import {ref,computed} from 'vue'
 import {Plus,ArrowUp,X} from 'lucide-vue-next'
 import {useStore,fresh,kinds,modes,type Item,type Field,type Value} from './store'
+import Picker from './Picker.vue'
 const s=useStore()
 const props=defineProps<{original?:Item}>()
 const emit=defineEmits<{close:[];saved:[id:string]}>()
@@ -13,9 +14,6 @@ function add(p:Field){
   rows.push({text:'',target:'',extras:p.extras.map(()=>'')})
 }
 function up(rows:Value[],n:number){rows.splice(n-1,0,...rows.splice(n,1))}
-function targets(p:Field){
-  return s.state.items.filter(i=>i.id!==draft.value.id&&(!p.target||s.ancestors(i.tags).has(p.target)))
-}
 function save(){
   const item:Item=JSON.parse(JSON.stringify(draft.value))
   const loss:string[]=[]
@@ -27,9 +25,7 @@ function save(){
   }
   if(loss.length&&!confirm('移除标签将同时清除以下属性值：'+loss.join('、')+'。继续吗？'))return
   s.run(async()=>{
-    const previous=s.index
-    await s.update({op:'save',item})
-    emit('saved',item.id||s.state.items.find(i=>!previous.has(i.id))!.id)
+    emit('saved',await s.save(item))
   })
 }
 </script>
@@ -51,10 +47,7 @@ function save(){
       </div>
       <div class="value" v-for="(v,n) in draft.values[p.id]" :key="n">
         <div class="line">
-          <select :aria-label="p.name" v-if="p.kind==='reference'" v-model="v.target">
-            <option value="">{{targets(p).length?'选择收藏':'请先创建'+(s.path(p.target)||'其他')+'收藏'}}</option>
-            <option v-for="i in targets(p)" :value="i.id">{{i.name}} · {{i.id.slice(0,6)}}</option>
-          </select>
+          <Picker v-if="p.kind==='reference'" v-model="v.target" :field="p" :self="draft.id"/>
           <select :aria-label="p.name" v-else-if="p.kind==='enum'" v-model="v.text"><option value="">请选择</option><option v-for="x in p.options">{{x}}</option></select>
           <select :aria-label="p.name" v-else-if="p.kind==='boolean'" v-model="v.text"><option value="">未设置</option><option value="true">是</option><option value="false">否</option></select>
           <textarea :aria-label="p.name" v-else-if="p.kind==='long'" v-model="v.text" rows="5"></textarea>

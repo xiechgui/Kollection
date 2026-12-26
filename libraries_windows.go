@@ -5,7 +5,6 @@ import (
  "encoding/json"
  "errors"
  "io"
- "net/http"
  "os"
  "path/filepath"
  "regexp"
@@ -224,27 +223,6 @@ func(s *Shelf) apply(r bookRequest,lan bool)(any,error){
  default:return nil,invalid
  }
  return b,nil
-}
-func(s *Shelf) manage(w http.ResponseWriter,r *http.Request){
- origin:="http://";if r.TLS!=nil{origin="https://"}
- if r.Method!="POST"||r.Header.Get("Origin")!=origin+r.Host||r.Header.Get("Content-Type")!="application/json"{w.WriteHeader(403);return}
- raw,e:=limited(r.Body,8192);var in bookRequest
- if e!=nil||strictJSON(raw,&in)!=nil{w.WriteHeader(400);return}
- s.Lock();defer s.Unlock()
- w.Header().Set("Content-Type","application/json")
- result,e:=s.apply(in,r.TLS!=nil)
- if e!=nil{
-  code:="invalid"
-  switch e{case errInUse:code="busy";case errCredentials:code="password";case errDuplicate:code="duplicate"}
-  w.WriteHeader(409);json.NewEncoder(w).Encode(map[string]string{"code":code});return
- }
- json.NewEncoder(w).Encode(result)
-}
-func(s *Shelf) route(w http.ResponseWriter,r *http.Request){
- id,_,ok:=strings.Cut(r.Header.Get("X-Session"),".")
- s.Lock();b:=s.find(id);s.Unlock()
- if !ok||b==nil{w.WriteHeader(403);return}
- b.app.api(w,r)
 }
 func(s *Shelf) tick(){
  s.Lock()

@@ -25,12 +25,13 @@ onUnmounted(()=>window.removeEventListener('pagehide',leave))
     <div class="brand"><i><Boxes/></i>拾藏 <small>Kollection</small></div>
     <button class="switch" title="锁定当前会话并切换收藏库" @click="s.lock"><LibraryBig/>{{s.book.Name}}<span class="grow"></span><LockKeyhole/></button>
     <nav>
-      <button :class="{active:s.page==='items'}" @click="s.page='items';s.filter='';s.term=''"><Bookmark/>全部收藏 <small>{{s.state.items.length}}</small></button>
+      <button :class="{active:s.page==='items'}" @click="s.page='items';s.filter='';s.term=''"><Bookmark/>全部收藏 <small>{{s.state.total}}</small></button>
       <button :class="{active:s.page==='tags'}" @click="s.page='tags'"><Tags/>标签管理 <small>{{s.state.tags.length}}</small></button>
     </nav>
     <div class="asideFoot"><small>v{{version}}</small><button class="plain" aria-label="刷新收藏库" @click="s.run(()=>s.update({op:'read'}))"><RefreshCw/></button></div>
   </aside>
   <main>
+    <button v-if="s.stale" class="accent" @click="s.run(()=>s.update({op:'read'}))"><RefreshCw/>库有新变更，点击刷新</button>
     <TagsPage v-if="s.page==='tags'"/>
     <Items v-else/>
   </main>

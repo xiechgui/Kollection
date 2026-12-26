@@ -5,7 +5,7 @@ import {kinds,modes,useStore,type Field} from './store'
 const s=useStore()
 const current=computed(()=>s.tags.get(s.selected))
 const visible=computed(()=>s.fields([s.selected]))
-const count=computed(()=>s.state.items.filter(i=>s.ancestors(i.tags).has(s.selected)).length)
+const count=computed(()=>s.state.counts[s.selected]||0)
 const mode=ref(''),name=ref(''),parent=ref(''),kind=ref<Field['kind']>('text'),multiple=ref<Field['mode']>('single')
 const options=ref(''),target=ref(''),reverse=ref(''),extras=ref('')
 function open(action:string){
@@ -30,7 +30,7 @@ function submit(){
   })
 }
 function remove(p?:Field){
-  const affected=s.state.items.filter(i=>p?i.values[p.id]?.length:i.tags.includes(s.selected)).length
+  const affected=s.state.counts[p?.id||s.selected]||0
   if(confirm('永久删除「'+(p||current.value)!.name+'」？涉及 '+affected+' 个收藏。所属数据和失去继承的值将被移除，收藏本身保留。'))
     s.run(()=>s.update({op:p?'deleteProperty':'deleteTag',id:p?.id||s.selected}))
 }

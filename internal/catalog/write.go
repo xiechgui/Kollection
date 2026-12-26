@@ -7,34 +7,7 @@ import (
     "slices"
     "strconv"
     "strings"
-    "time"
 )
-
-// Apply returns a consistent snapshot from the same transaction as the write.
-// The alpha client edits one snapshot at a time, including schema changes.
-func Apply(db *sql.DB,c Command)(*State,error){
-    tx,err:=db.Begin()
-    if err!=nil{return nil,err}
-    defer tx.Rollback()
-    state,err:=snapshot(tx)
-    if err!=nil{return nil,err}
-    if c.Op=="read" {return state,nil}
-    if c.Revision!=state.Revision {return nil,Conflict}
-    now:=time.Now().UTC().Format("2006-01-02T15:04:05.000000000Z")
-    switch c.Op {
-    case "tag": err=state.tag(tx,c.Tag)
-    case "property": err=state.property(tx,c.Property)
-    case "save": err=state.save(tx,c.Item,now)
-    case "deleteTag","deleteProperty","deleteItem": err=state.remove(tx,c.Op,c.ID,now)
-    case "starter": err=starter(tx,state)
-    default: return nil,Invalid
-    }
-    if err!=nil{return nil,err}
-    if _,err=tx.Exec("UPDATE catalog SET revision=revision+1");err!=nil{return nil,err}
-    out,err:=snapshot(tx)
-    if err!=nil{return nil,err}
-    return out,tx.Commit()
-}
 
 func(s *State) hasTag(id string)bool{
     return slices.ContainsFunc(s.Tags,func(t Tag)bool{return t.ID==id})
@@ -139,23 +112,22 @@ func(s *State) save(tx *sql.Tx,i Item,now string)error{
     if !valid(i.Name){return Invalid}
     access,err:=s.inherited(i.Tags)
     if err!=nil{return err}
-    items:=map[string]*Item{}
-    for _,other:=range s.Items{items[other.ID]=other}
     defs:=map[string]Property{}
     for _,p:=range s.Properties{defs[p.ID]=p}
     if i.ID==""{
         i.ID=uid()
         if _,err=tx.Exec("INSERT INTO items VALUES(?,?,?,?,1)",i.ID,i.Name,now,now);err!=nil{return err}
     }else{
-        if items[i.ID]==nil||items[i.ID].Revision!=i.Revision{return Conflict}
-        // A target must remain eligible for existing incoming references.
-        for _,other:=range s.Items{
-            for id,values:=range other.Values{
-                if required:=defs[id].Target;required!=""&&!access[required]{
-                    for _,v:=range values{if v.Target==i.ID{return InUse}}
-                }
-            }
-        }
+        var rev int64
+        if err=tx.QueryRow("SELECT revision FROM items WHERE id=?",i.ID).Scan(&rev);err!=nil||rev!=i.Revision{return Conflict}
+        err=each(tx,`SELECT DISTINCT p.target FROM entries e JOIN properties p ON p.id=e.property
+            WHERE e.target=? AND p.target IS NOT NULL`,func(r *sql.Rows)error{
+            var tag string
+            if e:=r.Scan(&tag);e!=nil{return e}
+            if !access[tag]{return InUse}
+            return nil
+        },i.ID)
+        if err!=nil{return err}
         if _,err=tx.Exec("UPDATE items SET name=?,updated_at=?,revision=revision+1 WHERE id=?",i.Name,now,i.ID);err!=nil{return err}
         if _,err=tx.Exec("DELETE FROM item_tags WHERE item=?",i.ID);err!=nil{return err}
         if _,err=tx.Exec("DELETE FROM entries WHERE item=?",i.ID);err!=nil{return err}
@@ -174,10 +146,15 @@ func(s *State) save(tx *sql.Tx,i Item,now string)error{
             seen[key]=true
             var scalar any=v.Text
             if p.Kind=="reference"{
-                target:=items[v.Target]
-                if target==nil||v.Target==i.ID{return Invalid}
-                allowed,e:=s.inherited(target.Tags)
-                if e!=nil||p.Target!=""&&!allowed[p.Target]{return Invalid}
+                if v.Target==i.ID{return Invalid}
+                var valid int
+                e:=tx.QueryRow(`WITH RECURSIVE effective(id) AS (
+                    SELECT tag FROM item_tags WHERE item=?
+                    UNION SELECT parent FROM tags JOIN effective ON tags.id=effective.id WHERE parent IS NOT NULL
+                ) SELECT EXISTS(SELECT 1 FROM items WHERE id=? AND (?='' OR ? IN effective))`,
+                    v.Target,v.Target,p.Target,p.Target).Scan(&valid)
+                if e!=nil{return e}
+                if valid==0{return Invalid}
                 scalar=nil
             }
             if v.Extras==nil{v.Extras=[]string{}}

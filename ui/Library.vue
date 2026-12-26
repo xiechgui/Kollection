@@ -16,9 +16,9 @@ function submit(){
     const b=edit.value
     if(mode.value==='open'&&b)return s.enter(b,password.value)
     if(mode.value==='convert'&&b){
-      await s.request('/libraries',{Op:'encrypt',ID:b.ID,Reveal:true,Encrypted:!b.Encrypted,Password:password.value})
+      await s.request('libraries/'+b.ID+'/encryption?reveal=true','PUT',{encrypted:!b.Encrypted,password:password.value})
     }else{
-      const result=await s.request('/libraries',{Op:b?'edit':'create',ID:b?.ID,Reveal:true,Name:name.value,Hidden:hidden.value,Encrypted:encrypted.value,Password:encrypted.value?password.value:''})
+      const result=await s.request(b?'libraries/'+b.ID+'?reveal=true':'libraries',b?'PUT':'POST',{name:name.value,hidden:hidden.value,encrypted:encrypted.value,password:encrypted.value?password.value:''})
       if(!b)return s.enter(result,password.value)
     }
     await reload()

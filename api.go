@@ -1,0 +1,201 @@
+package main
+
+import (
+    "bytes"
+    _ "embed"
+    "io"
+    "database/sql"
+    "encoding/json"
+    "errors"
+    "net/http"
+    "strconv"
+    "strings"
+    "time"
+
+    c "github.com/xiechgui/Kollection/internal/catalog"
+)
+
+//go:embed openapi.json
+var spec []byte
+
+func reply(w http.ResponseWriter,status int,data any){
+    w.Header().Set("Content-Type","application/json; charset=utf-8")
+    w.WriteHeader(status)
+    if status!=204{json.NewEncoder(w).Encode(data)}
+}
+func problem(w http.ResponseWriter,e error){
+    status,code,msg:=500,"internal","数据库操作失败"
+    switch e{
+    case invalid,c.Invalid:status,code,msg=400,"invalid",c.Invalid.Error()
+    case c.Conflict:status,code,msg=409,"conflict",c.Conflict.Error()
+    case c.Duplicate,errDuplicate:status,code,msg=409,"duplicate",c.Duplicate.Error()
+    case c.InUse:status,code,msg=409,"in_use",c.InUse.Error()
+    case c.Missing:status,code,msg=404,"missing",c.Missing.Error()
+    case errCredentials:status,code,msg=403,"password","密码错误或无法打开库"
+    case errInUse:status,code,msg=409,"busy","当前库不可用"
+    case forbidden:status,code,msg=403,"forbidden","会话已关闭或没有访问权限"
+    }
+    reply(w,status,map[string]string{"code":code,"message":msg})
+}
+var forbidden=errors.New("forbidden")
+
+func body(r *http.Request,out any)error{
+    if strings.Split(r.Header.Get("Content-Type"),";")[0]!="application/json"{return invalid}
+    data,e:=limited(r.Body,2<<20)
+    if e!=nil{return invalid}
+    return strictJSON(data,out)
+}
+
+func(s *Shelf) v1(w http.ResponseWriter,r *http.Request){
+    origin:=r.Header.Get("Origin")
+    if origin!=""&&origin!="http://"+r.Host||origin==""&&r.Header.Get("X-Kollection-Client")==""&&r.Header.Get("X-Session")==""{
+        problem(w,forbidden);return
+    }
+    path,ok:=strings.CutPrefix(r.URL.Path,"/api/v1/")
+    if !ok{problem(w,c.Missing);return}
+    if path=="openapi.json"&&r.Method=="GET"{reply(w,200,json.RawMessage(spec));return}
+    if path=="libraries"||strings.HasPrefix(path,"libraries/"){
+        s.manage(w,r,path)
+        return
+    }
+    if r.Method=="POST"||r.Method=="PATCH"{
+        raw,e:=limited(r.Body,2<<20)
+        if e!=nil{problem(w,invalid);return}
+        r.Body=io.NopCloser(bytes.NewReader(raw))
+    }
+    token:=r.Header.Get("X-Session")
+    id,_,ok:=strings.Cut(token,".")
+    s.Lock()
+    b:=s.find(id)
+    s.Unlock()
+    if !ok||b==nil{problem(w,forbidden);return}
+    l:=b.app
+    l.Lock()
+    sess,ok:=l.sessions[token]
+    if !ok||!time.Now().Before(sess.until){
+        l.lock(token)
+        l.Unlock()
+        problem(w,forbidden);return
+    }
+    if path=="events"&&r.Method=="GET"{
+        l.listen(w,r,token)
+        return
+    }
+    if path=="lock"&&r.Method=="POST"{
+        l.lock(token)
+        l.Unlock()
+        reply(w,204,nil);return
+    }
+    sess.until=time.Now().Add(idle)
+    if !b.Encrypted&&!b.Hidden{sess.until=time.Now().Add(24*time.Hour)}
+    l.sessions[token]=sess
+    result,err:=resource(sess.db,r,path)
+    if err==nil{
+        if receipt,ok:=result.(*c.Receipt);ok{l.publish(receipt,r.Header.Get("X-Kollection-Client"))}
+    }
+    l.Unlock()
+    if err!=nil{problem(w,err);return}
+    reply(w,200,result)
+}
+
+type bookInput struct{
+    Name string `json:"name"`
+    Password string `json:"password"`
+    OldPassword string `json:"oldPassword"`
+    Hidden bool `json:"hidden"`
+    Encrypted bool `json:"encrypted"`
+}
+func(s *Shelf) manage(w http.ResponseWriter,r *http.Request,path string){
+    parts:=strings.Split(path,"/")
+    var data bookInput
+    if r.Method!="GET"&&body(r,&data)!=nil{problem(w,invalid);return}
+    in:=bookRequest{Name:data.Name,Password:data.Password,OldPassword:data.OldPassword,Hidden:data.Hidden,
+        Encrypted:data.Encrypted,Reveal:r.URL.Query().Get("reveal")=="true"}
+    if len(parts)>1{in.ID=parts[1]}
+    switch{
+    case len(parts)==1&&r.Method=="GET":in.Op="list"
+    case len(parts)==1&&r.Method=="POST":in.Op="create"
+    case len(parts)==2&&r.Method=="PUT":in.Op="edit"
+    case len(parts)==3&&parts[2]=="unlock"&&r.Method=="POST":in.Op="open"
+    case len(parts)==3&&parts[2]=="encryption"&&r.Method=="PUT":in.Op="encrypt"
+    default:problem(w,c.Missing);return
+    }
+    s.Lock()
+    defer s.Unlock()
+    result,e:=s.apply(in,false)
+    if e!=nil{problem(w,e);return}
+    reply(w,200,result)
+}
+
+func resource(db *sql.DB,r *http.Request,path string)(any,error){
+    method:=r.Method
+    root,id,_:=strings.Cut(path,"/")
+    if strings.Contains(id,"/")||path!=root&&id==""{return nil,c.Missing}
+    if method=="GET"{
+        switch path{
+        case "schema":return c.Describe(db)
+        case "items":
+            q:=c.Query{Cursor:r.URL.Query().Get("cursor")}
+            if x:=r.URL.Query().Get("limit");x!=""{
+                n,e:=strconv.Atoi(x)
+                if e!=nil{return nil,invalid}
+                q.Limit=n
+            }
+            return c.QueryItems(db,q)
+        }
+        if root=="items"&&id!=""{return c.Get(db,id)}
+        if root=="tags"||root=="properties"{
+            s,e:=c.Describe(db)
+            if e!=nil{return nil,e}
+            if root=="tags"{
+                if id==""{return s.Tags,nil}
+                for _,t:=range s.Tags{if t.ID==id{return t,nil}}
+            }else{
+                if id==""{return s.Properties,nil}
+                for _,p:=range s.Properties{if p.ID==id{return p,nil}}
+            }
+        }
+        return nil,c.Missing
+    }
+    if path=="query"&&method=="POST"{
+        var q c.Query
+        if body(r,&q)!=nil{return nil,invalid}
+        return c.QueryItems(db,q)
+    }
+    if path=="commands"&&method=="POST"{
+        var b c.Batch
+        if body(r,&b)!=nil{return nil,invalid}
+        return c.Execute(db,b)
+    }
+    op:=c.Operation{ID:id}
+    batch:=c.Batch{Atomic:true}
+    kind:=map[string]string{"items":"item","tags":"tag","properties":"property"}[root]
+    if kind==""{return nil,c.Missing}
+    if x:=r.Header.Get("X-Revision");x!=""{
+        v,e:=strconv.ParseInt(x,10,64)
+        if e!=nil{return nil,invalid}
+        if kind=="item"&&method=="DELETE"{op.Revision=v}else{batch.Revision=&v}
+    }
+    switch{
+    case method=="POST"&&id=="":
+        op.Op=kind+".create"
+        var dst any=&op.Changes
+        if kind=="tag"{op.Tag=new(c.Tag);dst=op.Tag}
+        if kind=="property"{op.Property=new(c.Property);dst=op.Property}
+        if body(r,dst)!=nil{return nil,invalid}
+    case method=="PATCH"&&id!="":
+        if kind=="item"{
+            op.Op="item.update"
+            if body(r,&op.Changes)!=nil{return nil,invalid}
+        }else{
+            var rename struct{Name string `json:"name"`}
+            if body(r,&rename)!=nil{return nil,invalid}
+            op.Op=kind+".rename"
+            op.Name=&rename.Name
+        }
+    case method=="DELETE"&&id!="":op.Op=kind+".delete"
+    default:return nil,c.Missing
+    }
+    batch.Operations=[]c.Operation{op}
+    return c.Execute(db,batch)
+}

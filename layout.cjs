@@ -15,8 +15,9 @@ const build=require('./ui/build.cjs')
   const state={revision:0,tags:[],properties:[],items:[]}
   await page.route('http://127.0.0.1:5280/**',async route=>{
     const req=route.request(),path=new URL(req.url()).pathname
-    if(path==='/libraries')return route.fulfill({json:req.postDataJSON().Op==='list'?[b]:{Book:b,Token:'test'}})
-    if(path==='/api')return route.fulfill({json:state})
+    if(path.startsWith('/api/v1/libraries'))return route.fulfill({json:req.method()==='GET'?[b]:{Book:b,Token:'test'}})
+    if(path==='/api/v1/events')return route.fulfill({status:204})
+    if(path.startsWith('/api/v1/'))return route.fulfill({json:{...state,counts:{w:3},total:state.items.length}})
     if(path==='/'||path.startsWith('/assets/'))return route.fulfill({path:'webdist'+(path==='/'?'/index.html':path)})
     return route.abort()
   })

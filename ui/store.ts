@@ -1,4 +1,5 @@
-import {computed,ref} from 'vue'
+import {starter} from './starter'
+import {computed,ref,watch} from 'vue'
 import {defineStore} from 'pinia'
 
 export const kinds = {text:'文本',long:'长文本',integer:'整数',decimal:'数值',date:'日期',boolean:'是非',url:'网址',enum:'枚举',reference:'对象引用'}
@@ -14,8 +15,9 @@ export interface Item {
   revision:number; updatedAt:string; createdAt:string
 }
 export interface Book {ID:string; Name:string; Encrypted:boolean; Hidden:boolean; Unavailable:boolean}
-interface Snapshot {revision:number; tags:Tag[]; properties:Field[]; items:Item[]}
-export function blank():Snapshot {return {revision:0,tags:[],properties:[],items:[]}}
+export interface Detail extends Item {targets:Record<string,string>; incoming:{id:string;name:string;property:string;extras:string[]}[]}
+interface Snapshot {total:number; counts:Record<string,number>; revision:number; tags:Tag[]; properties:Field[]; items:Item[]}
+export function blank():Snapshot {return {total:0,counts:{},revision:0,tags:[],properties:[],items:[]}}
 export function fresh():Item {return {id:'',name:'',tags:[],values:{},revision:0,updatedAt:'',createdAt:''}}
 const messages:Record<string,string>={password:'密码错误或无法打开库',duplicate:'库名已存在',invalid:'请检查输入和密码长度',busy:'库不可用'}
 export const useStore=defineStore('library',()=>{
@@ -23,7 +25,9 @@ export const useStore=defineStore('library',()=>{
   const page=ref<'items'|'tags'>('items'),selected=ref(''),filter=ref(''),term=ref('')
   let token='',timer=0,epoch=0
   const tags=computed(()=>new Map(state.value.tags.map(t=>[t.id,t])))
-  const index=computed(()=>new Map(state.value.items.map(i=>[i.id,i])))
+  const detail=ref<Detail>(),total=ref(0),next=ref(''),stale=ref(false),sort=ref('updatedAt')
+  const source='web-'+crypto.randomUUID()
+  let stream:AbortController|undefined, serial=0, debounce=0, detailSeq=0
   function ancestors(ids:string[]){
     const set=new Set<string>()
     for(let id of ids)while(id&&!set.has(id)){set.add(id);id=tags.value.get(id)?.parent||''}
@@ -43,23 +47,29 @@ export const useStore=defineStore('library',()=>{
     return state.value.properties.filter(p=>set.has(p.owner))
   }
   function display(v:Value,p:Field){
-    if(v.target)return index.value.get(v.target)?.name||'找不到对象'
+    if(v.target)return detail.value?.targets[v.target]||'找不到对象'
     return p.kind==='boolean'?(v.text==='true'?'是':'否'):v.text
   }
   function clear(){
     window.clearTimeout(timer)
-    epoch++
+    epoch++;serial++;detailSeq++
+    window.clearTimeout(debounce);stream?.abort()
+    total.value=0;next.value='';detail.value=undefined;stale.value=false;sort.value='updatedAt'
     token='';book.value=undefined;state.value=blank();picker.value=true
     page.value='items';selected.value='';filter.value='';term.value='';error.value=''
   }
-  async function request(url:string,data:object,session=''){
-    const response=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json','X-Session':session},body:JSON.stringify(data)})
+  async function request(path:string,method='GET',data?:object,revision?:number,session=token){
+    const headers:Record<string,string>={'X-Kollection-Client':source,'X-Session':session,'Content-Type':'application/json'}
+    if(revision!==undefined)headers['X-Revision']=String(revision)
+    const response=await fetch('/api/v1/'+path,{method,headers,body:data?JSON.stringify(data):undefined})
     if(response.status===204)return
     const result=await response.json().catch(()=>({}))
     if(!response.ok){
       if(response.status===403&&session===token&&session)clear()
-      throw new Error(result.message||messages[result.code]||(response.status===403?'会话已锁定，请重新打开':'请求失败，请检查输入'))
+      if(result.code==='conflict')stale.value=true
+      throw new Error(result.message||messages[result.code]||'请求失败，请检查输入')
     }
+    if(session&&token!==session)throw new Error('会话已关闭')
     return result
   }
   async function run(fn:()=>Promise<void>){
@@ -70,26 +80,104 @@ export const useStore=defineStore('library',()=>{
   function lock(){
     const old=token
     clear()
-    if(old)void request('/api',{op:'lock'},old).catch(()=>{})
+    if(old)void request('lock','POST',undefined,undefined,old).catch(()=>{})
   }
-  async function update(data:object){
-    const before=epoch
-    const next:Snapshot=await request('/api',{revision:state.value.revision,...data},token)
-    if(epoch!==before)throw new Error('会话已关闭')
-    state.value=next
-    if(!tags.value.has(selected.value))selected.value=next.tags[0]?.id||''
+  async function subscribe(session:string,signal:AbortSignal){
+    while(!signal.aborted){
+      try{
+        const r=await fetch('/api/v1/events',{headers:{'X-Session':session},signal})
+        if(signal.aborted)return
+        if(r.status===403){clear();return}
+        if(!r.ok||!r.body)throw Error()
+        const reader=r.body.pipeThrough(new TextDecoderStream()).getReader()
+        let buf=''
+        while(!signal.aborted){
+          const {value,done}=await reader.read()
+          if(done||signal.aborted)break
+          buf+=value
+          const lines=buf.split('\n')
+          buf=lines.pop()||''
+          for(const line of lines)if(line.startsWith('data: ')){
+            const msg=JSON.parse(line.slice(6))
+            if(msg&&msg.source!==source&&msg.revision>state.value.revision)stale.value=true
+          }
+        }
+      }catch{if(signal.aborted)return}
+      await new Promise(resolve=>setTimeout(resolve,3000))
+    }
+  }
+  function where(text:string,tag:string){
+    const and:object[]=[]
+    if(tag)and.push(tag==='-'?{untagged:true}:{tag,includeChildren:true})
+    if(text.trim())and.push({search:text.trim()})
+    return and.length?{and}:undefined
+  }
+  async function browse(more=false){
+    if(!token)return
+    const n=++serial
+    const data=await request('query','POST',{where:where(term.value,filter.value),limit:50,
+      cursor:more?next.value:'',orderBy:[{field:sort.value,direction:sort.value==='name'?'asc':'desc'}],
+      select:{fields:['id','name','tags','updatedAt','revision']}})
+    if(n!==serial)return
+    if(data.revision!==state.value.revision)stale.value=true
+    state.value.items=more?state.value.items.concat(data.items):data.items
+    next.value=data.nextCursor||'';total.value=data.total
+  }
+  watch([term,filter,sort],()=>{
+    window.clearTimeout(debounce)
+    if(!token||picker.value)return
+    serial++
+    next.value=''
+    debounce=window.setTimeout(()=>browse().catch(e=>{error.value=e.message}),160)
+  })
+  async function show(id:string){
+    const n=++detailSeq
+    if(!id){detail.value=undefined;return}
+    const item=await request('items/'+id)
+    if(n===detailSeq)detail.value=item
+  }
+  async function refresh(){
+    const meta=await request('schema')
+    state.value={...meta,items:[]}
+    stale.value=false
+    if(!tags.value.has(selected.value))selected.value=meta.tags[0]?.id||''
     if(filter.value!=='-'&&!tags.value.has(filter.value))filter.value=''
     window.clearTimeout(timer)
     if(book.value?.Hidden||book.value?.Encrypted)timer=window.setTimeout(lock,600000)
+    await browse()
   }
-  async function list(reveal=false):Promise<Book[]>{return request('/libraries',{Op:'list',Reveal:reveal})}
+  async function update(data:{op:string;id?:string;revision?:number;tag?:Tag;property?:object}){
+    const rev=state.value.revision
+    switch(data.op){
+      case 'starter':await request('commands','POST',{atomic:true,revision:rev,operations:starter});break
+      case 'tag':
+        if(data.tag?.id)await request('tags/'+data.tag.id,'PATCH',{name:data.tag.name},rev)
+        else await request('tags','POST',data.tag,rev)
+        break
+      case 'property':await request('properties','POST',data.property,rev);break
+      case 'deleteTag':await request('tags/'+data.id,'DELETE',undefined,rev);break
+      case 'deleteProperty':await request('properties/'+data.id,'DELETE',undefined,rev);break
+      case 'deleteItem':await request('items/'+data.id,'DELETE',undefined,data.revision);break
+      case 'read':await show('');break
+    }
+    await refresh()
+  }
+  async function save(item:Item){
+    const {id,name,tags,values,revision}=item
+    const r=await request(id?'items/'+id:'items',id?'PATCH':'POST',{name,tags,values,revision})
+    try{await refresh()}catch{stale.value=true;error.value='已保存，列表需要刷新'}
+    return r.results[0].id as string
+  }
+  async function list(reveal=false):Promise<Book[]>{return request('libraries?reveal='+reveal)}
   async function enter(b:Book,password=''){
-    const result=await request('/libraries',{Op:'open',ID:b.ID,Password:password,Reveal:b.Hidden})
+    const result=await request('libraries/'+b.ID+'/unlock?reveal='+b.Hidden,'POST',{password})
     lock()
     token=result.Token;book.value=result.Book
-    try{await update({op:'read'})}catch(e){lock();throw e}
+    try{await refresh()}catch(e){lock();throw e}
     picker.value=false
-    page.value=state.value.tags.length||state.value.items.length?'items':'tags'
+    page.value=state.value.tags.length||state.value.total?'items':'tags'
+    stream=new AbortController()
+    void subscribe(token,stream.signal)
   }
-  return {state,book,busy,error,picker,page,selected,filter,term,tags,tree,index,path,ancestors,display,fields,request,run,lock,update,list,enter}
+  return {state,book,busy,error,picker,page,selected,filter,term,tags,tree,detail,total,next,sort,stale,where,show,browse,save,path,ancestors,display,fields,request,run,lock,update,list,enter}
 })

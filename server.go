@@ -18,7 +18,7 @@ import (
     "sync"
     "time"
 
-    "github.com/xiechgui/Kollection/internal/catalog"
+    "strings"
 )
 
 //go:embed webdist
@@ -32,6 +32,7 @@ type Library struct{
     sync.Mutex
     book *Book
     sessions map[string]Session
+    streams map[chan event]string
 }
 
 func randomKey(n int)string{
@@ -47,48 +48,18 @@ func limited(r io.Reader,n int64)([]byte,error){
 func strictJSON(raw []byte,out any)error{
     d:=json.NewDecoder(bytes.NewReader(raw))
     d.DisallowUnknownFields()
+    d.UseNumber()
     if d.Decode(out)!=nil||d.Decode(new(any))!=io.EOF{return invalid}
     return nil
 }
 func(l *Library) lock(token string){
+    for ch,owner:=range l.streams{if owner==token{delete(l.streams,ch);close(ch)}}
     if s,ok:=l.sessions[token];ok{delete(l.sessions,token);s.db.Close()}
 }
 func(l *Library) expire(){
     l.Lock()
     defer l.Unlock()
     for k,s:=range l.sessions{if !time.Now().Before(s.until){l.lock(k)}}
-}
-func(l *Library) api(w http.ResponseWriter,r *http.Request){
-    if r.Method!="POST"||r.Header.Get("Origin")!="http://"+r.Host||r.Header.Get("Content-Type")!="application/json"{
-        w.WriteHeader(403)
-        return
-    }
-    var cmd catalog.Command
-    raw,e:=limited(r.Body,2<<20)
-    if e!=nil||strictJSON(raw,&cmd)!=nil{w.WriteHeader(400);return}
-    l.Lock()
-    defer l.Unlock()
-    token:=r.Header.Get("X-Session")
-    session,ok:=l.sessions[token]
-    if !ok||!time.Now().Before(session.until){
-        l.lock(token)
-        w.WriteHeader(403)
-        return
-    }
-    if cmd.Op=="lock"{l.lock(token);w.WriteHeader(204);return}
-    session.until=time.Now().Add(idle)
-    if !l.book.Hidden&&!l.book.Encrypted{session.until=time.Now().Add(24*time.Hour)}
-    l.sessions[token]=session
-    result,err:=catalog.Apply(session.db,cmd)
-    if err!=nil{
-        msg:="数据库操作失败，未提交更改"
-        var p catalog.Problem
-        if errors.As(err,&p){msg=p.Error()}
-        w.WriteHeader(409)
-        json.NewEncoder(w).Encode(map[string]string{"message":msg})
-        return
-    }
-    json.NewEncoder(w).Encode(result)
 }
 // Resolve portable storage from the executable, never the shortcut's working directory.
 func dataFolder(exe,override string)(string,error){
@@ -118,11 +89,8 @@ func main(){
   w.Header().Set("Cache-Control","no-store")
   w.Header().Set("Content-Security-Policy","default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'")
   if r.TLS==nil&&r.Host!=host{w.WriteHeader(403);return}
-  switch r.URL.Path{
-  case "/libraries":shelf.manage(w,r)
-  case "/api":w.Header().Set("Content-Type","application/json");shelf.route(w,r)
-  default:ui.ServeHTTP(w,r)
-  }
+  if strings.HasPrefix(r.URL.Path,"/api/"){shelf.v1(w,r);return}
+  ui.ServeHTTP(w,r)
  })}
  if len(os.Args)<2||os.Args[1]!="--headless"{go desktop(&server,"http://"+host,len(os.Args)<2||os.Args[1]!="--tray")}
  if e:=server.Serve(ln);e!=nil&&e!=http.ErrServerClosed{panic("server stopped")}
