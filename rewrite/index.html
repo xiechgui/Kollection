@@ -412,7 +412,7 @@ th span:hover{border-color:var(--accent)}tr:hover{background:var(--hover)}td but
 <p v-if="job.State" style="overflow-wrap:anywhere">{{job.Root}} · {{job.Kind}} · {{job.State}} · 已处理 {{job.Done}} · 失败 {{job.Failed}}</p>
 <button v-if="job.State==='运行中'" @click="work('jobPause')">暂停</button><button v-if="job.State==='已暂停'" @click="work('jobResume')">继续任务</button><small>{{tip}} 锁定后暂停，解锁后可续跑。</small>
 <div><button @click="getDup">查看重复文件</button><small v-if="checked"> 已核实 {{dup.length}} 个文件 · 各目录需分别检测</small></div><p v-for="v in dup" style="overflow-wrap:anywhere"><button class="chip" @click="view(v.Item)">#{{v.Item}}</button> {{v.Hash.slice(0,12)}} · {{size(v.Bytes)}} · {{v.Path}}</p></section>
-<section v-if="backupPanel"><h3>{{token?'私密库 · 加密备份':'普通库 · 本机备份'}}</h3><small>位置 %APPDATA%\KollectionPreview-v11\backups · 包含库内资料与封面，原视频须另行备份。</small>
+<section v-if="backupPanel"><h3>{{token?'私密库 · 加密备份':'普通库 · 本机备份'}}</h3><small>位置 %APPDATA%\KollectionPreview-v12\backups · 包含库内资料与封面，原视频须另行备份。</small>
 <div class="line"><input v-if="token" v-model="secret" type="password" autocomplete="off" placeholder="再次输入私密库密码"><button @click="backups('backup')">立即备份</button></div>
 <div class="line"><select v-model="snapshot"><option v-for="n in backupList">{{n}}</option></select><button :disabled="!snapshot" @click="backups('restore')">恢复选中备份</button></div><p>{{backupMsg}}</p></section>
 <section v-if="token&&panel" class="scanner">
@@ -432,9 +432,9 @@ th span:hover{border-color:var(--accent)}tr:hover{background:var(--hover)}td but
 <div class="line"><input v-model="patch.Key" placeholder="文本属性名"><input v-model="patch.Value" placeholder="批量属性值"><label><input type="checkbox" v-model="patch.Replace">覆盖同名文本</label></div>
 <div class="line"><input v-model="patch.Note" placeholder="追加备注"><button :disabled="busy||(!allMode&&!picked.length)">应用到所选</button></div></form></details><p role="status">{{queue}}</p></section>
 <p v-if="!auth&&!edit" class="error" role="alert">{{msg}}</p>
-<div v-if="faces" class="faces"><button v-for="i in rows.filter(x=>x.Private)" @click="view(i.ID)"><img v-if="covers[keyOf(i)]" :src="covers[keyOf(i)]" alt="头像"><b v-else>{{i.Title.slice(0,1)}}</b><span>{{i.Title}}</span><small>{{actors.find(a=>a.ID===i.ID)?.Count||0}} 部作品</small></button></div><div v-else-if="grid" class="sheet"><table :style="{width:widths.reduce((a,b)=>a+b,0)+'px'}"><colgroup><col v-for="w in widths" :style="{width:w+'px'}"></colgroup>
-<thead><tr><th tabindex="0" @keydown.enter="order(k)" v-for="(name,k) in cols" @click="order(k)">{{name}}{{sort===k?(asc?' ↑':' ↓'):''}}<span @click.stop @pointerdown.prevent="resizeCol($event,k)"></span></th></tr></thead>
-<tbody><tr v-for="i in rows"><td><input v-if="bulk&&i.Private" type="checkbox" v-model="picked" :value="i.ID">{{i.Private?'私':'普'}} #{{i.ID}}</td><td :title="i.Title"><span v-if="bin">{{i.Title}}</span><button v-else @click="openItem(i)">{{i.Title}}</button></td><td :title="i.Tags">{{i.Tags}}</td><td>{{i.Profile.Rating||'—'}}</td><td>{{i.Videos.length+(i.PictureBytes?1:0)+(i.Assets?.length||0)}}</td><td>{{size(i.Videos.reduce((a,v)=>a+v.Bytes,0)+(i.PictureBytes||0)+storedBytes(i))}}</td></tr></tbody></table></div>
+<div v-if="faces" class="faces"><button v-for="i in rows.filter(x=>x.Private)" @click="view(i.ID)"><img v-if="covers[keyOf(i)]" :src="covers[keyOf(i)]" alt="头像"><b v-else>{{i.Title.slice(0,1)}}</b><span>{{i.Title}}</span><small>{{actors.find(a=>a.ID===i.ID)?.Count||0}} 部作品</small></button></div><div v-else-if="grid" class="sheet"><table :style="{width:widths.reduce((a,b)=>a+b,0)+customColumns.length*160+'px'}"><colgroup><col v-for="w in widths" :style="{width:w+'px'}"><col v-for="n in customColumns" style="width:160px"></colgroup>
+<thead><tr><th tabindex="0" @keydown.enter="order(k)" v-for="(name,k) in cols" @click="order(k)">{{name}}{{sort===k?(asc?' ↑':' ↓'):''}}<span @click.stop @pointerdown.prevent="resizeCol($event,k)"></span></th><th v-for="n in customColumns">{{n}}</th></tr></thead>
+<tbody><tr v-for="i in rows"><td><input v-if="bulk&&i.Private" type="checkbox" v-model="picked" :value="i.ID">{{i.Private?'私':'普'}} #{{i.ID}}</td><td :title="i.Title"><span v-if="bin">{{i.Title}}</span><button v-else @click="openItem(i)">{{i.Title}}</button></td><td :title="i.Tags">{{i.Tags}}</td><td>{{i.Profile.Rating||'—'}}</td><td>{{i.Videos.length+(i.PictureBytes?1:0)+(i.Assets?.length||0)}}</td><td>{{size(i.Videos.reduce((a,v)=>a+v.Bytes,0)+(i.PictureBytes||0)+storedBytes(i))}}</td><td v-for="n in customColumns" :title="columnValue(i,n)">{{columnValue(i,n)}}</td></tr></tbody></table></div>
 <div v-else-if="tiles" class="mosaic">
 <article v-for="i in rows" :key="keyOf(i)" :class="{prose:i.Display?.Layout==='正文',album:i.Display?.Layout==='图集'}">
 <button class="tile" @click="openItem(i)">
@@ -519,7 +519,13 @@ th span:hover{border-color:var(--accent)}tr:hover{background:var(--hover)}td but
 </div><div>
 <div class="captionLine"><b class="dataTitle">{{ownerPath||'选择标签'}}</b><button class="plain removeRule" :disabled="!knownOwner||protectedTag||ruleBusy" @click="changeRule('dropTag')">删除标签</button></div>
 <small>{{knownOwner?(schemaData.Counts?.[ownerPath]||0)+' 个关联条目，含子标签和回收站':'输入路径后新建标签'}}</small>
-<div class="segments"><button v-for="tab in ['属性','关系','关系属性']" :aria-pressed="ruleTab===tab" @click="ruleTab=tab;resetRule()">{{tab}}</button></div>
+<div class="segments"><button v-for="tab in ['属性','关系','关系属性','视图']" :aria-pressed="ruleTab===tab" @click="ruleTab=tab;resetRule()">{{tab}}</button></div>
+<div v-if="ruleTab==='视图'">
+<p class="ruleEmpty">选择要展示的属性，再用箭头调整顺序。子标签继承最近的视图。留空使用默认展示。</p>
+<div class="line"><button v-for="(label,k) in viewLabels" :aria-pressed="viewKey===k" class="chip" @click="viewKey=k">{{label}}</button></div>
+<div class="ruleList"><div v-for="x in viewOptions" class="ruleRow"><label class="check"><input type="checkbox" v-model="viewDraft[viewKey]" :value="x.Name">{{x.Name}} <small>{{x.Kind}}</small></label></div></div>
+<small v-if="!viewOptions.length">先添加标签属性。</small></div>
+<template v-else>
 <label v-if="ruleTab==='关系属性'">所属关系<select v-model="ownerRole" @change="resetRule()"><option value="">请选择</option><option v-for="r in schemaRoles(ownerPath)">{{r.Role}}</option></select></label>
 <div class="captionLine"><small>{{shownRules.length}} 项{{ruleTab}}</small><button type="button" class="plain" @click="newDefinition">＋ 新增{{ruleTab}}</button></div>
 <div class="ruleList"><div v-for="x in shownRules" class="ruleRow">
@@ -529,8 +535,16 @@ th span:hover{border-color:var(--accent)}tr:hover{background:var(--hover)}td but
 <button v-if="x.Path&&x.Path!==ownerPath" class="icon" title="转到来源标签" @click="choosePath(x.Path)">↗</button>
 <button v-else-if="!x.Managed&&x.Role!=='所属收藏'" class="icon removeRule" aria-label="解除定义" :title="'解除 '+(x.Name||x.Role)" :disabled="ruleBusy" @click="changeRule(x.Name?'dropProperty':'dropRole',x)">×</button></div></div>
 <p class="ruleEmpty" v-if="!shownRules.length">{{ruleTab==='关系属性'&&!ownerRole?'先到「关系」添加关联，再为每次关联配置属性。':'暂无'+ruleTab+'。可新建定义，也可以输入已有名称来复用。'}}</p>
-</div>
-<form class="ruleEdit" autocomplete="off" @submit.prevent="changeRule(ruleTab==='关系'?'defineRole':'defineProperty')">
+</template></div>
+<div v-if="ruleTab==='视图'" class="ruleEdit">
+<div class="captionLine"><b>{{viewLabels[viewKey]}} · 展示顺序</b><small>{{viewDraft[viewKey].length}} / 20</small></div>
+<p v-if="!viewDraft[viewKey].length" class="inspectNote">使用默认展示</p>
+<div v-for="(name,j) in viewDraft[viewKey]" class="ruleRow"><span class="grow">{{name}}</span>
+<button class="icon" :disabled="!j" @click="shiftView(j,-1)" aria-label="上移">↑</button>
+<button class="icon" :disabled="j===viewDraft[viewKey].length-1" @click="shiftView(j,1)" aria-label="下移">↓</button>
+<button class="icon" @click="viewDraft[viewKey].splice(j,1)" aria-label="移除展示字段">×</button></div>
+<footer><button @click="storeView(true)" :disabled="!schemaData.Views?.[ownerPath]||ruleBusy">恢复继承</button><button class="primary" :disabled="!knownOwner||ruleBusy" @click="storeView(false)">保存视图</button></footer></div>
+<form v-else class="ruleEdit" autocomplete="off" @submit.prevent="changeRule(ruleTab==='关系'?'defineRole':'defineProperty')">
 <div class="captionLine"><b>{{config.Managed?'内置':config.Path&&config.Path!==ownerPath?'继承':'配置'}}{{ruleTab}}</b><button type="button" class="plain" @click="resetRule()">清空表单</button></div>
 <p class="inspectNote" v-if="config.Managed">{{config.ReadOnly?(config.Name==='观看记录'?'通过详情页的「记录观看」自动追加，按时间保存。':'从文件和分析结果自动读取，文件变化后会重新计算。'):'可在收藏编辑器或详情页修改此值。个人评分范围为 1 至 5 星。'}}</p>
 <p class="inspectNote" v-else-if="ruleTab==='关系属性'&&ownerRole">同名关系共享定义。修改将应用于所有「{{ownerRole}}」关系。</p>
@@ -699,8 +713,8 @@ th span:hover{border-color:var(--accent)}tr:hover{background:var(--hover)}td but
 <button class="localonly" @click="personal()">保存偏好</button><button v-if="isVideo(detail)" class="localonly" @click="personal('watch')">记录观看</button></div>
 <details v-if="detail.Profile.History?.length"><summary>观看记录（最近 50 次）</summary><p v-for="s in detail.Profile.History">{{s}}</p></details>
 <div class="line" v-if="detail.Private&&!remote&&detail.Tags.includes('人物/演员')"><input placeholder="演员别名，用逗号分隔" autocomplete="off" v-model="aliases"><button class="localonly" @click="manage('aliases')">保存别名</button></div>
-<details v-if="detail.Private&&!remote"><summary>合并重复收藏</summary><div class="line"><input type="number" min="1" v-model="other" placeholder="待移除的私密编号"><button class="localonly" @click="manage('merge')">核对合并</button></div></details><small class="error">{{detailMsg}}</small><p v-for="a in extraFields(detail)"><small>{{a.Name}}</small>　{{a.Value}}</p>
-<div v-if="detail.Derived?.length" class="fileFacts"><h3>文件属性</h3><dl><div v-for="f in detail.Derived"><dt>{{f.Name}}</dt><dd>{{f.Value}}</dd></div></dl></div>
+<details v-if="detail.Private&&!remote"><summary>合并重复收藏</summary><div class="line"><input type="number" min="1" v-model="other" placeholder="待移除的私密编号"><button class="localonly" @click="manage('merge')">核对合并</button></div></details><small class="error">{{detailMsg}}</small><p v-for="a in extraFields(detail,'Detail')"><small>{{a.Name}}</small>　{{a.Value}}</p>
+<div v-if="detail.Derived?.length&&!detail.View?.Detail?.length" class="fileFacts"><h3>文件属性</h3><dl><div v-for="f in detail.Derived"><dt>{{f.Name}}</dt><dd>{{f.Value}}</dd></div></dl></div>
 <div v-for="l in detail.Links"><button class="chip" @click="view(l.Target)">{{l.Role}} · {{l.Title}}</button> <small>{{describeEdge(l)}}</small></div>
 <div v-for="v in detail.Videos" class="filebox"><b>{{size(v.Bytes)}}</b> {{v.Info?describe(v.Info):'未分析'}}<p>{{v.Path}}</p><img v-if="frames[v.ID]" :src="frames[v.ID]" alt="视频截图"><div class="line"><input type="number" min="0" step="1" v-if="!remote" placeholder="秒数，默认 1/4 处" v-model="seconds[v.ID]"><button class="localonly" :disabled="v.Offline||v.Missing" @click="frame(v,'capture')">截取预览</button><button class="localonly" v-if="frames[v.ID]" @click="frame(v,'poster')">设为封面</button></div><button class="localonly mini" @click="variant(v)">{{v.Label||'设置版本'}}</button><button class="localonly mini" :disabled="v.Offline||v.Missing" @click="launch(v,'play')">播放</button><button class="localonly mini" :disabled="v.Offline||v.Missing" @click="launch(v,'locate')">所在目录</button></div>
 <h3 v-if="incoming.some(x=>x.Role==='文件资源')">文件资源</h3>
@@ -841,7 +855,15 @@ function identify(value){
 }
 function sourceOf(i){return sourceURL(i.Fields?.find(a=>a.Name==='来源链接')?.Value||'')}
 function platformOf(i){return i.Fields?.find(a=>a.Name==='平台')?.Value||identify(sourceOf(i))?.platform||''}
-function extraFields(i){return i.Fields.filter(f=>f.Name!=='来源链接'&&!(f.Name==='平台'&&sourceOf(i)))}
+function viewFields(i,key){
+ const all=[...(i.Fields||[]),...(i.Derived||[])]
+ return (i.View?.[key]||[]).flatMap(n=>all.filter(f=>f.Name===n))
+}
+
+function columnValue(i,n){return viewFields(i,'Columns').filter(f=>f.Name===n).map(f=>f.Value).join('、')||'—'}
+function extraFields(i,key='Card'){
+ if(i.View?.[key]?.length)return viewFields(i,key)
+ return i.Fields.filter(f=>f.Name!=='来源链接'&&!(f.Name==='平台'&&sourceOf(i)))}
 function keyOf(i){return (i.Private?'private:':'public:')+i.ID}
 function isVideo(i){return !!i.Videos?.length||['网络视频','影片'].includes(category(i))}
 function isPerson(i){return /(^|\s)人物(\/|\s|$)/.test(i.Tags)}
@@ -1370,6 +1392,32 @@ async function changeDesign(remove){
 const emptyCatalog=()=>({Paths:[],Props:[],Relations:[]})
 const blankRule=()=>({Name:'',Kind:'文本',Mode:'单值',Position:0,Initial:'',Section:'',Caption:'',Choices:'',Required:false,Role:'',TargetTag:'',Inverse:'',Multiple:false})
 const manager=ref(false),schemaData=ref(emptyCatalog()),ownerPath=ref(''),ownerRole=ref(''),ruleTab=ref('属性'),config=ref(blankRule()),ruleMessage=ref(''),ruleBusy=ref(false)
+const customColumns=Vue.computed(()=>[...new Set(rows.value.flatMap(i=>i.View?.Columns||[]))])
+const viewLabels={Card:'卡片',Detail:'详情',Columns:'表格'},viewKey=ref('Card')
+const viewDraft=ref({Card:[],Detail:[],Columns:[]})
+const viewOptions=Vue.computed(()=>fieldRules(ownerPath.value).filter(x=>x.Name!=='观看记录'))
+function loadView(){
+ const profiles=schemaData.value.Views||{}
+ const source=Object.keys(profiles).filter(p=>hasPath(ownerPath.value,p)).sort((a,b)=>b.length-a.length)[0]
+ const src=profiles[source]||{}
+ viewDraft.value=Object.fromEntries(Object.keys(viewLabels).map(k=>[k,[...(src[k]||[])].filter(n=>viewOptions.value.some(x=>x.Name===n))]))
+}
+function shiftView(j,d){
+ const a=viewDraft.value[viewKey.value];a.splice(j+d,0,a.splice(j,1)[0])
+}
+async function storeView(clear){
+ if(ruleBusy.value)return
+ const n=++ruleNo,Tag=ownerPath.value,View=clear?null:JSON.parse(JSON.stringify(viewDraft.value))
+ ruleBusy.value=true
+ try{
+  await api('saveView',{Public:!token.value,Tag,View})
+  if(n!==ruleNo)return
+  const prefs=schemaData.value.Views??={}
+  if(clear)delete prefs[Tag];else prefs[Tag]=View
+  loadView();ruleMessage.value='视图已更新';refresh()
+ }catch{if(n===ruleNo)ruleMessage.value='请检查字段归属，每组最多 20 个字段。'}
+ finally{if(n===ruleNo)ruleBusy.value=false}
+}
 const conversion=ref(null)
 function convertField(){
  const c=conversion.value
@@ -1434,6 +1482,7 @@ function schemaRoles(tags){
 const shownRules=Vue.computed(()=>ruleTab.value==='关系'?schemaData.value.Relations.filter(x=>hasPath(ownerPath.value,x.Path)):
  schemaData.value.Props.filter(x=>ruleTab.value==='关系属性'?ownerRole.value&&x.Role===ownerRole.value:hasPath(ownerPath.value,x.Path)))
 function resetRule(){
+ viewKey.value='Card';loadView()
  conversion.value=null
  destination.value=''
  config.value=blankRule();ruleMessage.value=''
@@ -1780,6 +1829,6 @@ Vue.watch([auth,edit,detail,menu],()=>Vue.nextTick(()=>{
  addEventListener('keydown',e=>{if((e.ctrlKey&&e.shiftKey&&e.code==='KeyL')||(e.altKey&&e.code==='KeyK')){e.preventDefault();if(token.value||auth.value)lock();else{clear();auth.value=true}}})
  addEventListener('pagehide',()=>{const t=token.value;reset();if(t)api('lock',{},t).catch(()=>{})})
  addEventListener('pageshow',()=>refresh());refresh()
- return {logicRows,newClause,switchClause,validateTree,conversion,convertField,destination,movePath,reshape,schemaQuery,filteredPaths,knownOwner,protectedTag,sharedRule,choosePath,makeChild,newDefinition,openRoleFields,browseFiles,manager,ownerPath,ownerRole,config,ruleMessage,ruleBusy,ruleTab,schemaData,openManager,closeManager,changeRule,shownRules,resetRule,schemaRoles,editRule,reuseRule,definition,availableFields,addDefined,describeEdge,files,fileDirty,fileWarning,localPath,pathMode,previews,player,assetMessage,assetLoading,picturesOf,storedBytes,appendFiles,referenceFile,moveFile,stopPlayer,playAsset,stepAsset,designs,design,designError,designBusy,customID,manageDesign,selectDesign,saveDesign:()=>changeDesign(false),removeDesign:()=>changeDesign(true),picturePreview,category,isPerson,isVideo,symbol,artPaths,sourceOf,platformOf,extraFields,keyOf,typeGroups,preset,urlDraft,parsed,sourceChanged,switchType,startType,hints,suggestField,asText,picture,busyImage,imageName,fileError,loadFile,role,targetQuery,targetList,findLinks,linkTo,tiles,chooseGallery,original,showOriginal,openItem,saving,criteria,menu,tagQuery,visibleTags,actorName,badges,discardFilter,searchBox,dense,density,runSearch,clearSearch,jump,mode,home,byTag,utility,dismissAuth,remote,tapLogo,delayed,bin,undo,recycle,revert,toggleBin,rules,rule,frame,frames,seconds,faces,actorsView,avatar,grid,cols,widths,sort,asc,order,resizeCol,dark,palette,stats,statsView,plugins,showSources,sources,personal,dup,checked,getDup,variant,drives,allMode,hub,job,jobRoot,jobKind,tip,work,openHub,backups,backupPanel,backupList,snapshot,secret,backupMsg,clearBackup,batch,patch,launch,aliases,other,manage,detailMsg,detail,incoming,trail,view,closeDetail,picked,bulk,source,queue,cancelled,failed,selectPage,scrape,advanced,pending,active,applyFilters,resetFilters,product,wall,expanded,cover,covers,coverMessage,provider,metadata,feedback,actors,actor,personSearch,cast,selectActor,suggest,analyze,describe,stop,progress,analyzing,scan,size,roots,panel,root,busy,report,begin,clear,filter,tag,paths,total,offset,q,rows,draft,edit,pw,auth,token,msg,add,refresh,lock,unlock}
+ return {viewDraft,viewOptions,viewLabels,viewKey,shiftView,storeView,customColumns,columnValue,logicRows,newClause,switchClause,validateTree,conversion,convertField,destination,movePath,reshape,schemaQuery,filteredPaths,knownOwner,protectedTag,sharedRule,choosePath,makeChild,newDefinition,openRoleFields,browseFiles,manager,ownerPath,ownerRole,config,ruleMessage,ruleBusy,ruleTab,schemaData,openManager,closeManager,changeRule,shownRules,resetRule,schemaRoles,editRule,reuseRule,definition,availableFields,addDefined,describeEdge,files,fileDirty,fileWarning,localPath,pathMode,previews,player,assetMessage,assetLoading,picturesOf,storedBytes,appendFiles,referenceFile,moveFile,stopPlayer,playAsset,stepAsset,designs,design,designError,designBusy,customID,manageDesign,selectDesign,saveDesign:()=>changeDesign(false),removeDesign:()=>changeDesign(true),picturePreview,category,isPerson,isVideo,symbol,artPaths,sourceOf,platformOf,extraFields,keyOf,typeGroups,preset,urlDraft,parsed,sourceChanged,switchType,startType,hints,suggestField,asText,picture,busyImage,imageName,fileError,loadFile,role,targetQuery,targetList,findLinks,linkTo,tiles,chooseGallery,original,showOriginal,openItem,saving,criteria,menu,tagQuery,visibleTags,actorName,badges,discardFilter,searchBox,dense,density,runSearch,clearSearch,jump,mode,home,byTag,utility,dismissAuth,remote,tapLogo,delayed,bin,undo,recycle,revert,toggleBin,rules,rule,frame,frames,seconds,faces,actorsView,avatar,grid,cols,widths,sort,asc,order,resizeCol,dark,palette,stats,statsView,plugins,showSources,sources,personal,dup,checked,getDup,variant,drives,allMode,hub,job,jobRoot,jobKind,tip,work,openHub,backups,backupPanel,backupList,snapshot,secret,backupMsg,clearBackup,batch,patch,launch,aliases,other,manage,detailMsg,detail,incoming,trail,view,closeDetail,picked,bulk,source,queue,cancelled,failed,selectPage,scrape,advanced,pending,active,applyFilters,resetFilters,product,wall,expanded,cover,covers,coverMessage,provider,metadata,feedback,actors,actor,personSearch,cast,selectActor,suggest,analyze,describe,stop,progress,analyzing,scan,size,roots,panel,root,busy,report,begin,clear,filter,tag,paths,total,offset,q,rows,draft,edit,pw,auth,token,msg,add,refresh,lock,unlock}
 }}).mount('#app')
 </script></html>

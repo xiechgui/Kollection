@@ -136,6 +136,7 @@ func refactor(db *sql.DB,c Change)(Report,error){
  tx,e:=db.Begin();if e!=nil{return r,e};defer tx.Rollback()
  if c.Kind=="property"{e=c.property(tx,&r)}else{e=c.move(tx,&r)}
  if e!=nil{return r,e}
+ if e=c.updateViews(tx);e!=nil{return r,e}
  if e=c.dependencies(tx,&r);e!=nil{return r,e}
  if c.Apply{e=tx.Commit()}
  return r,e

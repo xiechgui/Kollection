@@ -39,7 +39,7 @@ func applyRule(tx *sql.Tx,op string,r Rule)error{
   _,e=tx.Exec("DELETE FROM tag_roles WHERE path=? AND role=?",r.Path,r.Role)
  case "dropTag":
   if r.Path==""||exists(tx,"SELECT 1 FROM tag_defs WHERE parent=(SELECT id FROM tag_defs WHERE path=?)",r.Path)||exists(tx,"SELECT 1 FROM role_defs WHERE target_tag=?",r.Path){return invalid}
-  for _,q:=range []string{"DELETE FROM bindings WHERE path=?","DELETE FROM tag_roles WHERE path=?","DELETE FROM tag_defs WHERE path=?"}{
+  for _,q:=range []string{"DELETE FROM tag_views WHERE path=?","DELETE FROM bindings WHERE path=?","DELETE FROM tag_roles WHERE path=?","DELETE FROM tag_defs WHERE path=?"}{
    if _,e=tx.Exec(q,r.Path);e!=nil{return e}
   }
  default:return invalid

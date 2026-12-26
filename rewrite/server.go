@@ -38,6 +38,7 @@ type Library struct{
 }
 type Personal struct{Rating int;Favorite bool;State string;History []string}
 type Item struct{
+ View *TagView
  Derived []Field
  Storage string
  Display *Presentation
@@ -56,6 +57,7 @@ type Item struct{
  Private bool
 }
 type Request struct{
+ View *TagView
  Change Change
  Rule Rule
  Template *Blueprint
@@ -181,6 +183,10 @@ func(l *Library) api(w http.ResponseWriter,r *http.Request){
  var scoped *sql.DB
  if req.Public{scoped=l.public}else if ok{scoped=s.db}
  switch req.Op{
+ case "saveView":
+  if scoped==nil{fail();return}
+  if e:=saveView(scoped,req.Tag,req.View);e!=nil{w.WriteHeader(409);return}
+  w.WriteHeader(204);return
  case "refactor":
   if scoped==nil{fail();return}
   report,e:=refactor(scoped,req.Change);if e!=nil{w.WriteHeader(409);return}

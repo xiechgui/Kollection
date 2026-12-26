@@ -184,7 +184,9 @@ func collect(db *sql.DB,private bool,r Request,out *Result)error{
  keys:=[]string{"i.id","i.title COLLATE NOCASE","i.tags","coalesce((SELECT CAST(value AS INTEGER) FROM fields WHERE item=i.id AND name='个人评分'),0)","(SELECT count(*) FROM videos WHERE item=i.id)+EXISTS(SELECT 1 FROM pictures WHERE item=coalesce((SELECT source FROM file_nodes WHERE file=i.id AND kind='原图'),i.id))+(SELECT count(*) FROM assets WHERE (item=i.id OR id=(SELECT source FROM file_nodes WHERE file=i.id AND kind='附件')))","coalesce((SELECT sum(bytes) FROM videos WHERE item=i.id),0)+coalesce((SELECT length(original) FROM pictures WHERE item=coalesce((SELECT source FROM file_nodes WHERE file=i.id AND kind='原图'),i.id)),0)+coalesce((SELECT sum(length(data)) FROM assets WHERE (item=i.id OR id=(SELECT source FROM file_nodes WHERE file=i.id AND kind='附件'))),0)"}
  if r.Sort<0||r.Sort>=len(keys){return invalid}
  order:=keys[r.Sort];if !r.Asc{order+=" DESC"}
- rows,e=db.Query(`SELECT i.id,i.rev,i.title,i.tags,i.note,coalesce((SELECT kind FROM file_nodes WHERE file=i.id),''),coalesce((SELECT body FROM presentation WHERE item=i.id),'null'),
+ rows,e=db.Query(`SELECT i.id,i.rev,i.title,i.tags,i.note,
+ coalesce((SELECT w.body FROM membership m JOIN tag_views w ON w.path=m.path WHERE m.item=i.id ORDER BY length(m.path)-length(replace(m.path,'/','')) DESC,m.path LIMIT 1),'null'),
+ coalesce((SELECT kind FROM file_nodes WHERE file=i.id),''),coalesce((SELECT body FROM presentation WHERE item=i.id),'null'),
  (SELECT json_group_array(json_object('ID',id,'Name',name,'Path',path,'Mime',mime,'Bytes',bytes)) FROM (SELECT id,name,path,mime,coalesce(length(data),0) AS bytes FROM assets WHERE (item=i.id OR id=(SELECT source FROM file_nodes WHERE file=i.id AND kind='附件')) ORDER BY pos,id)),
  coalesce((SELECT CAST(value AS INTEGER) FROM fields WHERE item=i.id AND name='个人评分'),0),coalesce((SELECT value FROM fields WHERE item=i.id AND name='观看状态'),''),EXISTS(SELECT 1 FROM fields WHERE item=i.id AND name='星标' AND value='是'),
  (SELECT json_group_array(stamp) FROM (SELECT value AS stamp FROM fields WHERE item=i.id AND name='观看记录' ORDER BY rowid DESC LIMIT 50)),EXISTS(SELECT 1 FROM artwork WHERE item=i.id),coalesce((SELECT length(original) FROM pictures WHERE item=coalesce((SELECT source FROM file_nodes WHERE file=i.id AND kind='原图'),i.id)),0),
@@ -195,9 +197,9 @@ func collect(db *sql.DB,private bool,r Request,out *Result)error{
  if e!=nil{return e};defer rows.Close()
  for rows.Next(){
   i:=Item{Private:private};var a,b,v,hist,display,assets string
-  var derived string
-  if e=rows.Scan(&i.ID,&i.Rev,&i.Title,&i.Tags,&i.Note,&i.Storage,&display,&assets,&i.Profile.Rating,&i.Profile.State,&i.Profile.Favorite,&hist,&i.HasCover,&i.PictureBytes,&v,&a,&derived,&b);e!=nil{return e}
-  if json.Unmarshal([]byte(derived),&i.Derived)!=nil||json.Unmarshal([]byte(assets),&i.Assets)!=nil||json.Unmarshal([]byte(display),&i.Display)!=nil||json.Unmarshal([]byte(hist),&i.Profile.History)!=nil||json.Unmarshal([]byte(v),&i.Videos)!=nil||json.Unmarshal([]byte(a),&i.Fields)!=nil||json.Unmarshal([]byte(b),&i.Links)!=nil{return invalid}
+  var derived,prefs string
+  if e=rows.Scan(&i.ID,&i.Rev,&i.Title,&i.Tags,&i.Note,&prefs,&i.Storage,&display,&assets,&i.Profile.Rating,&i.Profile.State,&i.Profile.Favorite,&hist,&i.HasCover,&i.PictureBytes,&v,&a,&derived,&b);e!=nil{return e}
+  if json.Unmarshal([]byte(prefs),&i.View)!=nil||json.Unmarshal([]byte(derived),&i.Derived)!=nil||json.Unmarshal([]byte(assets),&i.Assets)!=nil||json.Unmarshal([]byte(display),&i.Display)!=nil||json.Unmarshal([]byte(hist),&i.Profile.History)!=nil||json.Unmarshal([]byte(v),&i.Videos)!=nil||json.Unmarshal([]byte(a),&i.Fields)!=nil||json.Unmarshal([]byte(b),&i.Links)!=nil{return invalid}
   out.Items=append(out.Items,i)
  }
  return rows.Err()

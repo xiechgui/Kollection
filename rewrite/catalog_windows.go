@@ -28,6 +28,7 @@ type Rule struct{
  Position int
 }
 type Catalog struct{
+ Views map[string]TagView
  Counts map[string]int
  Paths []string
  Props,Relations []Rule
@@ -111,7 +112,8 @@ func seedCatalog(tx *sql.Tx)error{
  return nil
 }
 func catalog(db *sql.DB)(Catalog,error){
- c:=Catalog{map[string]int{},[]string{},[]Rule{},[]Rule{}}
+ prefs,err:=views(db);if err!=nil{return Catalog{},err}
+ c:=Catalog{prefs,map[string]int{},[]string{},[]Rule{},[]Rule{}}
  rows,e:=db.Query("SELECT path,(SELECT count(*) FROM membership m WHERE m.path=d.path) FROM tag_defs d ORDER BY path");if e!=nil{return c,e}
  for rows.Next(){var s string;var n int;if e=rows.Scan(&s,&n);e!=nil{rows.Close();return c,e};c.Counts[s]=n;c.Paths=append(c.Paths,s)}
  rows.Close();if rows.Err()!=nil{return c,rows.Err()}
