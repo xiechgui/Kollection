@@ -17,6 +17,7 @@ func call(t *testing.T,s *Shelf,token,method,path,raw string,status int,revision
     r.Header.Set("X-Kollection-Client","integration-test")
     r.Header.Set("X-Session",token)
     if len(revision)>0{r.Header.Set("X-Revision",revision[0])}
+    if strings.HasPrefix(path,"libraries"){r.Header.Set("X-Desktop-Key",s.desktopKey)}
     w:=httptest.NewRecorder()
     s.v1(w,r)
     if w.Code!=status{t.Fatalf("%s %s got %d want %d %s",method,path,w.Code,status,w.Body.String())}

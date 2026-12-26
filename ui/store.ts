@@ -19,6 +19,11 @@ export interface Detail extends Item {targets:Record<string,string>; incoming:{i
 interface Snapshot {total:number; counts:Record<string,number>; revision:number; tags:Tag[]; properties:Field[]; items:Item[]}
 export function blank():Snapshot {return {total:0,counts:{},revision:0,tags:[],properties:[],items:[]}}
 export function fresh():Item {return {id:'',name:'',tags:[],values:{},revision:0,updatedAt:'',createdAt:''}}
+const bootstrap=new URLSearchParams(location.hash.slice(1)).get('desktop')
+if(bootstrap){
+  sessionStorage.setItem('kollection.desktop',bootstrap)
+  history.replaceState(null,'',location.pathname+location.search)
+}
 const messages:Record<string,string>={password:'密码错误或无法打开库',duplicate:'库名已存在',invalid:'请检查输入和密码长度',busy:'库不可用'}
 export const useStore=defineStore('library',()=>{
   const state=ref(blank()),book=ref<Book>(),busy=ref(false),error=ref(''),picker=ref(false)
@@ -60,11 +65,16 @@ export const useStore=defineStore('library',()=>{
   }
   async function request(path:string,method='GET',data?:object,revision?:number,session=token){
     const headers:Record<string,string>={'X-Kollection-Client':source,'X-Session':session,'Content-Type':'application/json'}
+    if(path.startsWith('libraries')){
+      headers['X-Desktop-Key']=sessionStorage.getItem('kollection.desktop')||''
+      delete headers['X-Session']
+    }
     if(revision!==undefined)headers['X-Revision']=String(revision)
     const response=await fetch('/api/v1/'+path,{method,headers,body:data?JSON.stringify(data):undefined})
     if(response.status===204)return
     const result=await response.json().catch(()=>({}))
     if(!response.ok){
+      if(response.status===403&&result.code==='forbidden'&&path.startsWith('libraries'))throw new Error('请从拾藏托盘图标重新打开管理页')
       if(response.status===403&&session===token&&session)clear()
       if(result.code==='conflict')stale.value=true
       throw new Error(result.message||messages[result.code]||'请求失败，请检查输入')

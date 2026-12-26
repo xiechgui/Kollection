@@ -2,6 +2,7 @@ package main
 
 import (
     "bytes"
+    "crypto/subtle"
     _ "embed"
     "io"
     "database/sql"
@@ -48,13 +49,18 @@ func body(r *http.Request,out any)error{
 
 func(s *Shelf) v1(w http.ResponseWriter,r *http.Request){
     origin:=r.Header.Get("Origin")
-    if origin!=""&&origin!="http://"+r.Host||origin==""&&r.Header.Get("X-Kollection-Client")==""&&r.Header.Get("X-Session")==""{
+    if origin!=""&&origin!="http://"+r.Host{
         problem(w,forbidden);return
     }
     path,ok:=strings.CutPrefix(r.URL.Path,"/api/v1/")
     if !ok{problem(w,c.Missing);return}
     if path=="openapi.json"&&r.Method=="GET"{reply(w,200,json.RawMessage(spec));return}
     if path=="libraries"||strings.HasPrefix(path,"libraries/"){
+        desktop:=r.Header.Get("X-Desktop-Key")
+        if desktop==""||subtle.ConstantTimeCompare([]byte(desktop),[]byte(s.desktopKey))!=1||
+            r.Header.Get("Authorization")!=""||r.Header.Get("X-Session")!=""{
+            problem(w,forbidden);return
+        }
         s.manage(w,r,path)
         return
     }
@@ -64,6 +70,11 @@ func(s *Shelf) v1(w http.ResponseWriter,r *http.Request){
         r.Body=io.NopCloser(bytes.NewReader(raw))
     }
     token:=r.Header.Get("X-Session")
+    auth:=r.Header.Get("Authorization")
+    if auth!=""{
+        if token!=""||!strings.HasPrefix(auth,"Bearer "){problem(w,forbidden);return}
+        token=strings.TrimPrefix(auth,"Bearer ")
+    }
     id,_,ok:=strings.Cut(token,".")
     s.Lock()
     b:=s.find(id)
@@ -71,27 +82,42 @@ func(s *Shelf) v1(w http.ResponseWriter,r *http.Request){
     if !ok||b==nil{problem(w,forbidden);return}
     l:=b.app
     l.Lock()
-    sess,ok:=l.sessions[token]
-    if !ok||!time.Now().Before(sess.until){
-        l.lock(token)
+    sess,g,ok:=l.access(token)
+    if !ok||(auth!="")!=(g!=nil){
+        if !ok{if g!=nil{l.revoke(token)}else{l.lock(token)}}
         l.Unlock()
         problem(w,forbidden);return
     }
     if path=="events"&&r.Method=="GET"{
-        l.listen(w,r,token)
+        if !g.may("events.subscribe"){l.Unlock();problem(w,forbidden);return}
+        l.listen(w,r,token,sess)
         return
     }
     if path=="lock"&&r.Method=="POST"{
+        if g!=nil{l.Unlock();problem(w,forbidden);return}
         l.lock(token)
         l.Unlock()
         reply(w,204,nil);return
     }
-    sess.until=time.Now().Add(idle)
-    if !b.Encrypted&&!b.Hidden{sess.until=time.Now().Add(24*time.Hour)}
-    l.sessions[token]=sess
-    result,err:=resource(sess.db,r,path)
+    if g==nil{
+        sess.until=time.Now().Add(idle)
+        if !b.Encrypted&&!b.Hidden{sess.until=time.Now().Add(24*time.Hour)}
+        l.sessions[token]=sess
+    }
+    var result any
+    var err error
+    switch {
+    case path=="credentials"||strings.HasPrefix(path,"credentials/"):
+        if g!=nil{err=forbidden}else{result,err=l.credentials(r,token,path)}
+    default:
+        result,err=resource(sess.db,r,path,g)
+    }
     if err==nil{
-        if receipt,ok:=result.(*c.Receipt);ok{l.publish(receipt,r.Header.Get("X-Kollection-Client"))}
+        if receipt,ok:=result.(*c.Receipt);ok{
+            source:=r.Header.Get("X-Kollection-Client")
+            if g!=nil{source="plugin:"+g.ID}
+            l.publish(receipt,source)
+        }
     }
     l.Unlock()
     if err!=nil{problem(w,err);return}
@@ -127,11 +153,13 @@ func(s *Shelf) manage(w http.ResponseWriter,r *http.Request,path string){
     reply(w,200,result)
 }
 
-func resource(db *sql.DB,r *http.Request,path string)(any,error){
+func resource(db *sql.DB,r *http.Request,path string,g *lease)(any,error){
     method:=r.Method
     root,id,_:=strings.Cut(path,"/")
     if strings.Contains(id,"/")||path!=root&&id==""{return nil,c.Missing}
     if method=="GET"{
+        if root=="items"&&!g.may("item.read"){return nil,forbidden}
+        if root!="items"&&!g.may("schema.read"){return nil,forbidden}
         switch path{
         case "schema":return c.Describe(db)
         case "items":
@@ -158,6 +186,7 @@ func resource(db *sql.DB,r *http.Request,path string)(any,error){
         return nil,c.Missing
     }
     if path=="query"&&method=="POST"{
+        if !g.may("item.read"){return nil,forbidden}
         var q c.Query
         if body(r,&q)!=nil{return nil,invalid}
         return c.QueryItems(db,q)
@@ -165,6 +194,7 @@ func resource(db *sql.DB,r *http.Request,path string)(any,error){
     if path=="commands"&&method=="POST"{
         var b c.Batch
         if body(r,&b)!=nil{return nil,invalid}
+        if !g.authorize(b){return nil,forbidden}
         return c.Execute(db,b)
     }
     op:=c.Operation{ID:id}
@@ -197,5 +227,6 @@ func resource(db *sql.DB,r *http.Request,path string)(any,error){
     default:return nil,c.Missing
     }
     batch.Operations=[]c.Operation{op}
+    if !g.authorize(batch){return nil,forbidden}
     return c.Execute(db,batch)
 }

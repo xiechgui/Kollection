@@ -33,6 +33,7 @@ type Library struct{
     book *Book
     sessions map[string]Session
     streams map[chan event]string
+    leases map[string]*lease
 }
 
 func randomKey(n int)string{
@@ -53,7 +54,8 @@ func strictJSON(raw []byte,out any)error{
     return nil
 }
 func(l *Library) lock(token string){
-    for ch,owner:=range l.streams{if owner==token{delete(l.streams,ch);close(ch)}}
+    for key,v:=range l.leases{if v.owner==token{l.revoke(key)}}
+    l.closeStreams(token)
     if s,ok:=l.sessions[token];ok{delete(l.sessions,token);s.db.Close()}
 }
 func(l *Library) expire(){
@@ -83,7 +85,8 @@ func main(){
  defer shelf.close()
  ln,e:=net.Listen("tcp4","127.0.0.1:5279");if e!=nil{ln,e=net.Listen("tcp4","127.0.0.1:0")};if e!=nil{panic("cannot listen")}
  host:=ln.Addr().String()
- fmt.Println("Kollection "+version+"   http://"+host)
+ launchURL:="http://"+host+"/#desktop="+shelf.desktopKey
+ if len(os.Args)>1&&os.Args[1]=="--headless"{fmt.Println("Kollection "+version+"   "+launchURL)}
  go func(){for range time.Tick(time.Second){shelf.tick()}}()
  server:=http.Server{ReadTimeout:10*time.Second,WriteTimeout:10*time.Minute,Handler:http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){
   w.Header().Set("Cache-Control","no-store")
@@ -92,6 +95,6 @@ func main(){
   if strings.HasPrefix(r.URL.Path,"/api/"){shelf.v1(w,r);return}
   ui.ServeHTTP(w,r)
  })}
- if len(os.Args)<2||os.Args[1]!="--headless"{go desktop(&server,"http://"+host,len(os.Args)<2||os.Args[1]!="--tray")}
+ if len(os.Args)<2||os.Args[1]!="--headless"{go desktop(&server,launchURL,len(os.Args)<2||os.Args[1]!="--tray")}
  if e:=server.Serve(ln);e!=nil&&e!=http.ErrServerClosed{panic("server stopped")}
 }

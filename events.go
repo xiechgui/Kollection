@@ -29,11 +29,11 @@ func(l *Library) publish(r *catalog.Receipt,source string){
 }
 
 // Takes ownership of the lock and releases it before writing to the network.
-func(l *Library) listen(w http.ResponseWriter,r *http.Request,token string){
+func(l *Library) listen(w http.ResponseWriter,r *http.Request,token string,sess Session){
     if l.streams==nil{l.streams=map[chan event]string{}}
     if len(l.streams)>=32{l.Unlock();problem(w,errInUse);return}
     var revision int64
-    if err:=l.sessions[token].db.QueryRow("SELECT revision FROM catalog").Scan(&revision);err!=nil{
+    if err:=sess.db.QueryRow("SELECT revision FROM catalog").Scan(&revision);err!=nil{
         l.Unlock();problem(w,err);return
     }
     ch:=make(chan event,16)
@@ -58,7 +58,8 @@ func(l *Library) listen(w http.ResponseWriter,r *http.Request,token string){
         case msg,ok:=<-ch:
             if !ok{return}
             l.Lock()
-            active:=l.streams[ch]==token&&time.Now().Before(l.sessions[token].until)
+            _,_,live:=l.access(token)
+            active:=l.streams[ch]==token&&live
             l.Unlock()
             if !active||send("commit",msg.Revision,msg)!=nil{return}
             revision=msg.Revision
