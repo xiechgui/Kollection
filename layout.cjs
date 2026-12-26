@@ -38,7 +38,7 @@ const mock=[
   if(d.Op==='flows')return route.fulfill({json:{Tasks:[{ID:8,Title:'模拟系列 · 第 2 项',Plugin:'example',State:'已暂停',Batch:2,Info:'2 / 8'}],Listeners:[]}})
   if(d.Op==='templateState'||d.Op==='finishSetup'){
    if(d.Op==='finishSetup')firstLaunch=false
-   return route.fulfill({json:{Custom:[],Enabled:d.Public?[]:['写作','插画'],First:firstLaunch}})
+   return route.fulfill({json:{Custom:[],Enabled:req.headers()['x-session']==='fixture'?['写作','插画']:[],First:firstLaunch}})
   }
   if(d.Op==='plugins')return route.fulfill({json:[]})
   if(d.Op==='catalog')return route.fulfill({json:{Paths:['人物','作品','作品/电影','作品/小说','图片','图片/插画','文件','游戏','音乐'],Props:[{Path:'作品/电影',Name:'电影类型',Kind:'枚举',Choices:'科幻\n喜剧',Mode:'集合',Role:''}],Relations:[{Path:'作品/电影',Role:'出演',TargetTag:'人物',Multiple:true}]}})
