@@ -308,6 +308,15 @@ th span:hover{border-color:var(--accent)}tr:hover{background:var(--hover)}td but
 .intakeRow details[open] .line{margin-top:6px}.intakeList{max-height:38vh;overflow:auto;padding:0 6px}
 .intakePanel footer{position:static}.intakePanel .segments{display:flex;flex-wrap:wrap}
 @media(max-width:480px){.intakeRow .grow{flex-basis:100%}.intakePanel .segments button{font-size:12px;padding:6px 3px}}
+.extensions h3 small{font-weight:400}.extensions a{color:var(--accent);font-weight:600}
+.extList{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(320px,100%),1fr));gap:14px;margin:16px 0 22px}
+.extCard,.extWidget{min-width:0;border:1px solid var(--edge);background:var(--bg);padding:14px;border-radius:13px;overflow-wrap:anywhere}
+.extCard b{font-size:15px}.extCard .line,.extWidget .line{margin:8px 0}
+.extIcon{display:grid;place-items:center;color:var(--accent);background:var(--tint);border-radius:11px;width:40px;height:40px;font:700 17px/1 monospace}
+.extWidget{margin:14px 0;font-size:13px}.extWidget summary{font-weight:600;color:var(--accent)}
+.extWidget summary small{margin-left:7px;font-weight:400}.extWidget select{max-width:100%;flex:1 1 150px}
+.suggestions{max-height:240px;overflow:auto;margin-top:10px}.extWidget label.extChange{display:flex;align-items:flex-start;gap:10px;padding:10px;border-radius:9px;background:var(--card);margin:4px 0}
+.extChange div{min-width:0}.extChange span{display:block;line-height:1.8}
 </style>
 <main id="app" v-cloak><div :class="{compact:dense}">
 <div v-if="menu" class="scrim" @click="menu=false"></div>
@@ -338,7 +347,7 @@ th span:hover{border-color:var(--accent)}tr:hover{background:var(--hover)}td but
 <button v-if="token" class="localonly" :class="{selected:panel}" @click="utility('scan')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4h18v16H3zM7 4v16M17 4v16M3 9h4m-4 6h4m10-6h4m-4 6h4"/></svg> 索引影片</button>
 <button v-if="token" class="localonly" :class="{selected:hub}" @click="utility('jobs')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m2 6 2 2 4-5m-6 14 2 2 4-5M12 6h9m-9 11h9"/></svg> 任务中心</button>
 <button v-if="token" :class="{selected:!!stats}" @click="utility('stats')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20V11m8 9V4m8 16v-6"/></svg> 统计</button>
-<button v-if="token" class="localonly" :class="{selected:showSources}" @click="utility('plugins')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 14V9h5q-2-6 3-6t3 6h5v5q-6-2-6 3t6 3H4v-1q6 1 6-2t-6-3z"/></svg> 插件</button>
+<button class="localonly" :class="{selected:showSources}" @click="utility('plugins')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 14V9h5q-2-6 3-6t3 6h5v5q-6-2-6 3t6 3H4v-1q6 1 6-2t-6-3z"/></svg> 插件</button>
 <button class="localonly" :class="{selected:backupPanel}" @click="utility('backup')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4h18v5H3zM5 9v11h14V9m-9 4h4"/></svg> 备份</button>
 <small class="version"><i></i>{{remote?'局域网只读':'本机运行'}} <span>__VERSION__</span></small></div>
 </aside>
@@ -411,9 +420,27 @@ th span:hover{border-color:var(--accent)}tr:hover{background:var(--hover)}td but
 </div>
 <datalist id="logicTags"><option v-for="p in paths">{{p}}</option></datalist>
 </div><footer><button type="button" @click="resetFilters">清空条件</button><button class="primary">应用筛选</button></footer></form></section>
-<section v-if="token&&showSources"><div class="line"><h3 class="grow">元数据插件</h3><button @click="plugins()">重新加载</button></div>
-<small>修改主程序旁 plugins 文件夹内的 JSON 后即可重载。每次请求也会重读配置。</small>
-<div v-for="p in sources" class="line filebox"><b>{{p.Name}}</b><small class="grow">{{p.Ready?p.Host:'缺少凭据或配置无效'}}</small><button @click="plugins(p)">{{p.Disabled?'启用':'停用'}}</button><button class="localonly" :disabled="p.Disabled||!p.Ready" @click="source=provider=p.Name;bulk=true;showSources=false">选用</button></div></section>
+<section v-if="showSources" class="extensions localonly">
+<div class="line"><h3 class="grow">插件管理 <small>{{token?'私密库':'普通库'}}</small></h3>
+<a href="/plugin-kit.zip" download>下载开发包</a><button @click="plugins()">重新加载</button></div>
+<p>将插件文件夹放到程序旁的 <code>plugins</code> 目录。启用后可在编辑收藏或批量导入时手动预览。</p>
+<div class="extList">
+<div v-for="x in installed" :key="x.id" class="extCard">
+<div class="line"><span class="extIcon">{{x.engine==='python'?'Py':x.engine==='rules'?'Rx':'!'}}</span>
+<div class="grow"><b>{{x.name}}</b><small> {{x.version}}</small><div><small>{{x.id}}</small></div></div>
+<button :class="{primary:!x.enabled&&!x.problem}" :disabled="extBusy||!!x.problem" @click="enablePlugin(x)">{{x.enabled?'停用':'启用'}}</button></div>
+<p>{{x.description}}</p>
+<small v-if="x.problem" class="error">{{x.problem}}</small>
+<template v-else><div class="line"><span v-for="action in x.actions" class="chip">{{action==='item.enrich'?'收藏编辑':'批量导入'}}</span><small>{{x.engine==='python'?'Python':'离线规则'}} · {{x.enabled?'已启用':'未启用'}}</small></div>
+<small>读取 {{describePermissions(x)}}</small>
+<div class="line"><button @click="tryPlugin(x)" :disabled="!x.enabled||extBusy">模拟测试</button><small>接口 v{{x.apiVersion}} · {{x.timeoutMs||5000}} ms</small></div>
+<small v-if="x.engine==='python'" class="error">本机脚本拥有当前用户权限，仅启用可信代码。</small>
+</template></div></div>
+<p v-if="pluginMsg" role="status">{{pluginMsg}}</p>
+<template v-if="token"><h3>影片元数据源</h3>
+<small>旧版 JSON 与 py: 插件继续用于影片索引和批量刮削。</small>
+<div v-for="p in sources" class="line filebox"><b>{{p.Name}}</b><small class="grow">{{p.Ready?p.Host:'缺少凭据或配置无效'}}</small><button @click="plugins(p)">{{p.Disabled?'启用':'停用'}}</button><button class="localonly" :disabled="p.Disabled||!p.Ready" @click="source=provider=p.Name;bulk=true;showSources=false">选用</button></div></template>
+</section>
 <section v-if="token&&stats"><h3>私密库统计</h3><div class="filters"><b>{{stats.Items}} 条收藏</b><b>{{stats.Movies}} 部影片</b><b>{{stats.Files}} 个文件</b><b>{{size(stats.Bytes)}}</b><b>{{stats.Rated}} 条评分</b><b>{{stats.Watched}} 次观看</b></div>
 <p v-for="d in stats.Drives"><b>{{d.Letter}}</b> · {{size(d.Bytes)}} · {{d.Files}} 个文件 · {{d.Unavailable}} 个不可用<progress style="display:block;width:100%;accent-color:#176350" :max="stats.Bytes||1" :value="d.Bytes"></progress></p>
 <small>以最后一次扫描记录为准，含已离线和缺失的文件。重新打开刷新。</small></section>
@@ -525,6 +552,24 @@ th span:hover{border-color:var(--accent)}tr:hover{background:var(--hover)}td but
 <p>拖入或选择文件，每个文件建立一条收藏并复制为库内附件。</p>
 <input type="file" multiple aria-label="选择入库文件" :disabled="importing" @change="readFiles($event.target.files);$event.target.value=''">
 <p><small>图片最大 12 MiB，其他支持的文件最大 32 MiB。大文件可用文件夹索引。</small></p></div>
+<details class="extWidget localonly" v-if="connected.length&&intakeRows.length">
+<summary>插件建议 <small>{{connected.length}} 个可用</small></summary>
+<div class="line"><select aria-label="处理插件" class="grow" v-model="extChoice" :disabled="extBusy" @change="dropPreview">
+<option v-for="x in connected" :value="x.id">{{x.name}} · {{x.version}}</option></select>
+<button v-if="extBusy" type="button" @click="dropPreview">取消运行</button>
+<button v-else type="button" :disabled="saving||importing||intake&&!selectedIntake.length" @click="previewPlugin">{{intake?'预览所选条目':'运行预览'}}</button></div>
+<small v-if="chosenExtension">读取 {{describePermissions(chosenExtension)}} · {{chosenExtension.engine==='python'?'本机 Python，需信任脚本':'本地规则'}}{{intake?' · 每次最多 50 条':''}}</small>
+<div class="suggestions" v-if="extChanges.length">
+<label v-for="row in extChanges" class="extChange"><input type="checkbox" v-model="row.take">
+<div><b v-if="intake">{{row.item.Title}}</b>
+<span v-if="row.data.Title">标题 · {{row.data.Title}}</span>
+<span v-for="t in row.data.Tags">＋ 标签 · {{t}}</span>
+<span v-for="f in row.data.Fields">＋ {{f.Name}} · {{f.Value}} <small>{{f.Kind}}</small></span>
+<span v-for="l in row.data.Links">＋ {{l.Role}} · {{l.Title}} {{describeEdge(l)}}</span>
+</div></label></div>
+<p v-if="extStatus" role="status">{{extStatus}}</p>
+<div v-if="extChanges.length&&!extBusy" class="line"><button class="primary" type="button" :disabled="saving||importing||!extChanges.some(x=>x.take)" @click="acceptPreview">应用到草稿</button><button type="button" @click="dropPreview">放弃建议</button></div>
+</details>
 <div class="line"><b class="grow">预览 · {{intakeRows.length}} 条</b><button v-if="intakeRows.length" :disabled="importing" @click="pickIntake(true)">全选</button><button v-if="intakeRows.length" :disabled="importing" @click="pickIntake(false)">全不选</button><button v-if="intakeRows.length" class="plain" :disabled="importing" @click="clearIntake">清空</button></div>
 <p v-if="!intakeRows.length" class="ruleEmpty">先添加来源，再核对标题、标签和映射属性。</p>
 <div v-else class="intakeList">
@@ -537,7 +582,7 @@ th span:hover{border-color:var(--accent)}tr:hover{background:var(--hover)}td but
 </details></div></div></div>
 <div class="line" v-if="intakeRows.length>30"><button :disabled="!intakePage" @click="intakePage--">上一页</button><span>{{intakePage+1}} / {{Math.ceil(intakeRows.length/30)}}</span><button :disabled="(intakePage+1)*30>=intakeRows.length" @click="intakePage++">下一页</button></div>
 <p class="intakeMsg" role="status">{{intakeMsg}}</p>
-<footer><small class="grow">已选 {{selectedIntake.length}} 条 · 同库重复来源自动跳过</small><button v-if="importing" @click="stopIntake=true">停止</button><button v-else class="primary" :disabled="!selectedIntake.length" @click="runIntake">确认导入</button></footer>
+<footer><small class="grow">已选 {{selectedIntake.length}} 条 · 同库重复来源自动跳过</small><button v-if="importing" @click="stopIntake=true">停止</button><button v-else class="primary" :disabled="extBusy||!selectedIntake.length" @click="runIntake">确认导入</button></footer>
 </section></div>
 <div v-if="manager" class="shade center"><section class="editor schemaPanel" role="dialog" aria-label="标签与定义" aria-modal="true">
 <div class="line schemaHead"><h3 class="grow"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3 3h9l9 9-9 9-9-9zM7 7h2v2H7z"/></svg>标签与定义</h3><span class="chip">{{token?'私密库':'普通库'}}</span><button v-if="token" @click="lock">锁定</button><button class="primary" @click="closeManager">完成</button></div>
@@ -651,6 +696,24 @@ th span:hover{border-color:var(--accent)}tr:hover{background:var(--hover)}td but
 </div>
 <input placeholder="标签，如 设计/灵感 旅行" v-model="draft.Tags" list="knownPaths">
 </div>
+<details class="extWidget localonly" v-if="connected.length">
+<summary>插件建议 <small>{{connected.length}} 个可用</small></summary>
+<div class="line"><select aria-label="处理插件" class="grow" v-model="extChoice" :disabled="extBusy" @change="dropPreview">
+<option v-for="x in connected" :value="x.id">{{x.name}} · {{x.version}}</option></select>
+<button v-if="extBusy" type="button" @click="dropPreview">取消运行</button>
+<button v-else type="button" :disabled="saving||importing||intake&&!selectedIntake.length" @click="previewPlugin">{{intake?'预览所选条目':'运行预览'}}</button></div>
+<small v-if="chosenExtension">读取 {{describePermissions(chosenExtension)}} · {{chosenExtension.engine==='python'?'本机 Python，需信任脚本':'本地规则'}}{{intake?' · 每次最多 50 条':''}}</small>
+<div class="suggestions" v-if="extChanges.length">
+<label v-for="row in extChanges" class="extChange"><input type="checkbox" v-model="row.take">
+<div><b v-if="intake">{{row.item.Title}}</b>
+<span v-if="row.data.Title">标题 · {{row.data.Title}}</span>
+<span v-for="t in row.data.Tags">＋ 标签 · {{t}}</span>
+<span v-for="f in row.data.Fields">＋ {{f.Name}} · {{f.Value}} <small>{{f.Kind}}</small></span>
+<span v-for="l in row.data.Links">＋ {{l.Role}} · {{l.Title}} {{describeEdge(l)}}</span>
+</div></label></div>
+<p v-if="extStatus" role="status">{{extStatus}}</p>
+<div v-if="extChanges.length&&!extBusy" class="line"><button class="primary" type="button" :disabled="saving||importing||!extChanges.some(x=>x.take)" @click="acceptPreview">应用到草稿</button><button type="button" @click="dropPreview">放弃建议</button></div>
+</details>
 <div class="suggest" v-if="draft.Display"><span class="chip">{{draft.Display.Name}}</span><small>{{draft.Display.Layout}} · 空白模板属性可不填</small><button type="button" class="plain" @click="switchType('通用')">取消套用</button></div>
 <small v-else>模板提供标签和常用属性。空格分隔多个标签，用 / 表示层级。</small>
 <div v-if="!draft.Storage&&draft.Private&&draft.Videos?.length" class="line"><input v-model="cast" placeholder="追加演员，用逗号分隔"><button type="button" @click="cast=suggest(draft.Title).join('、')">提取候选演员</button></div>
@@ -710,7 +773,7 @@ th span:hover{border-color:var(--accent)}tr:hover{background:var(--hover)}td but
 <button type="button" @click="l.Fields.splice(j,1)">移除</button></div></template></div>
 <small>新属性与新关系默认归入第一个标签。集合可添加多个不同值，列表按输入顺序保存。</small>
 <div class="line"><button type="button" @click="draft.Fields.push({Name:'',Kind:'文本',Value:''})">＋ 添加属性</button><button type="button" @click="draft.Links.push({Role:'',Target:null})">＋ 添加关联</button></div>
-<p class="error" role="alert">{{msg}}</p><footer><small class="grow">Ctrl + Enter 保存</small><button type="button" :disabled="saving" @click="clear">取消</button><button class="primary" :disabled="busyImage||!!fileError||saving">保存到{{draft.Private?'私密库':'普通库'}}</button></footer>
+<p class="error" role="alert">{{msg}}</p><footer><small class="grow">Ctrl + Enter 保存</small><button type="button" :disabled="saving" @click="clear">取消</button><button class="primary" :disabled="busyImage||!!fileError||saving||extBusy">保存到{{draft.Private?'私密库':'普通库'}}</button></footer>
 </form></section></div>
 <div v-if="detail&&(!detail.Private||token)" class="shade" @click.self="closeDetail"><section class="drawer" :class="{prose:detail.Display?.Layout==='正文'}" role="dialog" aria-modal="true" aria-label="收藏详情">
 <div class="line"><button v-if="trail.length" @click="view(trail.pop(),true)">返回上级</button><small class="grow">{{detail.Tags}} · #{{detail.ID}}</small><button @click="closeDetail">关闭详情</button></div>
@@ -1064,12 +1127,116 @@ Vue.createApp({setup(){
  async function getDup(){const g=generation;const list=await api('duplicates');if(g===generation){dup.value=list;checked.value=true}}
  async function variant(v){const Value=prompt('同一影片可设置不同版本，如 原版 / 压缩版 / 分段 1',v.Label);if(Value===null)return;await api('variant',{VideoID:v.ID,Value});v.Label=Value}
  const sources=ref([]),showSources=ref(false)
+ const installed=ref([]),extChoice=ref(''),extBusy=ref(false),extStatus=ref(''),pluginMsg=ref(''),extChanges=ref([])
+ const extensionAction=()=>intake.value?'import.inspect':'item.enrich'
+ const connected=Vue.computed(()=>installed.value.filter(x=>x.enabled&&!x.problem&&x.actions.includes(extensionAction())))
+ const chosenExtension=Vue.computed(()=>connected.value.find(x=>x.id===extChoice.value))
+ let extSeq=0,extListSeq=0,extAbort
+ function describePermissions(x){
+  const names={title:'标题',tags:'标签',source:'来源网址（不含查询参数）'}
+  return (x.read||[]).map(k=>names[k]||k.replace(/^field:/,'属性 · ')).join('、')||'无'
+ }
+ function dropPreview(){
+  extSeq++;extAbort?.abort();extAbort=null;extBusy.value=false;extChanges.value=[];extStatus.value=''
+ }
+ function clearPlugins(){
+  dropPreview();extListSeq++;installed.value=[];extChoice.value=pluginMsg.value=''
+ }
+ function setPlugins(list){
+  installed.value=Array.isArray(list)?list:[]
+  extChoice.value=connected.value[0]?.id||''
+ }
+ async function loadPlugins(Public){
+  if(remote)return
+  const n=++extListSeq
+  try{
+   const data=await api('extensionList',{Public})
+   if(n===extListSeq)setPlugins(data)
+  }catch{if(n===extListSeq){setPlugins([]);pluginMsg.value='读取列表失败，请重试。'}}
+ }
+ async function enablePlugin(x){
+  if(!x.enabled&&!confirm('在'+(token.value?'私密库':'普通库')+'启用「'+x.name+'」？\n读取 '+describePermissions(x)+'。\n'+(x.engine==='python'?'脚本没有沙箱，可读取本机文件和联网。仅在信任作者和代码时确认。':'本地规则，不执行外部程序。')))return
+  const n=++extListSeq
+  dropPreview()
+  try{
+   const data=await api('extensionEnable',{Public:!token.value,Provider:x.id,Key:x.digest,Replace:!x.enabled})
+   if(n!==extListSeq)return
+   setPlugins(data);pluginMsg.value=x.enabled?'已停用':'已启用，可用模拟数据测试。'
+  }catch{if(n===extListSeq)pluginMsg.value='插件已变更或不可用，请重新加载。'}
+ }
  async function plugins(p){
   const g=generation
+  pluginMsg.value='';showSources.value=true
+  loadPlugins(!token.value)
+  if(!token.value)return
   try{const list=await api(p?'toggle':'plugins',p?{Provider:p.Name,Replace:!p.Disabled}:{})
-   if(g===generation){sources.value=list;showSources.value=true}}
-  catch{if(g===generation)msg.value='无法加载插件'}
+   if(g===generation)sources.value=list||[]}
+  catch{if(g===generation)pluginMsg.value='无法加载影片元数据源。'}
  }
+ function extInput(item,source,Private){
+  const {ID,Rev,Title,Tags,Fields,Links}=item
+  return {Item:{ID,Rev,Title,Tags,Fields,Links,Private},Value:source||'',Public:!Private}
+ }
+ function draftInput(x){
+  return extInput(x,intake.value?sourceOf(x):urlDraft.value,intake.value?!!token.value:!!x.Private)
+ }
+ function runPlugin(x,Kind,data){
+  return api('extensionRun',{Provider:x.id,Key:x.digest,Kind,...data},token.value,extAbort?.signal)
+ }
+ function extError(e){
+  return ({changed:'插件内容已变化，请重新加载并启用。',not_enabled:'请先在当前库启用插件。',invalid_response:'输出不符合 v1 格式。',invalid_suggestion:'建议与当前标签、属性、关系或版本冲突。',bad_input:'输入无效或超过 64 KiB。',busy:'插件正在运行，请稍后重试。',timeout_or_cancel:'调用超时或已取消。',execution_failed:'运行失败，请检查脚本、Python 环境及输出大小。'})[e.pluginCode]||'插件调用失败，请检查会话和插件设置。'
+ }
+ async function tryPlugin(x){
+  if(extBusy.value)return
+  const n=++extSeq
+  extBusy.value=true;pluginMsg.value='正在使用模拟数据测试…';extAbort=new AbortController()
+  try{
+   const data=await runPlugin(x,x.actions[0],extInput({Title:'[绘画] 色彩笔记',Tags:'笔记',Fields:[]},'https://example.org/demo',!!token.value))
+   if(n===extSeq)pluginMsg.value='测试通过 · '+[data.Title,...(data.Tags||[]),...(data.Fields||[]).map(f=>f.Name+' = '+f.Value),...(data.Links||[]).map(l=>l.Role+' · '+l.Title)].filter(Boolean).join('，').slice(0,400)
+  }catch(e){if(n===extSeq)pluginMsg.value=extError(e)}
+  finally{if(n===extSeq){extBusy.value=false;extAbort=null}}
+ }
+ async function previewPlugin(){
+  const x=chosenExtension.value,items=intake.value?selectedIntake.value:[draft.value]
+  if(!x||extBusy.value)return
+  dropPreview()
+  if(items.length>50){extStatus.value='一次最多处理 50 条，请减少勾选数量。';return}
+  const n=extSeq,action=extensionAction()
+  extAbort=new AbortController();extBusy.value=true
+  let skipped=0,errors=0,last=''
+  const changes=[]
+  try{
+   for(const item of items){
+    if(n!==extSeq)return
+    const input=draftInput(item),stamp=JSON.stringify(input)
+    try{
+     const data=await runPlugin(x,action,input)
+     if(n!==extSeq)return
+     if(stamp!==JSON.stringify(draftInput(item))){skipped++;continue}
+     skipped+=data.Skipped||0
+     if(data.Title||data.Tags?.length||data.Fields?.length||data.Links?.length)changes.push({data,item,stamp,take:true})
+    }catch(e){if(n!==extSeq)return;errors++;last=extError(e);if(e.status===403||e.pluginCode!=='invalid_suggestion')break}
+   }
+   if(n!==extSeq)return
+   extChanges.value=changes
+   extStatus.value=(changes.length?'请核对建议，应用后仍需保存。':'没有可应用的建议。')+(skipped?' 已跳过 '+skipped+' 项。':'')+(errors?' 失败 '+errors+' 条。'+last:'')
+  }finally{if(n===extSeq){extBusy.value=false;extAbort=null}}
+ }
+ function acceptPreview(){
+  let done=0,stale=0
+  for(const {data,item,stamp,take} of extChanges.value){
+   if(!take)continue
+   if((intake.value?item.done||!item.selected||!intakeRows.value.includes(item):draft.value!==item)||JSON.stringify(draftInput(item))!==stamp){stale++;continue}
+   if(data.Title&&!item.Title)item.Title=data.Title
+   item.Tags=[item.Tags,...(data.Tags||[])].filter(Boolean).join(' ')
+   item.Fields.push(...(data.Fields||[]))
+   if(data.Links?.length)item.Links.push(...data.Links)
+   done++
+  }
+  dropPreview()
+  extStatus.value='已更新 '+done+' 条草稿。'+(stale?' 有 '+stale+' 条已变化，请重新预览。':'')
+ }
+
 function pref(k,defaultValue){try{return JSON.parse(localStorage.getItem(k))??defaultValue}catch{return defaultValue}}
 function remember(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch{}}
 const dark=ref(pref('dark',matchMedia('(prefers-color-scheme: dark)').matches))
@@ -1436,11 +1603,12 @@ const selectedIntake=Vue.computed(()=>intakeRows.value.filter(x=>x.selected&&!x.
 const pickIntake=b=>{for(const x of intakeRows.value)if(!x.done)x.selected=b}
 let intakeNo=0
 function clearIntake(){
+ dropPreview()
  intakeNo++;intakeRows.value=[];intakePage.value=0;intakeMsg.value=pasted.value=folderPath.value=''
  stopIntake.value=importing.value=false
 }
-function closeIntake(){clearIntake();intake.value=false}
-function openIntake(){menu.value=false;clearIntake();intakeTab.value='网页与路径';intake.value=true}
+function closeIntake(){clearPlugins();clearIntake();intake.value=false}
+function openIntake(){showSources.value=false;menu.value=false;clearIntake();intakeTab.value='网页与路径';intake.value=true;loadPlugins(!token.value)}
 function mapSource(source,file,bytes){
  const link=(!file&&identify(source))||null
  const fields=[]
@@ -1494,7 +1662,8 @@ async function readFolder(){
  finally{if(n===intakeNo)importing.value=false}
 }
 async function runIntake(){
- if(importing.value)return
+ if(importing.value||extBusy.value)return
+ dropPreview()
  const work=selectedIntake.value,n=++intakeNo,Public=!token.value
  let saved=0,skipped=0,errors=0
  importing.value=true;stopIntake.value=false
@@ -1706,6 +1875,7 @@ function tagLoss(d){
 }
 
 function resetEditor(){
+ clearPlugins()
  closeIntake()
  closeManager()
  clearFiles()
@@ -1823,12 +1993,12 @@ function chooseGallery(){mode('tiles')}
  function selectActor(id){tiles.value=bin.value=false;actor.value=id;q.value='';filter('')}
  const tag=ref(''),paths=ref([]),total=ref(0),offset=ref(0)
  function filter(p){clearTimeout(searchTimer);if(p!=='人物/演员')faces.value=false;picked.value=[];failed.value=[];queue.value="";pending.value.Tag=tag.value=p;pending.value.Actor=actor.value;offset.value=0;refresh()}
- function begin(i){resetEditor();menu.value=false;before.value=i?JSON.parse(JSON.stringify(i)):null;window.scrollTo({top:0,behavior:"instant"});coverMessage.value=provider.value=feedback.value=cast.value='';draft.value=i?JSON.parse(JSON.stringify(i)):{Title:'',Tags:tag.value,Note:'',Private:!!token.value,Fields:[],Links:[]};edit.value=true;msg.value='';preset.value=category(draft.value);autoType=!i&&preset.value==='通用';urlDraft.value=sourceOf(draft.value);files.value=[...(draft.value.Assets||[])];loadDesigns(draft.value);readCatalog(draft.value)}
+ function begin(i){showSources.value=false;resetEditor();menu.value=false;before.value=i?JSON.parse(JSON.stringify(i)):null;window.scrollTo({top:0,behavior:"instant"});coverMessage.value=provider.value=feedback.value=cast.value='';draft.value=i?JSON.parse(JSON.stringify(i)):{Title:'',Tags:tag.value,Note:'',Private:!!token.value,Fields:[],Links:[]};edit.value=true;msg.value='';preset.value=category(draft.value);autoType=!i&&preset.value==='通用';urlDraft.value=sourceOf(draft.value);files.value=[...(draft.value.Assets||[])];loadDesigns(draft.value);readCatalog(draft.value);loadPlugins(!draft.value.Private)}
  function clear(){resetEditor();cast.value=provider.value=feedback.value=coverMessage.value="";edit.value=false;draft.value={};msg.value=''}
  let generation=0,timer,seq=0
- async function api(Op,data={},t=token.value){
- const r=await fetch('/api',{method:'POST',headers:{'Content-Type':'application/json','X-Session':t,'X-Avatar':Op==='avatar'?'1':'0','X-Files':data.Files?.some(f=>f.Data)?'1':'0','X-Picture':data.Image&&Op!=='avatar'?'1':'0'},body:JSON.stringify({Op,...data}),keepalive:Op==='lock'})
- if(!r.ok)throw Object.assign(Error(),{permanent:r.status===424||r.status===403,status:r.status})
+ async function api(Op,data={},t=token.value,signal){
+ const r=await fetch('/api',{method:'POST',headers:{'Content-Type':'application/json','X-Session':t,'X-Avatar':Op==='avatar'?'1':'0','X-Files':data.Files?.some(f=>f.Data)?'1':'0','X-Picture':data.Image&&Op!=='avatar'?'1':'0'},body:JSON.stringify({Op,...data}),signal,keepalive:Op==='lock'})
+ if(!r.ok){let pluginCode='';if(Op==='extensionRun'&&r.status===409)pluginCode=(await r.json()).code;throw Object.assign(Error(),{permanent:r.status===424||r.status===403,status:r.status,pluginCode})}
  return r.status===204?null:r.json()
  }
  function reset(){resetEditor();tiles.value=false;menu.value=false;tagQuery.value="";clearTimeout(searchTimer);bin.value=false;undo.value=before.value=null;rules.value={};forgetFrames();faces.value=false;stats.value=null;showSources.value=false;sources.value=[];dup.value=[];checked.value=false;allMode.value=false;clearTimeout(poll);hub.value=false;job.value={};tip.value=jobRoot.value="";clearBackup();patch.value={};closeDetail();bulk.value=false;picked.value=[];source.value=queue.value='';failed.value=[];cancelled.value=true;pending.value=blank();criteria.value={};active.value=advanced.value=false;wall.value=false;expanded.value=0;release();coverMessage.value='';
@@ -1850,7 +2020,7 @@ function chooseGallery(){mode('tiles')}
  }
  function promptConfirm(){return confirm('创建加密空间？请妥善保管密码，遗失无法恢复。')}
  async function add(){
- if(busyImage.value||saving.value||fileError.value)return
+ if(busyImage.value||saving.value||fileError.value||extBusy.value)return
  const g=generation,d=draft.value
  if(urlDraft.value&&!parsed.value){msg.value='请使用完整的 HTTP 或 HTTPS 链接。';return}
  if(picture.value&&d.HasCover&&!confirm('替换当前原图和封面？旧原图仍保留在「文件资源」。'))return
@@ -1968,6 +2138,6 @@ Vue.watch([auth,edit,detail,menu],()=>Vue.nextTick(()=>{
  addEventListener('keydown',e=>{if((e.ctrlKey&&e.shiftKey&&e.code==='KeyL')||(e.altKey&&e.code==='KeyK')){e.preventDefault();if(token.value||auth.value)lock();else{clear();auth.value=true}}})
  addEventListener('pagehide',()=>{const t=token.value;reset();if(t)api('lock',{},t).catch(()=>{})})
  addEventListener('pageshow',()=>refresh());refresh()
- return {intake,intakeTab,intakeRows,intakeMsg,intakePage,pasted,folderPath,importing,stopIntake,visibleIntake,selectedIntake,pickIntake,clearIntake,closeIntake,openIntake,mapSource,readFiles,readLines,readFolder,runIntake,viewDraft,viewOptions,viewLabels,viewKey,shiftView,storeView,customColumns,columnValue,logicRows,newClause,switchClause,validateTree,conversion,convertField,destination,movePath,reshape,schemaQuery,filteredPaths,knownOwner,protectedTag,sharedRule,choosePath,makeChild,newDefinition,openRoleFields,browseFiles,manager,ownerPath,ownerRole,config,ruleMessage,ruleBusy,ruleTab,schemaData,openManager,closeManager,changeRule,shownRules,resetRule,schemaRoles,editRule,reuseRule,definition,availableFields,addDefined,describeEdge,files,fileDirty,fileWarning,localPath,pathMode,previews,player,assetMessage,assetLoading,picturesOf,storedBytes,appendFiles,referenceFile,moveFile,stopPlayer,playAsset,stepAsset,designs,design,designError,designBusy,customID,manageDesign,selectDesign,saveDesign:()=>changeDesign(false),removeDesign:()=>changeDesign(true),picturePreview,category,isPerson,isVideo,symbol,artPaths,sourceOf,platformOf,extraFields,keyOf,typeGroups,preset,urlDraft,parsed,sourceChanged,switchType,startType,hints,suggestField,asText,picture,busyImage,imageName,fileError,loadFile,role,targetQuery,targetList,findLinks,linkTo,tiles,chooseGallery,original,showOriginal,openItem,saving,criteria,menu,tagQuery,visibleTags,actorName,badges,discardFilter,searchBox,dense,density,runSearch,clearSearch,jump,mode,home,byTag,utility,dismissAuth,remote,tapLogo,delayed,bin,undo,recycle,revert,toggleBin,rules,rule,frame,frames,seconds,faces,actorsView,avatar,grid,cols,widths,sort,asc,order,resizeCol,dark,palette,stats,statsView,plugins,showSources,sources,personal,dup,checked,getDup,variant,drives,allMode,hub,job,jobRoot,jobKind,tip,work,openHub,backups,backupPanel,backupList,snapshot,secret,backupMsg,clearBackup,batch,patch,launch,aliases,other,manage,detailMsg,detail,incoming,trail,view,closeDetail,picked,bulk,source,queue,cancelled,failed,selectPage,scrape,advanced,pending,active,applyFilters,resetFilters,product,wall,expanded,cover,covers,coverMessage,provider,metadata,feedback,actors,actor,personSearch,cast,selectActor,suggest,analyze,describe,stop,progress,analyzing,scan,size,roots,panel,root,busy,report,begin,clear,filter,tag,paths,total,offset,q,rows,draft,edit,pw,auth,token,msg,add,refresh,lock,unlock}
+ return {installed,pluginMsg,extChoice,extBusy,extChanges,extStatus,connected,chosenExtension,describePermissions,enablePlugin,tryPlugin,previewPlugin,acceptPreview,dropPreview,intake,intakeTab,intakeRows,intakeMsg,intakePage,pasted,folderPath,importing,stopIntake,visibleIntake,selectedIntake,pickIntake,clearIntake,closeIntake,openIntake,mapSource,readFiles,readLines,readFolder,runIntake,viewDraft,viewOptions,viewLabels,viewKey,shiftView,storeView,customColumns,columnValue,logicRows,newClause,switchClause,validateTree,conversion,convertField,destination,movePath,reshape,schemaQuery,filteredPaths,knownOwner,protectedTag,sharedRule,choosePath,makeChild,newDefinition,openRoleFields,browseFiles,manager,ownerPath,ownerRole,config,ruleMessage,ruleBusy,ruleTab,schemaData,openManager,closeManager,changeRule,shownRules,resetRule,schemaRoles,editRule,reuseRule,definition,availableFields,addDefined,describeEdge,files,fileDirty,fileWarning,localPath,pathMode,previews,player,assetMessage,assetLoading,picturesOf,storedBytes,appendFiles,referenceFile,moveFile,stopPlayer,playAsset,stepAsset,designs,design,designError,designBusy,customID,manageDesign,selectDesign,saveDesign:()=>changeDesign(false),removeDesign:()=>changeDesign(true),picturePreview,category,isPerson,isVideo,symbol,artPaths,sourceOf,platformOf,extraFields,keyOf,typeGroups,preset,urlDraft,parsed,sourceChanged,switchType,startType,hints,suggestField,asText,picture,busyImage,imageName,fileError,loadFile,role,targetQuery,targetList,findLinks,linkTo,tiles,chooseGallery,original,showOriginal,openItem,saving,criteria,menu,tagQuery,visibleTags,actorName,badges,discardFilter,searchBox,dense,density,runSearch,clearSearch,jump,mode,home,byTag,utility,dismissAuth,remote,tapLogo,delayed,bin,undo,recycle,revert,toggleBin,rules,rule,frame,frames,seconds,faces,actorsView,avatar,grid,cols,widths,sort,asc,order,resizeCol,dark,palette,stats,statsView,plugins,showSources,sources,personal,dup,checked,getDup,variant,drives,allMode,hub,job,jobRoot,jobKind,tip,work,openHub,backups,backupPanel,backupList,snapshot,secret,backupMsg,clearBackup,batch,patch,launch,aliases,other,manage,detailMsg,detail,incoming,trail,view,closeDetail,picked,bulk,source,queue,cancelled,failed,selectPage,scrape,advanced,pending,active,applyFilters,resetFilters,product,wall,expanded,cover,covers,coverMessage,provider,metadata,feedback,actors,actor,personSearch,cast,selectActor,suggest,analyze,describe,stop,progress,analyzing,scan,size,roots,panel,root,busy,report,begin,clear,filter,tag,paths,total,offset,q,rows,draft,edit,pw,auth,token,msg,add,refresh,lock,unlock}
 }}).mount('#app')
 </script></html>

@@ -115,7 +115,7 @@ func extensionFile(name string,limit int64)([]byte,error){
 }
 
 func validManifest(m Manifest)bool{
- if m.API!=1||!extensionID.MatchString(m.ID)||!extensionVersion.MatchString(m.Version)||len(m.Version)>64||
+ if m.Read==nil||m.API!=1||!extensionID.MatchString(m.ID)||!extensionVersion.MatchString(m.Version)||len(m.Version)>64||
   strings.TrimSpace(m.Name)==""||len(m.Name)>120||len(m.Description)>900||len(m.Actions)==0||len(m.Actions)>2||
   len(m.Read)>32||m.TimeoutMS<0||m.TimeoutMS>15000{return false}
  seen:=map[string]bool{}

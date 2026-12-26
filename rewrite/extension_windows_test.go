@@ -42,10 +42,22 @@ func TestExtensionFlow(t *testing.T){
  extCall(t,l,"",r,403);extCall(t,l,token,r,409)
  enable.Public=false;extCall(t,l,token,enable,200)
  r.Kind="import.inspect";extCall(t,l,token,r,200)
+ other,e:=l.unlock("sample-credential-14",false);if e!=nil{t.Fatal(e)};defer l.lock(other)
+ watching:=func(session string)context.Context{
+  db:=l.public;if session!=""{db=l.sessions[session].db}
+  ctx,cancel:=context.WithCancel(context.Background());t.Cleanup(cancel)
+  l.extensionJobs[&extensionJob{session,x.ID,db,cancel}]=true
+  return ctx
+ }
+ private,public:=watching(other),watching("")
  enable.Replace=false;extCall(t,l,token,enable,200);extCall(t,l,token,r,409)
+ if private.Err()==nil||public.Err()!=nil{t.Fatal("revoke must stop only jobs in the same library")}
+ current,another:=watching(token),watching(other)
+ extCall(t,l,token,Request{Op:"lock"},204)
+ if current.Err()==nil||another.Err()!=nil||public.Err()!=nil{t.Fatal("lock must cancel only the current session")}
  if !granted(l.public,x){t.Fatal("scope leak")}
  w:=httptest.NewRecorder();sendKit(w);z,e:=zip.NewReader(bytes.NewReader(w.Body.Bytes()),int64(w.Body.Len()))
- if e!=nil||len(z.File)<3{t.Fatal("invalid kit",e)}
+ if e!=nil||len(z.File)<6{t.Fatal("invalid kit",e)}
 }
 
 func TestExtensionContract(t *testing.T){

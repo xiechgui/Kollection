@@ -91,7 +91,8 @@ func(l *Library) extensionAPI(w http.ResponseWriter,ctx context.Context,token st
  if !extensionID.MatchString(r.Provider){fail("bad_id");return}
  if r.Op=="extensionEnable"&&!r.Replace{
   if _,e:=db.Exec("DELETE FROM extension_grants WHERE id=?",r.Provider);e!=nil{fail("storage");return}
-  for j:=range l.extensionJobs{if j.id==r.Provider&&j.db==db{j.cancel()}}
+  // Each unlocked session has a different handle to the same private store.
+  for j:=range l.extensionJobs{if j.id==r.Provider&&(j.db==l.public)==(db==l.public){j.cancel()}}
   reply(extensions(db));return
  }
  x:=loadExtension(r.Provider)
