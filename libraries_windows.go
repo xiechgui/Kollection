@@ -90,6 +90,7 @@ func openShelf(root string)(*Shelf,error){
  name,e:=syscall.UTF16PtrFromString(filepath.Join(root,".kollection.lock"));if e!=nil{return nil,e}
  guard,e:=syscall.CreateFile(name,syscall.GENERIC_READ|syscall.GENERIC_WRITE,0,nil,syscall.OPEN_ALWAYS,syscall.FILE_ATTRIBUTE_NORMAL,0)
  if e!=nil{return nil,e}
+ if e=os.MkdirAll(filepath.Join(root,"plugins"),0700);e!=nil{syscall.CloseHandle(guard);return nil,e}
  s:=&Shelf{root:root,guard:guard,desktopKey:randomKey(32)}
  success:=false
  defer func(){if !success{s.close()}}()

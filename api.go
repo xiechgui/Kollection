@@ -9,6 +9,7 @@ import (
     "encoding/json"
     "errors"
     "net/http"
+    "path/filepath"
     "strconv"
     "strings"
     "time"
@@ -27,6 +28,9 @@ func reply(w http.ResponseWriter,status int,data any){
 func problem(w http.ResponseWriter,e error){
     status,code,msg:=500,"internal","数据库操作失败"
     switch e{
+    case errPython:status,code,msg=409,"python","找不到 Python 3，请设置 KOLLECTION_PYTHON 或安装到 PATH"
+    case errStartup:status,code,msg=409,"launch","插件进程启动失败，检查 Python 3 路径和系统权限"
+    case errReview:status,code,msg=409,"review","插件内容或权限有变化，请重新扫描并确认"
     case invalid,c.Invalid:status,code,msg=400,"invalid",c.Invalid.Error()
     case c.Conflict:status,code,msg=409,"conflict",c.Conflict.Error()
     case c.Duplicate,errDuplicate:status,code,msg=409,"duplicate",c.Duplicate.Error()
@@ -99,7 +103,7 @@ func(s *Shelf) v1(w http.ResponseWriter,r *http.Request){
         l.Unlock()
         reply(w,204,nil);return
     }
-    if g==nil{
+    if g==nil&&!(r.Method=="GET"&&strings.HasPrefix(path,"plugins")){
         sess.until=time.Now().Add(idle)
         if !b.Encrypted&&!b.Hidden{sess.until=time.Now().Add(24*time.Hour)}
         l.sessions[token]=sess
@@ -107,6 +111,10 @@ func(s *Shelf) v1(w http.ResponseWriter,r *http.Request){
     var result any
     var err error
     switch {
+    case path=="plugins"||strings.HasPrefix(path,"plugins/"):
+        if g!=nil{err=forbidden}else{
+            result,err=l.plugins(sess.db,filepath.Join(s.root,"plugins"),token,path,r)
+        }
     case path=="credentials"||strings.HasPrefix(path,"credentials/"):
         if g!=nil{err=forbidden}else{result,err=l.credentials(r,token,path)}
     default:

@@ -34,6 +34,8 @@ type Library struct{
     sessions map[string]Session
     streams map[chan event]string
     leases map[string]*lease
+    running map[string]*instance
+    logs map[string][]logEntry
 }
 
 func randomKey(n int)string{
@@ -57,6 +59,7 @@ func(l *Library) lock(token string){
     for key,v:=range l.leases{if v.owner==token{l.revoke(key)}}
     l.closeStreams(token)
     if s,ok:=l.sessions[token];ok{delete(l.sessions,token);s.db.Close()}
+    if len(l.sessions)==0{l.logs=nil}
 }
 func(l *Library) expire(){
     l.Lock()

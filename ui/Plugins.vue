@@ -1,0 +1,214 @@
+<script setup lang="ts">
+import {ref,onMounted,onUnmounted,computed} from 'vue'
+import {Puzzle,KeyRound,RefreshCw,Play,Square,ScrollText,Plus,Copy,FolderOpen,ShieldCheck,TriangleAlert} from 'lucide-vue-next'
+import {useStore} from './store'
+
+interface Package {id:string;name:string;version:string;description:string;permissions:string[];fingerprint:string}
+interface Entry {id:string;available?:Package;installed?:Package&{approved:string[]};running:boolean;builtin:boolean}
+interface Inventory {directory:string;python:boolean;packages:Entry[];issues:string[]}
+interface Credential {id:string;name:string;permissions:string[];created:string}
+interface Log {at:string;level:string;text:string}
+const labels:Record<string,string>={
+  'item.read':'读取收藏','item.create':'新增收藏','item.update':'修改收藏','item.delete':'删除收藏',
+  'schema.read':'读取标签与属性','schema.write':'创建及重命名结构','schema.delete':'删除结构及数据','events.subscribe':'订阅变更'
+}
+const s=useStore()
+const locationOrigin=location.origin
+const tab=ref<'local'|'keys'>('local'),data=ref<Inventory>(),keys=ref<Credential[]>([])
+const selected=ref<Entry>(),dialog=ref(''),grants=ref<string[]>([]),name=ref(''),secret=ref(''),copied=ref(false)
+const logID=ref(''),logs=ref<Log[]>([]),loading=ref(false)
+const requested=computed(()=>selected.value?.available?.permissions||Object.keys(labels))
+let timer=0,sequence=0
+function different(p:Entry){return p.installed&&p.available&&p.installed.fingerprint!==p.available.fingerprint}
+function status(p:Entry){return p.running?'运行中':p.installed?'已停用':'未安装'}
+function format(date:string){return new Date(date).toLocaleString('zh-CN',{hour12:false})}
+async function refresh(){
+  const id=++sequence
+  try{
+    if(tab.value==='keys'){
+      const list=await s.request('credentials')
+      if(id===sequence)keys.value=list
+    }else{
+      const inventory=await s.request('plugins')
+      if(id!==sequence)return
+      data.value=inventory
+      if(logID.value){
+        const rows=await s.request('plugins/'+logID.value+'/logs')
+        if(id===sequence)logs.value=rows.reverse()
+      }
+    }
+  }catch(e){if(id===sequence)s.error=(e as Error).message}
+}
+function switchTab(next:'local'|'keys'){tab.value=next;logID.value='';void refresh()}
+function close(){dialog.value='';secret.value='';copied.value=false;selected.value=undefined}
+function review(p?:Entry){
+  selected.value=p
+  dialog.value=p?'grant':'key'
+  name.value=''
+  grants.value=p?(p.installed?.approved||['item.read','schema.read']).filter(x=>p.available?.permissions.includes(x)):['item.read']
+}
+async function act(fn:()=>Promise<void>){
+  if(loading.value)return
+  loading.value=true;s.error=''
+  try{await fn();await refresh()}catch(e){s.error=(e as Error).message}finally{loading.value=false}
+}
+async function perform(p:Entry,action:string,rights=p.installed?.approved||[]){
+  await s.request('plugins/'+p.id+'/'+action,'POST',{
+    fingerprint:p.available?.fingerprint,previous:p.installed?.fingerprint,permissions:rights
+  })
+}
+function save(){
+  void act(async()=>{
+    const p=selected.value
+    if(p){
+      await perform(p,p.installed?'approve':'install',grants.value)
+      close()
+    }else{
+      const result=await s.request('credentials','POST',{name:name.value,permissions:grants.value})
+      secret.value=result.token;dialog.value='secret'
+    }
+  })
+}
+function change(p:Entry,action:string){
+  if(action==='uninstall'&&!confirm('卸载插件并撤销授权？文件及已创建的收藏将保留。'))return
+  if(action==='start'||action==='reload'){
+    selected.value=p;dialog.value=action;return
+  }
+  void act(async()=>{await perform(p,action);if(action==='uninstall')logID.value=''})
+}
+function launch(){
+  const p=selected.value!
+  const op=dialog.value
+  void act(async()=>{await perform(p,op);close();logs.value=[];logID.value=p.id})
+}
+function toggle(id:string){logID.value=logID.value===id?'':id;logs.value=[];void refresh()}
+function revoke(k:Credential){
+  if(confirm('撤销「'+k.name+'」的凭证？正在使用它的客户端将失去访问权限。'))
+    void act(async()=>{await s.request('credentials/'+k.id,'DELETE')})
+}
+async function copy(){
+  try{await navigator.clipboard.writeText(secret.value);copied.value=true}catch{s.error='复制失败，请手动选中凭证复制'}
+}
+onMounted(()=>{
+  void refresh()
+  timer=window.setInterval(()=>{if(!loading.value&&!dialog.value&&tab.value==='local'&&!document.hidden)void refresh()},3000)
+})
+onUnmounted(()=>{sequence++;window.clearInterval(timer);close()})
+</script>
+
+<template>
+<div class="plugins">
+  <header>
+    <div><h1>插件管理</h1><p>{{s.book?.Name}} · 仅管理当前库的授权</p></div>
+    <button v-if="tab==='local'" @click="refresh"><RefreshCw/>重新扫描</button>
+    <button v-else class="primary" @click="review()"><Plus/>创建凭证</button>
+  </header>
+  <div class="tabs">
+    <button :class="{active:tab==='local'}" @click="switchTab('local')"><Puzzle/>本地插件</button>
+    <button :class="{active:tab==='keys'}" @click="switchTab('keys')"><KeyRound/>访问凭证</button>
+  </div>
+  <template v-if="tab==='local'&&data">
+    <section class="path">
+      <FolderOpen/><div><b>插件目录</b><code>{{data.directory}}</code>
+        <p>每个子目录放入 plugin.json 和 main.py，重新扫描后即可安装。</p></div>
+      <span class="badge" :class="{warn:!data.python}">{{data.python?'已找到 Python':'未找到 Python'}}</span>
+    </section>
+    <p class="warn" v-if="!data.python">运行插件需要 Python 3。请将 python.exe 加入 PATH，或设置 KOLLECTION_PYTHON 指向解释器完整路径后重启。</p>
+    <p v-for="issue in data.issues" class="warn">{{issue}}</p>
+    <section v-for="p in data.packages" class="panel package" :key="p.id">
+      <div class="line wrap">
+        <i><Puzzle/></i>
+        <div class="grow"><b>{{(p.installed||p.available)?.name}}</b>
+          <small>{{p.id}} · v{{(p.installed||p.available)?.version}} {{p.builtin?'· 内置示例':''}}</small>
+        </div>
+        <span class="badge" :class="{idle:!p.running}">{{status(p)}}</span>
+      </div>
+      <p>{{(p.installed||p.available)?.description}}</p>
+      <div class="chips"><small>{{p.installed?'已授权':'申请权限'}}</small>
+        <span class="badge" v-for="right in p.installed?.approved||p.available?.permissions">{{labels[right]}}</span>
+      </div>
+      <p v-if="different(p)" class="warn">检测到文件变更 · v{{p.available?.version}}。请复核代码并重新授权。</p>
+      <p v-if="!p.available" class="warn">源文件不可用，可停用或卸载。</p>
+      <div class="actions">
+        <button v-if="!p.installed" class="primary" @click="review(p)">安装</button>
+        <template v-else>
+          <button v-if="p.running" @click="change(p,'stop')"><Square/>停用</button>
+          <button v-if="p.available&&!different(p)" :disabled="!data.python||loading" class="primary" @click="change(p,p.running?'reload':'start')">
+            <RefreshCw v-if="p.running"/><Play v-else/>{{p.running?'重新加载':'启用'}}
+          </button>
+          <button v-if="p.available" @click="review(p)"><ShieldCheck/>{{different(p)?'复核更新':'调整权限'}}</button>
+          <button @click="toggle(p.id)"><ScrollText/>{{logID===p.id?'收起日志':'运行日志'}}</button>
+          <button class="plain danger" @click="change(p,'uninstall')">卸载</button>
+        </template>
+      </div>
+      <div class="logs" v-if="logID===p.id">
+        <small>最近 100 条 · 当前库所有会话关闭后清空</small>
+        <div v-for="l in logs" :class="{bad:l.level==='error'}"><time>{{format(l.at)}}</time>{{l.text}}</div>
+      </div>
+    </section>
+  </template>
+  <template v-else-if="tab==='keys'">
+    <section class="panel">
+      <h2>外部客户端</h2>
+      <p>为脚本单独创建 Bearer 凭证。凭证只能访问当前库，锁定授权会话、会话过期或退出程序后失效。</p>
+      <code>{{locationOrigin}}/api/v1</code>
+      <p v-if="!keys.length">暂无有效凭证</p>
+      <div v-for="k in keys" :key="k.id" class="row">
+        <div class="line"><div class="grow"><b>{{k.name}}</b><small>{{format(k.created)}} · {{k.id.slice(0,8)}}</small></div><button class="danger" @click="revoke(k)">撤销</button></div>
+        <div class="chips"><span v-for="p in k.permissions" class="badge">{{labels[p]}}</span></div>
+      </div>
+    </section>
+  </template>
+  <div class="veil" v-if="dialog" @keydown.esc="!loading&&close()">
+    <section class="sheet" role="dialog">
+      <template v-if="dialog==='secret'">
+        <h2>凭证仅显示一次</h2><p>通过 Authorization 请求头发送 Bearer 及下方凭证。请勿写入日志或网址。</p>
+        <textarea readonly rows="3" aria-label="新凭证" :value="secret"></textarea>
+        <footer><button @click="copy"><Copy/>{{copied?'已复制':'复制'}}</button><button class="primary" @click="close">完成</button></footer>
+      </template>
+      <form v-else-if="dialog==='key'||dialog==='grant'" @submit.prevent="save">
+        <h2>{{selected?'确认授权':'创建访问凭证'}}</h2>
+        <template v-if="selected">
+          <b>{{selected.available?.name}} · v{{selected.available?.version}}</b>
+          <p>{{selected.available?.description}}</p>
+          <small>SHA-256</small><code>{{selected.available?.fingerprint}}</code>
+        </template>
+        <label v-else>客户端名称<input required maxlength="64" v-model.trim="name"></label>
+        <p>仅限「{{s.book?.Name}}」，至少选择一项权限。</p>
+        <div class="rights">
+          <label class="check" v-for="p in requested" :key="p"><input v-model="grants" type="checkbox" :value="p">{{labels[p]}}</label>
+        </div>
+        <p v-if="grants.some(g=>g.endsWith('delete'))" class="warn">删除操作永久生效，删除标签还会清除关联属性值。</p>
+        <p v-if="selected?.installed">保存后会停用旧进程并撤销其凭证，请手动重新启用。</p>
+        <footer><button type="button" @click="close" :disabled="loading">取消</button><button class="primary" :disabled="loading||!grants.length">{{selected?(selected.installed?'保存并停用':'确认安装'):'生成凭证'}}</button></footer>
+      </form>
+      <template v-else>
+        <h2>{{dialog==='reload'?'重新加载':'启用'}} · {{selected?.installed?.name}}</h2>
+        <p class="warn"><TriangleAlert/> 此插件会以当前 Windows 用户身份运行 Python 代码。API 授权只约束接口访问，脚本仍可直接访问本机文件和网络。请仅运行你信任的代码。</p>
+        <p>目标库 · {{s.book?.Name}}</p>
+        <div class="chips"><span class="badge" v-for="p in selected?.installed?.approved">{{labels[p]}}</span></div>
+        <footer><button @click="close" :disabled="loading">取消</button><button class="primary" @click="launch" :disabled="loading">信任并运行</button></footer>
+      </template>
+    </section>
+  </div>
+</div>
+</template>
+
+<style scoped>
+.tabs,.actions,.path{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
+.tabs{border-bottom:1px solid var(--edge);padding-bottom:12px;margin-bottom:18px}
+.tabs button{border:0;background:transparent}
+.tabs .active{background:var(--soft)}
+.path{background:#eaf1f0;color:#355753;border-radius:12px;padding:16px;align-items:flex-start}
+.path>div{flex:1;min-width:180px}
+code{display:block;overflow-wrap:anywhere;font-size:13px;padding:5px 0}
+.package{margin:16px 0}
+.package p,.chips,.actions{margin-top:14px}
+.idle{color:var(--muted);background:#eff2f5}
+.warn{color:#934c10;background:#fff5df;padding:10px 14px;border-radius:9px}
+.logs{background:#182b30;color:#d7ede6;border-radius:10px;padding:15px;margin-top:14px;max-height:280px;overflow:auto;font-size:13px}
+.logs small,.logs time{color:#a5bfbe;display:inline-block;margin:3px 12px 3px 0}
+.bad{color:#ffb79d}
+.rights{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));margin:15px 0}
+.rights label{margin:7px 0}
+</style>

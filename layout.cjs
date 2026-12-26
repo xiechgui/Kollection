@@ -16,6 +16,7 @@ const build=require('./ui/build.cjs')
   await page.route('http://127.0.0.1:5280/**',async route=>{
     const req=route.request(),path=new URL(req.url()).pathname
     if(path.startsWith('/api/v1/libraries'))return route.fulfill({json:req.method()==='GET'?[b]:{Book:b,Token:'test'}})
+    if(path==='/api/v1/plugins')return route.fulfill({json:{python:true,issues:[],directory:'C:/Kollection/data/v1/plugins',packages:[{id:'library-count',builtin:true,available:{name:'收藏统计',version:'1.0',description:'只读示例',permissions:['item.read'],fingerprint:'a'.repeat(64)}}]}})
     if(path==='/api/v1/events')return route.fulfill({status:204})
     if(path.startsWith('/api/v1/'))return route.fulfill({json:{...state,counts:{w:3},total:state.items.length}})
     if(path==='/'||path.startsWith('/assets/'))return route.fulfill({path:'webdist'+(path==='/'?'/index.html':path)})
@@ -44,6 +45,13 @@ const build=require('./ui/build.cjs')
     await page.getByText('新建收藏',{exact:true}).click()
     await page.getByLabel('作品 / 图书').check()
     await shot(size+'-editor')
+    await page.getByRole('button',{name:'取消'}).click()
+    await page.getByRole('button',{name:'插件管理'}).click()
+    await page.getByRole('button',{name:'安装',exact:true}).waitFor()
+    await shot(size+'-plugins')
+    await page.getByRole('button',{name:'安装',exact:true}).click()
+    await page.getByRole('button',{name:'确认安装'}).waitFor()
+    await shot(size+'-grant')
   }
   assert.deepEqual(errors,[])
  } finally {await browser.close()}

@@ -2,8 +2,8 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Kollection API",
-    "version": "1.0.0-alpha.2",
-    "description": "本机 HTTP 服务。在请求头填写客户端名称，打开库后使用 X-Session。"
+    "version": "1.0.0-alpha.4",
+    "description": "桌面密钥仅用于库管理。X-Session 管理已打开的库，插件使用单库 Bearer 凭证。"
   },
   "servers": [
     {
@@ -13,6 +13,9 @@
   "security": [
     {
       "Session": []
+    },
+    {
+      "Plugin": []
     }
   ],
   "paths": {
@@ -27,7 +30,7 @@
             "schema": {
               "type": "string"
             },
-            "required": true
+            "required": false
           },
           {
             "name": "cursor",
@@ -79,7 +82,7 @@
             "schema": {
               "type": "string"
             },
-            "required": true
+            "required": false
           }
         ],
         "requestBody": {
@@ -127,7 +130,7 @@
             "schema": {
               "type": "string"
             },
-            "required": true
+            "required": false
           },
           {
             "name": "id",
@@ -171,7 +174,7 @@
             "schema": {
               "type": "string"
             },
-            "required": true
+            "required": false
           },
           {
             "name": "id",
@@ -225,7 +228,7 @@
             "schema": {
               "type": "string"
             },
-            "required": true
+            "required": false
           },
           {
             "name": "id",
@@ -280,7 +283,7 @@
             "schema": {
               "type": "string"
             },
-            "required": true
+            "required": false
           }
         ],
         "responses": {
@@ -319,7 +322,7 @@
             "schema": {
               "type": "string"
             },
-            "required": true
+            "required": false
           },
           {
             "name": "X-Revision",
@@ -376,7 +379,7 @@
             "schema": {
               "type": "string"
             },
-            "required": true
+            "required": false
           },
           {
             "name": "id",
@@ -420,7 +423,7 @@
             "schema": {
               "type": "string"
             },
-            "required": true
+            "required": false
           },
           {
             "name": "id",
@@ -483,7 +486,7 @@
             "schema": {
               "type": "string"
             },
-            "required": true
+            "required": false
           },
           {
             "name": "id",
@@ -538,7 +541,7 @@
             "schema": {
               "type": "string"
             },
-            "required": true
+            "required": false
           }
         ],
         "responses": {
@@ -577,7 +580,7 @@
             "schema": {
               "type": "string"
             },
-            "required": true
+            "required": false
           },
           {
             "name": "X-Revision",
@@ -634,7 +637,7 @@
             "schema": {
               "type": "string"
             },
-            "required": true
+            "required": false
           },
           {
             "name": "id",
@@ -678,7 +681,7 @@
             "schema": {
               "type": "string"
             },
-            "required": true
+            "required": false
           },
           {
             "name": "id",
@@ -741,7 +744,7 @@
             "schema": {
               "type": "string"
             },
-            "required": true
+            "required": false
           },
           {
             "name": "id",
@@ -796,7 +799,7 @@
             "schema": {
               "type": "string"
             },
-            "required": true
+            "required": false
           },
           {
             "name": "reveal",
@@ -807,7 +810,11 @@
             "required": false
           }
         ],
-        "security": [],
+        "security": [
+          {
+            "Desktop": []
+          }
+        ],
         "responses": {
           "200": {
             "description": "成功",
@@ -844,7 +851,7 @@
             "schema": {
               "type": "string"
             },
-            "required": true
+            "required": false
           },
           {
             "name": "reveal",
@@ -855,7 +862,11 @@
             "required": false
           }
         ],
-        "security": [],
+        "security": [
+          {
+            "Desktop": []
+          }
+        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -901,7 +912,7 @@
             "schema": {
               "type": "string"
             },
-            "required": true
+            "required": false
           },
           {
             "name": "id",
@@ -920,7 +931,11 @@
             "required": false
           }
         ],
-        "security": [],
+        "security": [
+          {
+            "Desktop": []
+          }
+        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -966,7 +981,7 @@
             "schema": {
               "type": "string"
             },
-            "required": true
+            "required": false
           },
           {
             "name": "id",
@@ -985,7 +1000,11 @@
             "required": false
           }
         ],
-        "security": [],
+        "security": [
+          {
+            "Desktop": []
+          }
+        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -1031,7 +1050,7 @@
             "schema": {
               "type": "string"
             },
-            "required": true
+            "required": false
           },
           {
             "name": "id",
@@ -1050,7 +1069,11 @@
             "required": false
           }
         ],
-        "security": [],
+        "security": [
+          {
+            "Desktop": []
+          }
+        ],
         "requestBody": {
           "required": true,
           "content": {
@@ -1096,7 +1119,7 @@
             "schema": {
               "type": "string"
             },
-            "required": true
+            "required": false
           }
         ],
         "responses": {
@@ -1134,7 +1157,7 @@
             "schema": {
               "type": "string"
             },
-            "required": true
+            "required": false
           }
         ],
         "responses": {
@@ -1151,7 +1174,12 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "Session": []
+          }
+        ]
       }
     },
     "/query": {
@@ -1165,7 +1193,7 @@
             "schema": {
               "type": "string"
             },
-            "required": true
+            "required": false
           }
         ],
         "requestBody": {
@@ -1213,7 +1241,7 @@
             "schema": {
               "type": "string"
             },
-            "required": true
+            "required": false
           }
         ],
         "requestBody": {
@@ -1261,7 +1289,7 @@
             "schema": {
               "type": "string"
             },
-            "required": true
+            "required": false
           }
         ],
         "responses": {
@@ -1287,6 +1315,526 @@
           }
         }
       }
+    },
+    "/credentials": {
+      "get": {
+        "operationId": "listCredentials",
+        "summary": "当前库的外部凭证，不含密钥",
+        "security": [
+          {
+            "Session": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Credential"
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "错误",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "issueCredential",
+        "summary": "签发单库临时凭证",
+        "security": [
+          {
+            "Session": []
+          }
+        ],
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Grant"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Issued"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "错误",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/credentials/{id}": {
+      "delete": {
+        "operationId": "revokeCredential",
+        "summary": "撤销外部凭证",
+        "security": [
+          {
+            "Session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "错误",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/plugins": {
+      "get": {
+        "operationId": "pluginInventory",
+        "summary": "本地候选包与当前库安装状态",
+        "security": [
+          {
+            "Session": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Inventory"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "错误",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/plugins/{id}/logs": {
+      "get": {
+        "operationId": "pluginLogs",
+        "summary": "当前库的内存日志",
+        "security": [
+          {
+            "Session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Log"
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "错误",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/plugins/{id}/install": {
+      "post": {
+        "operationId": "installPlugin",
+        "summary": "插件操作 install",
+        "security": [
+          {
+            "Session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Approval"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "错误",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/plugins/{id}/approve": {
+      "post": {
+        "operationId": "approvePlugin",
+        "summary": "插件操作 approve",
+        "security": [
+          {
+            "Session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Approval"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "错误",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/plugins/{id}/start": {
+      "post": {
+        "operationId": "startPlugin",
+        "summary": "插件操作 start",
+        "security": [
+          {
+            "Session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Approval"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "错误",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/plugins/{id}/reload": {
+      "post": {
+        "operationId": "reloadPlugin",
+        "summary": "插件操作 reload",
+        "security": [
+          {
+            "Session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Approval"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "错误",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/plugins/{id}/stop": {
+      "post": {
+        "operationId": "stopPlugin",
+        "summary": "插件操作 stop",
+        "security": [
+          {
+            "Session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Approval"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "错误",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/plugins/{id}/uninstall": {
+      "post": {
+        "operationId": "uninstallPlugin",
+        "summary": "插件操作 uninstall",
+        "security": [
+          {
+            "Session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Approval"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "错误",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -1295,6 +1843,15 @@
         "type": "apiKey",
         "in": "header",
         "name": "X-Session"
+      },
+      "Desktop": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "X-Desktop-Key"
+      },
+      "Plugin": {
+        "type": "http",
+        "scheme": "bearer"
       }
     },
     "schemas": {
@@ -2032,6 +2589,247 @@
           }
         },
         "additionalProperties": false
+      },
+      "Grant": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "permissions": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "item.read",
+                "item.create",
+                "item.update",
+                "item.delete",
+                "schema.read",
+                "schema.write",
+                "schema.delete",
+                "events.subscribe"
+              ]
+            }
+          }
+        },
+        "required": [
+          "name",
+          "permissions"
+        ]
+      },
+      "Credential": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "permissions": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "item.read",
+                "item.create",
+                "item.update",
+                "item.delete",
+                "schema.read",
+                "schema.write",
+                "schema.delete",
+                "events.subscribe"
+              ]
+            }
+          },
+          "created": {
+            "type": "string"
+          },
+          "managed": {
+            "type": "boolean"
+          }
+        }
+      },
+      "Issued": {
+        "type": "object",
+        "properties": {
+          "credential": {
+            "$ref": "#/components/schemas/Credential"
+          },
+          "token": {
+            "type": "string"
+          }
+        }
+      },
+      "Manifest": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "permissions": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "item.read",
+                "item.create",
+                "item.update",
+                "item.delete",
+                "schema.read",
+                "schema.write",
+                "schema.delete",
+                "events.subscribe"
+              ]
+            }
+          },
+          "fingerprint": {
+            "type": "string"
+          }
+        }
+      },
+      "Package": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "available": {
+            "$ref": "#/components/schemas/Manifest"
+          },
+          "installed": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "version": {
+                "type": "string"
+              },
+              "description": {
+                "type": "string"
+              },
+              "permissions": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "item.read",
+                    "item.create",
+                    "item.update",
+                    "item.delete",
+                    "schema.read",
+                    "schema.write",
+                    "schema.delete",
+                    "events.subscribe"
+                  ]
+                }
+              },
+              "fingerprint": {
+                "type": "string"
+              },
+              "approved": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "item.read",
+                    "item.create",
+                    "item.update",
+                    "item.delete",
+                    "schema.read",
+                    "schema.write",
+                    "schema.delete",
+                    "events.subscribe"
+                  ]
+                }
+              }
+            }
+          },
+          "running": {
+            "type": "boolean"
+          },
+          "builtin": {
+            "type": "boolean"
+          }
+        }
+      },
+      "Inventory": {
+        "type": "object",
+        "properties": {
+          "packages": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Package"
+            }
+          },
+          "issues": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "python": {
+            "type": "boolean"
+          },
+          "directory": {
+            "type": "string"
+          }
+        }
+      },
+      "Approval": {
+        "type": "object",
+        "properties": {
+          "fingerprint": {
+            "type": "string"
+          },
+          "previous": {
+            "type": "string"
+          },
+          "permissions": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "item.read",
+                "item.create",
+                "item.update",
+                "item.delete",
+                "schema.read",
+                "schema.write",
+                "schema.delete",
+                "events.subscribe"
+              ]
+            }
+          }
+        }
+      },
+      "Log": {
+        "type": "object",
+        "properties": {
+          "at": {
+            "type": "string"
+          },
+          "level": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          }
+        }
       }
     }
   }

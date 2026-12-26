@@ -17,3 +17,10 @@ assert 'conn.Close()' in hook and len(hook)<200
 code = code[:start]+code[end:]
 pos = code.index('// Password Cipher has to be registered')
 src.write_text(code[:pos]+hook+code[pos:])
+
+# Include the job-control dependency's notices with the portable binary.
+notice = Path("vendor/golang.org/x/sys/LICENSE").read_text(encoding="utf-8")
+readme = Path("README.md")
+if notice not in readme.read_text(encoding="utf-8"):
+    with readme.open("a", encoding="utf-8") as fp:
+        fp.write("\n\n## golang.org/x/sys\n\n" + notice)

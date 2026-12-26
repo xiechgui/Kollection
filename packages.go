@@ -1,0 +1,218 @@
+package main
+
+import (
+    "crypto/sha256"
+    "database/sql"
+    "embed"
+    "encoding/hex"
+    "encoding/json"
+    "errors"
+    "io/fs"
+    "os"
+    "net/http"
+    "path/filepath"
+    "regexp"
+    "slices"
+    "strings"
+    "time"
+    "unicode/utf8"
+
+    c "github.com/xiechgui/Kollection/internal/catalog"
+)
+
+//go:embed examples/library-count/*
+var bundled embed.FS
+
+const pluginDDL=`CREATE TABLE IF NOT EXISTS installed_plugins (
+    id TEXT PRIMARY KEY NOT NULL,
+    manifest TEXT NOT NULL,
+    fingerprint TEXT NOT NULL,
+    permissions TEXT NOT NULL
+);`
+
+type manifest struct{
+    ID string `json:"id"`
+    Name string `json:"name"`
+    Version string `json:"version"`
+    Description string `json:"description"`
+    Permissions []string `json:"permissions"`
+}
+type candidate struct{
+    manifest
+    Fingerprint string `json:"fingerprint"`
+    script []byte
+}
+type installation struct{
+    candidate
+    Approved []string `json:"approved"`
+}
+type pluginView struct{
+    ID string `json:"id"`
+    Available *candidate `json:"available,omitempty"`
+    Installed *installation `json:"installed,omitempty"`
+    Running bool `json:"running"`
+    Builtin bool `json:"builtin"`
+}
+type inventory struct{
+    Packages []pluginView `json:"packages"`
+    Issues []string `json:"issues"`
+    Python bool `json:"python"`
+    Directory string `json:"directory"`
+}
+type pluginAction struct{
+    Fingerprint string `json:"fingerprint"`
+    Previous string `json:"previous"`
+    Permissions []string `json:"permissions"`
+}
+
+var packageID=regexp.MustCompile("^[a-z][a-z0-9-]{0,47}$")
+var errPython=errors.New("python")
+var errStartup=errors.New("plugin launch")
+var errReview=errors.New("review required")
+
+func readPackage(dir,id string)(*candidate,error){
+    if !packageID.MatchString(id){return nil,invalid}
+    read:=func(name string,n int64)([]byte,error){
+        if id=="library-count"{return bundled.ReadFile("examples/library-count/"+name)}
+        if !fs.ValidPath(id+"/"+name){return nil,invalid}
+        root,e:=os.OpenRoot(dir)
+        if e!=nil{return nil,e}
+        defer root.Close()
+        st,e:=root.Lstat(id)
+        if e!=nil||!st.IsDir(){return nil,invalid}
+        path:=filepath.Join(id,name)
+        st,e=root.Lstat(path)
+        if e!=nil||!st.Mode().IsRegular()||st.Size()>n{return nil,invalid}
+        file,e:=root.Open(path)
+        if e!=nil{return nil,e}
+        defer file.Close()
+        return limited(file,n)
+    }
+    raw,e:=read("plugin.json",16<<10)
+    if e!=nil{return nil,e}
+    var m manifest
+    if strictJSON(raw,&m)!=nil||m.ID!=id||!validScopes(m.Permissions,scopes)||
+        strings.TrimSpace(m.Name)==""||len([]rune(m.Name))>64||strings.ContainsAny(m.Name+m.Version,"\x00\r\n")||
+        strings.TrimSpace(m.Version)==""||len(m.Version)>40||len([]rune(m.Description))>400{return nil,invalid}
+    script,e:=read("main.py",512<<10)
+    if e!=nil||len(script)==0||!utf8.Valid(script){return nil,invalid}
+    h:=sha256.New()
+    h.Write(raw)
+    h.Write([]byte{0})
+    h.Write(script)
+    return &candidate{m,hex.EncodeToString(h.Sum(nil)),script},nil
+}
+
+func installed(db *sql.DB)(map[string]*installation,error){
+    rows,e:=db.Query("SELECT id,manifest,fingerprint,permissions FROM installed_plugins")
+    if e!=nil{return nil,e}
+    defer rows.Close()
+    out:=map[string]*installation{}
+    for rows.Next(){
+        var id string
+        var meta,grants []byte
+        var p installation
+        if e=rows.Scan(&id,&meta,&p.Fingerprint,&grants);e!=nil{return nil,e}
+        if json.Unmarshal(meta,&p.manifest)!=nil||json.Unmarshal(grants,&p.Approved)!=nil||
+            p.ID!=id||!validScopes(p.Approved,p.Permissions){return nil,invalid}
+        out[id]=&p
+    }
+    return out,rows.Err()
+}
+
+func(l *Library) catalogPlugins(db *sql.DB,dir string)(inventory,error){
+    out:=inventory{Packages:[]pluginView{},Issues:[]string{},Directory:dir,Python:pythonPath()!=""}
+    active,e:=installed(db)
+    if e!=nil{return out,e}
+    ids:=map[string]bool{"library-count":true}
+    for id:=range active{ids[id]=true}
+    files,e:=os.ReadDir(dir)
+    if e!=nil&&!os.IsNotExist(e){return out,e}
+    for _,d:=range files{
+        if !d.IsDir(){continue}
+        if !packageID.MatchString(d.Name())||d.Name()=="library-count"{
+            out.Issues=append(out.Issues,d.Name()+" · 目录名无效或保留")
+            continue
+        }
+        ids[d.Name()]=true
+    }
+    for id:=range ids{
+        p,e:=readPackage(dir,id)
+        if e!=nil{out.Issues=append(out.Issues,id+" · 缺少文件或清单无效")}
+        if p==nil&&active[id]==nil{continue}
+        out.Packages=append(out.Packages,pluginView{id,p,active[id],l.running[id]!=nil,id=="library-count"})
+    }
+    slices.SortFunc(out.Packages,func(a,b pluginView)int{return strings.Compare(a.ID,b.ID)})
+    return out,nil
+}
+
+type logEntry struct{
+    At time.Time `json:"at"`
+    Level string `json:"level"`
+    Text string `json:"text"`
+}
+func(l *Library) record(id,level,msg string){
+    if l.logs==nil{l.logs=map[string][]logEntry{}}
+    rows:=append(l.logs[id],logEntry{time.Now().UTC(),level,msg})
+    if len(rows)>100{rows=rows[len(rows)-100:]}
+    l.logs[id]=rows
+}
+func(l *Library) stopPlugin(id string){
+    if p:=l.running[id];p!=nil{
+        l.revoke(p.key)
+        l.record(id,"info","已停用，运行凭证已撤销")
+    }
+}
+
+func(l *Library) changePlugin(db *sql.DB,dir,api,owner,id,op string,a pluginAction)error{
+    if !packageID.MatchString(id){return invalid}
+    all,e:=installed(db)
+    if e!=nil{return e}
+    old:=all[id]
+    if op=="stop"{l.stopPlugin(id);return nil}
+    if op=="uninstall"{
+        if old==nil{return c.Missing}
+        if old.Fingerprint!=a.Previous{return errReview}
+        if _,e=db.Exec("DELETE FROM installed_plugins WHERE id=?",id);e!=nil{return e}
+        l.stopPlugin(id)
+        delete(l.logs,id)
+        return nil
+    }
+    p,e:=readPackage(dir,id)
+    if e!=nil||a.Fingerprint!=p.Fingerprint{return errReview}
+    switch op{
+    case "install","approve":
+        if (old==nil)!=(op=="install")||old!=nil&&a.Previous!=old.Fingerprint{return errReview}
+        if !validScopes(a.Permissions,p.Permissions){return invalid}
+        meta,_:=json.Marshal(p.manifest)
+        rights,_:=json.Marshal(a.Permissions)
+        _,e=db.Exec("INSERT OR REPLACE INTO installed_plugins VALUES(?,?,?,?)",id,string(meta),p.Fingerprint,string(rights))
+        if e!=nil{return e}
+        l.stopPlugin(id)
+        l.record(id,"info","已保存授权 · "+p.Version+" · "+strings.Join(a.Permissions,", "))
+        return nil
+    case "start","reload":
+        if old==nil||p.Fingerprint!=old.Fingerprint||!slices.Equal(a.Permissions,old.Approved){return errReview}
+        if l.running[id]!=nil&&op=="start"{return errInUse}
+        if pythonPath()==""{return errPython}
+        l.stopPlugin(id)
+        if e=l.startPlugin(owner,api,p,old.Approved);e!=nil{l.record(id,"error","启动失败，请检查 Python 3 环境")}
+        return e
+    default:return invalid
+    }
+}
+
+func(l *Library) plugins(db *sql.DB,dir,owner,path string,r *http.Request)(any,error){
+    if path=="plugins"&&r.Method=="GET"{return l.catalogPlugins(db,dir)}
+    parts:=strings.Split(path,"/")
+    if len(parts)!=3||!packageID.MatchString(parts[1]){return nil,c.Missing}
+    id,op:=parts[1],parts[2]
+    if op=="logs"&&r.Method=="GET"{
+        return append([]logEntry{},l.logs[id]...),nil
+    }
+    if r.Method!="POST"{return nil,c.Missing}
+    var a pluginAction
+    if body(r,&a)!=nil{return nil,invalid}
+    e:=l.changePlugin(db,dir,"http://"+r.Host+"/api/v1",owner,id,op,a)
+    return map[string]bool{"ok":e==nil},e
+}

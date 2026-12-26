@@ -1,35 +1,38 @@
-# Kollection 本机 API · 1.0.0-alpha.2
+# Kollection 本机 API · 1.0.0-alpha.4
 
-基础地址取程序启动时输出的本机地址并追加 `/api/v1`。以下路径均相对于它。[接口定义](openapi.json) 也可以通过 GET /openapi.json 获取。所有请求设置 X-Kollection-Client 作为客户端标识，例如 python-local。请求体使用 application/json。浏览器只允许同源访问。
+管理页「插件管理 → 访问凭证」显示当前服务地址。以下路径均相对于 /api/v1。[OpenAPI 3.1](openapi.json) 也可通过 GET /openapi.json 获取。
 
-## 试用
+## 外部脚本
 
-下面的 Python 示例仅查询普通库。将地址改为启动时显示的地址。已加密的库需要在 unlock 请求中提供 password。请勿将口令或会话写入代码、日志或 URL。
+在当前库创建只读凭证，选择 item.read。使用 Authorization 请求头发送，避免写入代码、URL 或日志。以下示例只访问本机，不经过代理。
 
 ```python
 import json
-from urllib.request import Request, urlopen
+from getpass import getpass
+from urllib.request import build_opener, ProxyHandler, Request
 
 root = "http://127.0.0.1:5279/api/v1"
-headers = {"X-Kollection-Client": "python-local", "Content-Type": "application/json"}
-
-def request(path, data=None):
-    body = None if data is None else json.dumps(data).encode()
-    with urlopen(Request(root + path, body, headers), timeout=10) as r:
-        return json.load(r) if r.status != 204 else None
-
-books = request("/libraries")
-book = next(b for b in books if b["ID"] == "public" and not b["Encrypted"])
-session = request("/libraries/" + book["ID"] + "/unlock", {})
-headers["X-Session"] = session["Token"]
-try:
-    print(request("/schema")["total"])
-    print(request("/query", {"limit": 5, "select": {"fields": ["id", "name"]}}))
-finally:
-    request("/lock", {})
+headers = {"Authorization": "Bearer " + getpass("Token: ")}
+client = build_opener(ProxyHandler({}))
+with client.open(Request(root + "/items?limit=5", headers=headers), timeout=10) as r:
+    print(json.load(r)["total"])
 ```
 
-会话仅能操作一个库。隐藏只控制列表展示。显式追加 ?reveal=true 可列出或打开隐藏库。此版本面向受信任的本机客户端，X-Kollection-Client 是自报标识，尚无插件独立授权、远程访问或进程沙箱。POST /lock 仅关闭当前会话。
+## 访问边界
+
+- 桌面启动密钥 X-Desktop-Key 用于 /libraries 及其子路径。浏览器从本次程序启动链接取得该密钥。库会话 X-Session 可管理本库插件及授权。X-Kollection-Client 仅作标识。
+- 插件 Bearer 令牌绑定单个库和授权会话。禁止管理收藏库、授权、插件或锁定会话。每次启用或重新加载都更换运行凭证。退出、停用、撤销和授权会话失效时关闭授权及事件连接。插件请求不会给会话续期。
+- GET /credentials 列出外部凭证。POST /credentials 传 name 和 permissions，返回 credential 及只展示一次的 token。DELETE /credentials/{id} 立即撤销。仅存内存。
+- item.read 可获取库内所有收藏及引用、搜索和展开。item.create、item.update、item.delete 各自对应新增、修改、删除。修改可以清除属性值及移除标签。schema.read 可读取标签、属性和计数。schema.write 可创建或重命名。schema.delete 能级联清除数据。events.subscribe 可接收当前库的变更类型和对象 ID。批量提交逐项预检，任意一项越权则整批拒绝。
+- 这版没有标签或字段级别的访问过滤。事件与 API 授权不能隔离本机系统访问，Python 脚本必须可信。
+
+## 本地 Python 运行器
+
+查看 [plugin.json](examples/library-count/plugin.json) 和 [main.py](examples/library-count/main.py)。自建包请换一个唯一 ID，同名目录放在插件管理页显示的路径下。library-count 是内置保留名。清单和代码使用 UTF-8，分别不超过 16 KiB、512 KiB。仅加载单文件入口。运行器使用 Python 隔离模式，从已审核的内存副本执行。入口可直接访问 kollection 字典的 api、id、token、permissions 字段。
+
+GET /plugins 重新扫描目录并返回候选包、安装记录和运行状态。POST /plugins/{id}/install 使用 fingerprint 和 permissions 子集安装。approve 还需携带已安装的 previous 指纹，批准后停用旧进程。start、reload 使用当前指纹和已批准权限。stop 传空对象，uninstall 传 previous。GET /plugins/{id}/logs 返回按时间正序排列的日志。清单或代码内容变化后，启动前需要重新批准。现有进程仅执行启动时读取的版本。
+
+使用 print(json.dumps({"message":"同步完成"}), flush=True) 输出单行日志。每秒最多 10 条，每行最多 4096 字节，展示前 400 字符，内存保留每个插件最近 100 条。请勿输出敏感数据。单库最多同时运行 8 个托管插件、合计 64 个有效凭证。
 
 ## 资源和并发
 

@@ -1,0 +1,149 @@
+package main
+
+import (
+    "bytes"
+    "encoding/json"
+    "os"
+    "os/exec"
+    "path/filepath"
+    "strings"
+    "syscall"
+    "time"
+    "unsafe"
+
+    "golang.org/x/sys/windows"
+)
+
+type instance struct{key string}
+
+func pythonPath()string{
+    if path:=os.Getenv("KOLLECTION_PYTHON");path!=""{
+        if !filepath.IsAbs(path){return ""}
+        if f,e:=os.Stat(path);e==nil&&f.Mode().IsRegular(){return path}
+        return ""
+    }
+    p,e:=exec.LookPath("python.exe")
+    if e!=nil||!filepath.IsAbs(p)||strings.Contains(strings.ToLower(p),`\microsoft\windowsapps\`){return ""}
+    return p
+}
+
+// Only the fixed loader is on the process command line. The approved bytes and
+// ephemeral grant enter through a private pipe after job assignment.
+const loader=`import sys,json,traceback
+def run():
+    h=json.loads(sys.stdin.buffer.read())
+    g={"__name__":"__main__","kollection":h["config"]}
+    try:
+        exec(compile(h["source"],"main.py","exec"),g)
+    except Exception as e:
+        line=next((f.lineno for f in reversed(traceback.extract_tb(e.__traceback__)) if f.filename=="main.py"),getattr(e,"lineno",0))
+        print(json.dumps({"message":type(e).__name__+" (main.py:"+str(line)+")"}))
+        sys.exit(1)
+run()`
+
+// Untrusted output is bounded, never interpreted as commands, and only
+// explicit JSON log messages are retained. Discard raw stderr and tracebacks.
+type logSink struct{
+    buf []byte
+    overflow bool
+    key string
+    write func(string)
+    window time.Time
+    count int
+}
+func(s *logSink)Write(data []byte)(int,error){
+    n:=len(data)
+    for len(data)>0{
+        end:=bytes.IndexByte(data,'\n')
+        part:=data
+        if end>=0{part=data[:end]}
+        if len(s.buf)+len(part)>4096{s.overflow=true}
+        if !s.overflow{s.buf=append(s.buf,part...)}
+        if end<0{break}
+        if time.Since(s.window)>=time.Second{s.window=time.Now();s.count=0}
+        if !s.overflow&&s.count<10{
+            var v struct{Message string `json:"message"`}
+            if strictJSON(s.buf,&v)==nil&&v.Message!=""{
+                msg:=strings.ReplaceAll(v.Message,s.key,"[已隐藏]")
+                text:=[]rune(strings.Join(strings.Fields(msg)," "))
+                if len(text)>400{text=text[:400]}
+                s.write(string(text))
+                s.count++
+            }
+        }
+        s.buf=s.buf[:0]
+        s.overflow=false
+        data=data[end+1:]
+    }
+    return n,nil
+}
+
+func(l *Library) startPlugin(owner,api string,p *candidate,permissions []string)error{
+    if len(l.running)>=8{return errInUse}
+    key,grant,e:=l.issue(owner,p.Name,permissions,true)
+    if e!=nil{return e}
+    id:=p.ID
+    run:=&instance{key:key}
+    started:=false
+    defer func(){if !started{l.revoke(key)}}()
+    job,e:=windows.CreateJobObject(nil,nil)
+    if e!=nil{return errStartup}
+    defer func(){if !started{windows.CloseHandle(job)}}()
+    var info windows.JOBOBJECT_EXTENDED_LIMIT_INFORMATION
+    info.BasicLimitInformation.LimitFlags=windows.JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
+    if _,e=windows.SetInformationJobObject(job,windows.JobObjectExtendedLimitInformation,uintptr(unsafe.Pointer(&info)),uint32(unsafe.Sizeof(info)));e!=nil{return errStartup}
+
+    input,send,e:=os.Pipe()
+    if e!=nil{return errStartup}
+    defer input.Close()
+    defer func(){if !started{send.Close()}}()
+    cmd:=exec.Command(pythonPath(),"-I","-B","-u","-X","utf8","-c",loader)
+    cmd.SysProcAttr=&syscall.SysProcAttr{HideWindow:true}
+    cmd.Dir=os.TempDir()
+    cmd.Env=[]string{}
+    for _,name:=range []string{"SystemRoot","WINDIR","TEMP","TMP","PATH","USERPROFILE"}{
+        if v:=os.Getenv(name);v!=""{cmd.Env=append(cmd.Env,name+"="+v)}
+    }
+    cmd.Stdin=input
+    cmd.WaitDelay=time.Second
+    cmd.Stdout=&logSink{key:key,write:func(message string){
+        l.Lock()
+        defer l.Unlock()
+        if l.running[id]==run{l.record(id,"output",message)}
+    }}
+    if e=cmd.Start();e!=nil{return errStartup}
+    process,e:=windows.OpenProcess(windows.PROCESS_SET_QUOTA|windows.PROCESS_TERMINATE,false,uint32(cmd.Process.Pid))
+    if e==nil{
+        e=windows.AssignProcessToJobObject(job,process)
+        windows.CloseHandle(process)
+    }
+    if e!=nil{
+        cmd.Process.Kill()
+        go cmd.Wait()
+        return errStartup
+    }
+    if l.running==nil{l.running=map[string]*instance{}}
+    l.running[id]=run
+    grant.cancel=func(){
+        delete(l.running,id)
+        windows.CloseHandle(job)
+    }
+    started=true
+    l.record(id,"info","已启动 · "+p.Version)
+    config:=map[string]any{"api":api,"token":key,"id":id,"permissions":permissions}
+    go func(){
+        defer send.Close()
+        json.NewEncoder(send).Encode(map[string]any{"config":config,"source":strings.TrimPrefix(string(p.script),"\ufeff")})
+    }()
+    go func(){
+        err:=cmd.Wait()
+        l.Lock()
+        defer l.Unlock()
+        if l.running[id]!=run{return}
+        l.revoke(key)
+        if err!=nil{
+            l.record(id,"error","进程异常退出 · "+cmd.ProcessState.String())
+        }else{l.record(id,"info","运行完成，已撤销凭证")}
+    }()
+    return nil
+}
