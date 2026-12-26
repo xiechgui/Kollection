@@ -308,6 +308,10 @@ th span:hover{border-color:var(--accent)}tr:hover{background:var(--hover)}td but
 .intakeRow details[open] .line{margin-top:6px}.intakeList{max-height:38vh;overflow:auto;padding:0 6px}
 .intakePanel footer{position:static}.intakePanel .segments{display:flex;flex-wrap:wrap}
 @media(max-width:480px){.intakeRow .grow{flex-basis:100%}.intakePanel .segments button{font-size:12px;padding:6px 3px}}
+.flows{margin:12px 0;padding:12px;border:1px solid var(--edge);border-radius:12px;overflow-wrap:anywhere}
+.flows>.line,.flows>summary{margin:4px 0}.flowRows{max-height:310px;overflow:auto}
+.flowRows>.line{padding:8px 0;border-top:1px solid var(--edge)}.flows code{font-size:15px;letter-spacing:1px;color:var(--accent)}
+.flows .grow{min-width:120px;overflow-wrap:anywhere}.flows input[type=checkbox]{width:auto}
 .extensions h3 small{font-weight:400}.extensions a{color:var(--accent);font-weight:600}
 .extList{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(320px,100%),1fr));gap:14px;margin:16px 0 22px}
 .extCard,.extWidget{min-width:0;border:1px solid var(--edge);background:var(--bg);padding:14px;border-radius:13px;overflow-wrap:anywhere}
@@ -424,6 +428,24 @@ th span:hover{border-color:var(--accent)}tr:hover{background:var(--hover)}td but
 <div class="line"><h3 class="grow">插件管理 <small>{{token?'私密库':'普通库'}}</small></h3>
 <a href="/plugin-kit.zip" download>下载开发包</a><button @click="plugins()">重新加载</button></div>
 <p>将插件文件夹放到程序旁的 <code>plugins</code> 目录。启用后可在编辑收藏或批量导入时手动预览。</p>
+<div class="flows" v-if="!token">
+<div class="line"><strong class="grow">浏览器收藏助手</strong><a href="/browser.zip" download>下载扩展</a></div>
+<small>只查普通库。扩展解压后加载，打开弹窗输入配对码。端口 {{bridgePort}}，配对在服务重启或 24 小时后失效。</small>
+<div class="line"><button @click="pairBrowser('start')">生成配对码</button>
+<button v-if="pairState.Connected||pairState.Code" @click="pairBrowser('off')">撤销配对</button>
+<code v-if="pairState.Code">{{pairState.Code}}</code><small v-else-if="pairState.Connected">已连接</small></div>
+<small v-if="pairState.Code">2 分钟内有效，只向可信扩展提供。配对允许查询、收藏网页和提交文件下载。</small></div>
+<div class="flows">
+<div class="line"><strong class="grow">采集任务 · {{flowRows.length}}</strong><button @click="reloadFlows()">刷新任务</button><button v-if="flowRows.length" @click="reloadFlows('clear')">清理完成记录</button></div>
+<small v-if="!flowRows.length">支持作者、系列等条目的批量采集。启用任务插件后，在符合条件的条目详情中运行。</small>
+<div class="flowRows"><div v-for="j in flowRows" :key="j.ID" class="line">
+<div class="grow"><b>{{j.Title}}</b><br><small>#{{j.ID}} · {{j.Plugin||'浏览器'}} {{j.Batch?' · 来自 #'+j.Batch:''}} · {{j.State}} {{j.Info}}</small>
+<small v-if="j.Daily"> · 每日 · {{new Date(j.Due*1000).toLocaleString()}}</small></div>
+<template v-if="!['已完成','已取消'].includes(j.State)">
+<button v-if="['待执行','执行中'].includes(j.State)" @click="reloadFlows('pause',j.ID)">暂停</button>
+<button v-else @click="reloadFlows('resume',j.ID)">继续 / 重试</button>
+<button @click="reloadFlows('cancel',j.ID)">取消任务</button></template>
+</div></div></div>
 <div class="extList">
 <div v-for="x in installed" :key="x.id" class="extCard">
 <div class="line"><span class="extIcon">{{x.engine==='python'?'Py':x.engine==='rules'?'Rx':'!'}}</span>
@@ -431,9 +453,11 @@ th span:hover{border-color:var(--accent)}tr:hover{background:var(--hover)}td but
 <button :class="{primary:!x.enabled&&!x.problem}" :disabled="extBusy||!!x.problem" @click="enablePlugin(x)">{{x.enabled?'停用':'启用'}}</button></div>
 <p>{{x.description}}</p>
 <small v-if="x.problem" class="error">{{x.problem}}</small>
-<template v-else><div class="line"><span v-for="action in x.actions" class="chip">{{action==='item.enrich'?'收藏编辑':'批量导入'}}</span><small>{{x.engine==='python'?'Python':'离线规则'}} · {{x.enabled?'已启用':'未启用'}}</small></div>
+<template v-else><div class="line"><span v-for="action in x.actions" class="chip">{{action==='item.enrich'?'收藏编辑':action==='collection.run'?'后台采集':'批量导入'}}</span><small>{{x.engine==='python'?'Python':'离线规则'}} · {{x.enabled?'已启用':'未启用'}}</small></div>
 <small>读取 {{describePermissions(x)}}</small>
-<div class="line"><button @click="tryPlugin(x)" :disabled="!x.enabled||extBusy">模拟测试</button><small>接口 v{{x.apiVersion}} · {{x.timeoutMs||5000}} ms</small></div>
+<div v-if="x.apiVersion===2"><p>授权 {{flowRights(x)}} · 接口 v2 · {{x.timeoutMs||15000}} ms</p><small>适用 {{x.matchTag||'全部条目'}} · 详情菜单「{{x.menu||x.name}}」</small>
+<div v-if="x.enabled&&x.matchTag&&x.permissions.includes('events.subscribe')" class="line"><button @click="listenFlow(x)">{{listeners.includes(x.id)?'关闭新增触发':'新增时自动执行'}}</button></div></div>
+<div v-else class="line"><button @click="tryPlugin(x)" :disabled="!x.enabled||extBusy">模拟测试</button><small>接口 v{{x.apiVersion}} · {{x.timeoutMs||(x.apiVersion===2?15000:5000)}} ms</small></div>
 <small v-if="x.engine==='python'" class="error">本机脚本拥有当前用户权限，仅启用可信代码。</small>
 </template></div></div>
 <p v-if="pluginMsg" role="status">{{pluginMsg}}</p>
@@ -784,6 +808,12 @@ th span:hover{border-color:var(--accent)}tr:hover{background:var(--hover)}td but
 <button v-if="detail.PictureBytes" class="mini" @click="showOriginal">{{original?'收起原图':'查看原图'}} · {{size(detail.PictureBytes)}}</button>
 <a class="external" v-if="original" :href="original" :download="detail.Title">保存原图</a>
 </div>
+<div v-if="detail.External?.length" class="line"><small v-for="k in detail.External" style="overflow-wrap:anywhere">{{k.Site}} / {{k.Kind}} · {{k.Key}}</small></div>
+<div v-if="flowMenu.length&&!remote" class="flows">
+<strong>采集与更新</strong>
+<div v-for="x in flowMenu" class="line"><button @click="runFlow(x,false)">{{x.menu||x.name}}</button><button @click="runFlow(x,true)">每日执行</button></div>
+<label v-if="flowMenu.some(x=>x.permissions.includes('downloads.create'))"><input type="checkbox" v-model="withFiles"> 同时下载附件</label>
+<p role="status">{{flowMsg}}</p></div>
 <div v-if="detail.Private&&!remote&&detail.Tags.includes('人物/演员')"><label>上传头像 <input type="file" accept="image/jpeg,image/png" @change="avatar"></label></div>
 <img v-if="original" :src="original" alt="原图">
 <img v-else-if="covers[keyOf(detail)]" :src="covers[keyOf(detail)]" alt="预览" style="max-height:36vh">
@@ -1116,7 +1146,7 @@ Vue.createApp({setup(){
    const r=await api('detail',{Focus:id,Public:!privateScope})
    if(g!==generation||n!==detailNo)return
    if(detail.value&&!back)trail.value.push(detail.value.ID)
-   aliases.value=(r.Aliases||[]).join("、");other.value=detailMsg.value="";forgetOriginal();forgetFrames();detail.value=r.Entry;for(const v of detail.value.Videos||[])if(v.Second>=0)frame(v,"read");incoming.value=r.Incoming||[]
+   aliases.value=(r.Aliases||[]).join("、");other.value=detailMsg.value="";forgetOriginal();forgetFrames();detail.value=r.Entry;menuFor(r.Entry,n);for(const v of detail.value.Videos||[])if(v.Second>=0)frame(v,"read");incoming.value=r.Incoming||[]
    if(r.Entry.HasCover)cover(r.Entry)
    albumThumbs(detail.value)
    arm()
@@ -1127,6 +1157,57 @@ Vue.createApp({setup(){
  async function getDup(){const g=generation;const list=await api('duplicates');if(g===generation){dup.value=list;checked.value=true}}
  async function variant(v){const Value=prompt('同一影片可设置不同版本，如 原版 / 压缩版 / 分段 1',v.Label);if(Value===null)return;await api('variant',{VideoID:v.ID,Value});v.Label=Value}
  const sources=ref([]),showSources=ref(false)
+ const flowRows=ref([]),listeners=ref([]),flowMenu=ref([]),withFiles=ref(false),flowMsg=ref(''),pairState=ref({}),bridgePort=location.port
+ let flowSeq=0,pairSeq=0,flowTimer,codeTimer
+ function flowRights(x){
+  const map={'items.read':'查重','items.create':'新增','items.update':'补全当前条目','relations.write':'建立关系','downloads.create':'申请下载','network.request':'访问公网 HTTPS','events.subscribe':'订阅新增事件'}
+  return (x.permissions||[]).map(k=>map[k]||k).join('、')
+ }
+ function resetFlows(){
+  flowSeq++;pairSeq++;clearTimeout(flowTimer);clearTimeout(codeTimer);flowRows.value=[];listeners.value=[];pairState.value={};flowMenu.value=[]
+ }
+ async function pairBrowser(Kind=''){
+  if(token.value||remote)return
+  const g=generation,n=++pairSeq
+  try{
+   const data=await api('pairing',{Public:true,Kind})
+   if(n!==pairSeq||g!==generation)return
+   pairState.value=data||{};clearTimeout(codeTimer)
+   if(Kind==='start')codeTimer=setTimeout(()=>pairBrowser(),120000)
+  }catch{if(g===generation)pluginMsg.value='暂时无法配对。'}
+ }
+ async function reloadFlows(Kind='',Focus=0,x={}){
+  if(remote)return
+  clearTimeout(flowTimer)
+  const g=generation,n=++flowSeq
+  try{
+   const data=await api('flows',{Public:!token.value,Kind,Focus,Provider:x.id,Key:x.digest})
+   if(n!==flowSeq||g!==generation||!showSources.value)return
+   flowRows.value=data?.Tasks||[];listeners.value=data?.Listeners||[]
+   if(flowRows.value.some(j=>j.State==='执行中'||j.State==='待执行'&&j.Due<=Date.now()/1000+5))flowTimer=setTimeout(()=>reloadFlows(),2200)
+  }catch{if(g===generation)pluginMsg.value='任务不可用，请刷新或检查授权。'}
+ }
+ function listenFlow(x){
+  const off=listeners.value.includes(x.id)
+  if(off||confirm('今后新增「'+x.matchTag+'」时自动执行「'+x.name+'」并写入当前库？自动任务不会下载附件。'))reloadFlows(off?'unlisten':'listen',0,x)
+ }
+ async function menuFor(i,n){
+  flowMenu.value=[];flowMsg.value='';withFiles.value=false
+  if(remote||i.Storage)return
+  try{
+   const data=await api('extensionList',{Public:!i.Private})
+   if(n===detailNo&&Array.isArray(data))flowMenu.value=data.filter(x=>x.enabled&&x.apiVersion===2&&(!x.matchTag||i.Tags.split(/\s+/).some(t=>t===x.matchTag||t.startsWith(x.matchTag+'/'))))
+  }catch{}
+ }
+ async function runFlow(x,All){
+  const i=detail.value,n=detailNo
+  const files=x.permissions.includes('downloads.create')&&withFiles.value
+  if(!confirm((All?'每日':'立即')+'运行「'+x.name+'」？'+(i.Private?'私密库':'普通库')+'将自动写入经校验的结果。权限包括'+flowRights(x)+(files?'，将下载附件。':'，不下载附件。')))return
+  try{
+   await api('flows',{Public:!i.Private,Kind:'run',Provider:x.id,Key:x.digest,Focus:i.ID,Item:{Rev:i.Rev},All,Replace:files})
+   if(n===detailNo)flowMsg.value='已提交，请在对应库的插件页查看任务。'
+  }catch{if(n===detailNo)flowMsg.value='未提交，请检查版本与插件授权。'}
+ }
  const installed=ref([]),extChoice=ref(''),extBusy=ref(false),extStatus=ref(''),pluginMsg=ref(''),extChanges=ref([])
  const extensionAction=()=>intake.value?'import.inspect':'item.enrich'
  const connected=Vue.computed(()=>installed.value.filter(x=>x.enabled&&!x.problem&&x.actions.includes(extensionAction())))
@@ -1155,18 +1236,18 @@ Vue.createApp({setup(){
   }catch{if(n===extListSeq){setPlugins([]);pluginMsg.value='读取列表失败，请重试。'}}
  }
  async function enablePlugin(x){
-  if(!x.enabled&&!confirm('在'+(token.value?'私密库':'普通库')+'启用「'+x.name+'」？\n读取 '+describePermissions(x)+'。\n'+(x.engine==='python'?'脚本没有沙箱，可读取本机文件和联网。仅在信任作者和代码时确认。':'本地规则，不执行外部程序。')))return
+  if(!x.enabled&&!confirm('在'+(token.value?'私密库':'普通库')+'启用「'+x.name+'」？\n读取 '+describePermissions(x)+'。\n'+(x.apiVersion===2?'权限包括'+flowRights(x)+'。\n':'')+(x.engine==='python'?'脚本没有沙箱，可读取本机文件和联网。仅在信任作者和代码时确认。':'本地规则，不执行外部程序。')))return
   const n=++extListSeq
   dropPreview()
   try{
    const data=await api('extensionEnable',{Public:!token.value,Provider:x.id,Key:x.digest,Replace:!x.enabled})
    if(n!==extListSeq)return
-   setPlugins(data);pluginMsg.value=x.enabled?'已停用':'已启用，可用模拟数据测试。'
+   setPlugins(data);reloadFlows();pluginMsg.value=x.enabled?'已停用':'已启用，可用模拟数据测试。'
   }catch{if(n===extListSeq)pluginMsg.value='插件已变更或不可用，请重新加载。'}
  }
  async function plugins(p){
   const g=generation
-  pluginMsg.value='';showSources.value=true
+  pluginMsg.value='';showSources.value=true;reloadFlows();pairBrowser()
   loadPlugins(!token.value)
   if(!token.value)return
   try{const list=await api(p?'toggle':'plugins',p?{Provider:p.Name,Replace:!p.Disabled}:{})
@@ -2001,7 +2082,7 @@ function chooseGallery(){mode('tiles')}
  if(!r.ok){let pluginCode='';if(Op==='extensionRun'&&r.status===409)pluginCode=(await r.json()).code;throw Object.assign(Error(),{permanent:r.status===424||r.status===403,status:r.status,pluginCode})}
  return r.status===204?null:r.json()
  }
- function reset(){resetEditor();tiles.value=false;menu.value=false;tagQuery.value="";clearTimeout(searchTimer);bin.value=false;undo.value=before.value=null;rules.value={};forgetFrames();faces.value=false;stats.value=null;showSources.value=false;sources.value=[];dup.value=[];checked.value=false;allMode.value=false;clearTimeout(poll);hub.value=false;job.value={};tip.value=jobRoot.value="";clearBackup();patch.value={};closeDetail();bulk.value=false;picked.value=[];source.value=queue.value='';failed.value=[];cancelled.value=true;pending.value=blank();criteria.value={};active.value=advanced.value=false;wall.value=false;expanded.value=0;release();coverMessage.value='';
+ function reset(){resetFlows();resetEditor();tiles.value=false;menu.value=false;tagQuery.value="";clearTimeout(searchTimer);bin.value=false;undo.value=before.value=null;rules.value={};forgetFrames();faces.value=false;stats.value=null;showSources.value=false;sources.value=[];dup.value=[];checked.value=false;allMode.value=false;clearTimeout(poll);hub.value=false;job.value={};tip.value=jobRoot.value="";clearBackup();patch.value={};closeDetail();bulk.value=false;picked.value=[];source.value=queue.value='';failed.value=[];cancelled.value=true;pending.value=blank();criteria.value={};active.value=advanced.value=false;wall.value=false;expanded.value=0;release();coverMessage.value='';
  provider.value=feedback.value='';actors.value=[];actor.value=0;cast.value=personSearch.value='';analyzing.value=false;stop.value=true;progress.value=root.value=report.value='';roots.value=[];panel.value=busy.value=false;tag.value='';paths.value=[];total.value=offset.value=0;generation++;clearTimeout(timer);token.value=pw.value=q.value=msg.value='';rows.value=[];draft.value={};edit.value=auth.value=false
  }
  function arm(){clearTimeout(timer);if(token.value)timer=setTimeout(lock,595000)}
@@ -2138,6 +2219,6 @@ Vue.watch([auth,edit,detail,menu],()=>Vue.nextTick(()=>{
  addEventListener('keydown',e=>{if((e.ctrlKey&&e.shiftKey&&e.code==='KeyL')||(e.altKey&&e.code==='KeyK')){e.preventDefault();if(token.value||auth.value)lock();else{clear();auth.value=true}}})
  addEventListener('pagehide',()=>{const t=token.value;reset();if(t)api('lock',{},t).catch(()=>{})})
  addEventListener('pageshow',()=>refresh());refresh()
- return {installed,pluginMsg,extChoice,extBusy,extChanges,extStatus,connected,chosenExtension,describePermissions,enablePlugin,tryPlugin,previewPlugin,acceptPreview,dropPreview,intake,intakeTab,intakeRows,intakeMsg,intakePage,pasted,folderPath,importing,stopIntake,visibleIntake,selectedIntake,pickIntake,clearIntake,closeIntake,openIntake,mapSource,readFiles,readLines,readFolder,runIntake,viewDraft,viewOptions,viewLabels,viewKey,shiftView,storeView,customColumns,columnValue,logicRows,newClause,switchClause,validateTree,conversion,convertField,destination,movePath,reshape,schemaQuery,filteredPaths,knownOwner,protectedTag,sharedRule,choosePath,makeChild,newDefinition,openRoleFields,browseFiles,manager,ownerPath,ownerRole,config,ruleMessage,ruleBusy,ruleTab,schemaData,openManager,closeManager,changeRule,shownRules,resetRule,schemaRoles,editRule,reuseRule,definition,availableFields,addDefined,describeEdge,files,fileDirty,fileWarning,localPath,pathMode,previews,player,assetMessage,assetLoading,picturesOf,storedBytes,appendFiles,referenceFile,moveFile,stopPlayer,playAsset,stepAsset,designs,design,designError,designBusy,customID,manageDesign,selectDesign,saveDesign:()=>changeDesign(false),removeDesign:()=>changeDesign(true),picturePreview,category,isPerson,isVideo,symbol,artPaths,sourceOf,platformOf,extraFields,keyOf,typeGroups,preset,urlDraft,parsed,sourceChanged,switchType,startType,hints,suggestField,asText,picture,busyImage,imageName,fileError,loadFile,role,targetQuery,targetList,findLinks,linkTo,tiles,chooseGallery,original,showOriginal,openItem,saving,criteria,menu,tagQuery,visibleTags,actorName,badges,discardFilter,searchBox,dense,density,runSearch,clearSearch,jump,mode,home,byTag,utility,dismissAuth,remote,tapLogo,delayed,bin,undo,recycle,revert,toggleBin,rules,rule,frame,frames,seconds,faces,actorsView,avatar,grid,cols,widths,sort,asc,order,resizeCol,dark,palette,stats,statsView,plugins,showSources,sources,personal,dup,checked,getDup,variant,drives,allMode,hub,job,jobRoot,jobKind,tip,work,openHub,backups,backupPanel,backupList,snapshot,secret,backupMsg,clearBackup,batch,patch,launch,aliases,other,manage,detailMsg,detail,incoming,trail,view,closeDetail,picked,bulk,source,queue,cancelled,failed,selectPage,scrape,advanced,pending,active,applyFilters,resetFilters,product,wall,expanded,cover,covers,coverMessage,provider,metadata,feedback,actors,actor,personSearch,cast,selectActor,suggest,analyze,describe,stop,progress,analyzing,scan,size,roots,panel,root,busy,report,begin,clear,filter,tag,paths,total,offset,q,rows,draft,edit,pw,auth,token,msg,add,refresh,lock,unlock}
+ return {pairState,bridgePort,pairBrowser,flowMsg,flowRows,reloadFlows,flowRights,listeners,listenFlow,flowMenu,withFiles,runFlow,installed,pluginMsg,extChoice,extBusy,extChanges,extStatus,connected,chosenExtension,describePermissions,enablePlugin,tryPlugin,previewPlugin,acceptPreview,dropPreview,intake,intakeTab,intakeRows,intakeMsg,intakePage,pasted,folderPath,importing,stopIntake,visibleIntake,selectedIntake,pickIntake,clearIntake,closeIntake,openIntake,mapSource,readFiles,readLines,readFolder,runIntake,viewDraft,viewOptions,viewLabels,viewKey,shiftView,storeView,customColumns,columnValue,logicRows,newClause,switchClause,validateTree,conversion,convertField,destination,movePath,reshape,schemaQuery,filteredPaths,knownOwner,protectedTag,sharedRule,choosePath,makeChild,newDefinition,openRoleFields,browseFiles,manager,ownerPath,ownerRole,config,ruleMessage,ruleBusy,ruleTab,schemaData,openManager,closeManager,changeRule,shownRules,resetRule,schemaRoles,editRule,reuseRule,definition,availableFields,addDefined,describeEdge,files,fileDirty,fileWarning,localPath,pathMode,previews,player,assetMessage,assetLoading,picturesOf,storedBytes,appendFiles,referenceFile,moveFile,stopPlayer,playAsset,stepAsset,designs,design,designError,designBusy,customID,manageDesign,selectDesign,saveDesign:()=>changeDesign(false),removeDesign:()=>changeDesign(true),picturePreview,category,isPerson,isVideo,symbol,artPaths,sourceOf,platformOf,extraFields,keyOf,typeGroups,preset,urlDraft,parsed,sourceChanged,switchType,startType,hints,suggestField,asText,picture,busyImage,imageName,fileError,loadFile,role,targetQuery,targetList,findLinks,linkTo,tiles,chooseGallery,original,showOriginal,openItem,saving,criteria,menu,tagQuery,visibleTags,actorName,badges,discardFilter,searchBox,dense,density,runSearch,clearSearch,jump,mode,home,byTag,utility,dismissAuth,remote,tapLogo,delayed,bin,undo,recycle,revert,toggleBin,rules,rule,frame,frames,seconds,faces,actorsView,avatar,grid,cols,widths,sort,asc,order,resizeCol,dark,palette,stats,statsView,plugins,showSources,sources,personal,dup,checked,getDup,variant,drives,allMode,hub,job,jobRoot,jobKind,tip,work,openHub,backups,backupPanel,backupList,snapshot,secret,backupMsg,clearBackup,batch,patch,launch,aliases,other,manage,detailMsg,detail,incoming,trail,view,closeDetail,picked,bulk,source,queue,cancelled,failed,selectPage,scrape,advanced,pending,active,applyFilters,resetFilters,product,wall,expanded,cover,covers,coverMessage,provider,metadata,feedback,actors,actor,personSearch,cast,selectActor,suggest,analyze,describe,stop,progress,analyzing,scan,size,roots,panel,root,busy,report,begin,clear,filter,tag,paths,total,offset,q,rows,draft,edit,pw,auth,token,msg,add,refresh,lock,unlock}
 }}).mount('#app')
 </script></html>

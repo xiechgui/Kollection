@@ -293,7 +293,7 @@ exec(compile(a["script"],"main.py","exec"),{"__name__":"__main__","__file__":"ma
 
 func sendKit(w http.ResponseWriter){
  w.Header().Set("Content-Type","application/zip")
- w.Header().Set("Content-Disposition",`attachment; filename="Kollection-plugin-kit-v1.zip"`)
+ w.Header().Set("Content-Disposition",`attachment; filename="Kollection-plugin-kit-v2.zip"`)
  z:=zip.NewWriter(w)
  defer z.Close()
  fs.WalkDir(extensionKit,"plugin-kit",func(path string,d fs.DirEntry,e error)error{

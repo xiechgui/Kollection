@@ -1,0 +1,81 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "title": "Kollection task plugin v2",
+  "additionalProperties": false,
+  "required": [
+    "apiVersion",
+    "id",
+    "name",
+    "version",
+    "engine",
+    "actions",
+    "read",
+    "permissions"
+  ],
+  "properties": {
+    "apiVersion": {
+      "const": 2
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_-]{0,47}$"
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 120
+    },
+    "version": {
+      "type": "string",
+      "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+([+-][a-zA-Z0-9.-]+)?$"
+    },
+    "menu": {
+      "type": "string"
+    },
+    "matchTag": {
+      "type": "string"
+    },
+    "description": {
+      "type": "string"
+    },
+    "engine": {
+      "const": "python"
+    },
+    "actions": {
+      "const": [
+        "collection.run"
+      ]
+    },
+    "read": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "pattern": "^(title|tags|source|field:.+)$"
+      },
+      "maxItems": 32
+    },
+    "permissions": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "enum": [
+          "items.read",
+          "items.create",
+          "items.update",
+          "relations.write",
+          "downloads.create",
+          "network.request",
+          "events.subscribe"
+        ]
+      },
+      "minItems": 1
+    },
+    "timeoutMs": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 15000
+    }
+  }
+}

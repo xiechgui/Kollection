@@ -4,6 +4,6 @@ def run(ctx, item):
     for i in range(1, 3):
         key = dict(site="example", kind="work", key=str(i))
         if not ctx.find(identity=key)["exists"]:
-            ctx.create(f"https://example.org/works/{i}", f"示例作品 {i}",
+            ctx.create("", f"示例作品 {i}",
                        tags=["作品"], identities=[key], role="所属系列")
         ctx.progress(i, 2)

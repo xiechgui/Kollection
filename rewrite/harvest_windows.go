@@ -79,8 +79,17 @@ func harvestItem(db *sql.DB,id int64)(Item,error){
  if id<=0||collect(db,false,Request{Focus:id},&out)!=nil||len(out.Items)!=1{return Item{},invalid}
  return out.Items[0],nil
 }
-func webItem(h Harvest,id WebID)Item{
- return Item{Title:h.Title,Tags:"网页",Fields:[]Field{{"来源链接","文本",h.URL}},External:h.External}
+func seenWork(db *sql.DB,h Harvest)(bool,error){
+ if h.URL!=""{
+  hit,e:=findWeb(db,h.URL)
+  if e!=nil||hit.ID!=0{return hit.ID!=0,e}
+ }else if len(h.External)==0||len(h.Suggest.Tags)==0{return false,invalid}
+ for _,id:=range h.External{
+  if !id.valid(){return false,invalid}
+  hit,e:=lookupID(db,id)
+  if e!=nil||hit.ID!=0{return hit.ID!=0,e}
+ }
+ return false,nil
 }
 // The worker owns the library lock again before it reads a target or commits.
 // A completed download never creates a second copy on replay after a crash.
@@ -91,20 +100,20 @@ func storeWork(db *sql.DB,h Harvest,files []Asset,root int64)(string,error){
   i,e=harvestItem(db,root)
   if e!=nil||i.Rev!=h.Rev||i.Storage!=""||files!=nil{return "",invalid}
  }else{
-  hit,e:=findWeb(db,h.URL);if e!=nil{return "",e}
-  if hit.ID!=0{return "已跳过重复项",nil}
-  for _,id:=range h.External{
-   if !id.valid(){return "",invalid}
-   match,err:=lookupID(db,id);if err!=nil{return "",err};if match.ID!=0{return "已跳过重复项",nil}
+  seen,e:=seenWork(db,h);if e!=nil{return "",e}
+  if seen{return "已跳过重复项",nil}
+  i=Item{Title:h.Title,External:h.External}
+  if h.URL!=""{
+   i.Fields=[]Field{{"来源链接","文本",h.URL}}
+   if len(h.Suggest.Tags)==0{i.Tags="网页"}
   }
-  i=webItem(h,hit.WebID)
   if h.Role!=""{
    if root==0||strings.TrimSpace(h.Role)!=h.Role||len(h.Role)>96||h.Role=="所属收藏"{return "",invalid}
    i.Links=[]Link{{Role:h.Role,Target:root}}
   }
  }
  out,e:=previewExtension(db,"item.enrich",i,&h.Suggest);if e!=nil{return "",e}
- if h.Update{i.External=append(i.External,h.External...)}
+ if h.Update{i.External=h.External}
  if h.Update&&len(h.External)==0&&len(out.Tags)+len(out.Fields)+len(out.Links)==0{return "无需修改",nil}
  i.Tags=strings.TrimSpace(i.Tags+" "+strings.Join(out.Tags," "))
  i.Fields=append(i.Fields,out.Fields...);i.Links=append(i.Links,out.Links...)
@@ -113,7 +122,9 @@ func storeWork(db *sql.DB,h Harvest,files []Asset,root int64)(string,error){
 type harvestWriter interface{Exec(string,...any)(sql.Result,error)}
 func enqueue(db harvestWriter,h Harvest)(int64,error){
  if h.Media!=""{if _,e:=mediaName(h.Media);e!=nil{return 0,e}}
- if !h.Run&&!h.Update{if _,e:=webID(h.URL);e!=nil{return 0,e}}
+ if !h.Run&&!h.Update{
+  if h.URL==""{if len(h.External)==0||len(h.Suggest.Tags)==0{return 0,invalid}}else if _,e:=webID(h.URL);e!=nil{return 0,e}
+ }
  if strings.TrimSpace(h.Title)==""||len(h.Title)>1024{return 0,invalid}
  b,e:=json.Marshal(h);if e!=nil||len(b)>256<<10{return 0,invalid}
  result,e:=db.Exec("INSERT INTO harvest(body,state,due,batch) VALUES(?,'待执行',?,?)",string(b),time.Now().Unix(),h.Batch)
@@ -176,8 +187,8 @@ func(l *Library) perform(ctx context.Context,j *flight,h Harvest,x extension){
  }else if h.Media!=""{
   l.Lock()
   if l.running!=j{l.Unlock();return}
-  hit,err:=findWeb(db,h.URL);l.Unlock()
-  if err!=nil{e=err}else if hit.ID==0{
+  seen,err:=seenWork(db,h);l.Unlock()
+  if err!=nil{e=err}else if !seen{
    var data []byte;var name string
    name,e=mediaName(h.Media)
    if e==nil{data,e=publicGet(ctx,h.Media,32<<20)}

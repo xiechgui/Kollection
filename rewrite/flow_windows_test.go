@@ -75,6 +75,8 @@ func TestFlowRoundTrip(t *testing.T){
  for q,want:=range map[string]int{"SELECT count(*) FROM items":3,"SELECT count(*) FROM links WHERE role='所属系列' AND target=1":2,"SELECT count(*) FROM fields WHERE name='示例来源'":1}{
   var n int;if e=l.public.QueryRow(q).Scan(&n);e!=nil||n!=want{t.Fatal(q,n,e)}
  }
+ var links int
+ if e=l.public.QueryRow("SELECT count(*) FROM fields WHERE name='来源链接'").Scan(&links);e!=nil||links!=0{t.Fatal("site-independent sample",links,e)}
  r.Kind="run";r.Item.Rev=2;extCall(t,l,"",r,200);drain()
  var n int
  if l.public.QueryRow("SELECT count(*) FROM items").Scan(&n)!=nil||n!=3{t.Fatal("not idempotent",n)}
