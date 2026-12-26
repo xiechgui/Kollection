@@ -115,3 +115,53 @@ func TestLegacyLibraryRegistration(t *testing.T){
  tkn:=shelfOpen(t,s,"store","legacy-example-123")
  if !strings.Contains(shelfAPI(t,s,tkn,Request{Op:"list"},200),marker){t.Fatal("legacy content")}
 }
+
+func TestRecoveryIsolation(t *testing.T){
+ dir:=t.TempDir()
+ s,e:=openShelf(dir);if e!=nil{t.Fatal(e)}
+ var b Book
+ if e=json.Unmarshal(shelfCall(t,s,bookRequest{Op:"create",Name:"Hidden",Hidden:true},200),&b);e!=nil{t.Fatal(e)}
+ f:=s.find(b.ID).file
+ s.close()
+ if e=os.Rename(f,f+".away");e!=nil{t.Fatal(e)}
+ s,e=openShelf(dir);if e!=nil{t.Fatal(e)}
+ if !s.find(b.ID).Unavailable{t.Fatal("unavailable")}
+ shelfOpen(t,s,"public","")
+ s.close()
+ if e=os.Rename(f+".away",f);e!=nil{t.Fatal(e)}
+ path:=filepath.Join(dir,"libraries.json")
+ if e=os.WriteFile(path,[]byte("{"),0600);e!=nil{t.Fatal(e)}
+ s,e=openShelf(dir);if e!=nil{t.Fatal(e)}
+ if got:=s.find(b.ID);got==nil||got.Name!="Hidden"||!got.Hidden||got.Unavailable{t.Fatal("catalog recovery")}
+ s.close()
+ for _,file:=range []string{path,filepath.Join(dir,"libraries.recovery.json")}{if e=os.Remove(file);e!=nil{t.Fatal(e)}}
+ s,e=openShelf(dir);if e!=nil{t.Fatal(e)};defer s.close()
+ if got:=s.find(b.ID);got==nil||!got.Hidden||got.Unavailable{t.Fatal("scan recovery")}
+ shelfOpen(t,s,b.ID,"")
+}
+func TestRekeyRestoreDraft(t *testing.T){
+ s,e:=openShelf(t.TempDir());if e!=nil{t.Fatal(e)};defer s.close()
+ const pw="first-sample-password"
+ const next="second-sample-password"
+ token:=shelfOpen(t,s,"public","")
+ key:=randomKey(16)
+ shelfAPI(t,s,token,Request{Op:"draftWrite",Key:key,Value:`{"Item":{"Title":"unfinished"}}`},200)
+ var files []string
+ if json.Unmarshal([]byte(shelfAPI(t,s,token,Request{Op:"backup"},200)),&files)!=nil||len(files)!=1{t.Fatal("plain backup")}
+ plain:=files[0]
+ shelfCall(t,s,bookRequest{Op:"encrypt",ID:"public",Encrypted:true,Password:pw},200)
+ token=shelfOpen(t,s,"public",pw)
+ if !strings.Contains(shelfAPI(t,s,token,Request{Op:"drafts"},200),"unfinished"){t.Fatal("draft lost")}
+ shelfAPI(t,s,token,Request{Op:"draftDelete",Key:key},200)
+ shelfAPI(t,s,token,Request{Op:"restore",Snapshot:plain,Password:pw},200)
+ token=shelfOpen(t,s,"public",pw)
+ if !strings.Contains(shelfAPI(t,s,token,Request{Op:"draftRead",Key:key},200),"unfinished"){t.Fatal("restore")}
+ if e=json.Unmarshal([]byte(shelfAPI(t,s,token,Request{Op:"backup",Password:pw},200)),&files);e!=nil{t.Fatal(e)}
+ encrypted:=files[0]
+ shelfCall(t,s,bookRequest{Op:"encrypt",ID:"public",Encrypted:true,OldPassword:"wrong",Password:next},409)
+ shelfCall(t,s,bookRequest{Op:"encrypt",ID:"public",Encrypted:true,OldPassword:pw,Password:next},200)
+ shelfCall(t,s,bookRequest{Op:"open",ID:"public",Password:pw},409)
+ token=shelfOpen(t,s,"public",next)
+ shelfAPI(t,s,token,Request{Op:"restore",Snapshot:encrypted,Password:next,SnapshotPassword:pw},200)
+ shelfOpen(t,s,"public",next)
+}

@@ -76,7 +76,7 @@ type Request struct{
  Asc bool
  All bool
  Kind string
- Snapshot string
+ Snapshot,SnapshotPassword string
  Selected []Selection
  AddTags,RemoveTags,Key,Value,Note string
  Replace bool
@@ -100,7 +100,7 @@ func schema(db *sql.DB) error{
  CREATE VIRTUAL TABLE IF NOT EXISTS idx USING fts5(title,tags,note);
  CREATE TRIGGER IF NOT EXISTS insert_idx AFTER INSERT ON items BEGIN
  INSERT INTO idx(rowid,title,tags,note) VALUES(new.id,new.title,new.tags,new.note); END;`)
- if err!=nil{return err};if err=upgrade(db);err!=nil{return err};_,err=db.Exec(mediaDDL+"\n"+extensionDDL+";"+harvestDDL+";"+templateChoiceDDL);if err!=nil{return err};return setupWeb(db)
+ if err!=nil{return err};if err=upgrade(db);err!=nil{return err};_,err=db.Exec(mediaDDL+"\n"+extensionDDL+";"+harvestDDL+";"+templateChoiceDDL+";"+draftDDL);if err!=nil{return err};return setupWeb(db)
 }
 func newLibrary(folder string)(*Library,error){
  db,e:=open(filepath.Join(folder,"public.db"),"")
@@ -201,6 +201,12 @@ func(l *Library) api(w http.ResponseWriter,r *http.Request){
  var scoped *sql.DB
  if req.Public{scoped=l.public}else if ok{scoped=s.db}
  switch req.Op{
+ case "keepAlive":
+  if scoped==nil{fail();return};w.WriteHeader(204);return
+ case "drafts","draftRead","draftWrite","draftDelete":
+  if scoped==nil||r.TLS!=nil{fail();return}
+  result,e:=draftAction(scoped,req);if e!=nil{w.WriteHeader(409);return}
+  json.NewEncoder(w).Encode(result);return
  case "extensionList","extensionEnable","extensionRun":
   if scoped==nil{fail();return}
   l.extensionAPI(w,r.Context(),t,scoped,req);return
