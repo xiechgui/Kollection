@@ -27,6 +27,7 @@ var version="dev"
 const idle=10*time.Minute
 type Session struct{ lan bool; db *sql.DB; until time.Time }
 type Library struct{
+ book *Book
  bridge pairing
  running *flight
  privateFirst bool
@@ -155,6 +156,12 @@ func(l *Library) api(w http.ResponseWriter,r *http.Request){
  if ok&&!time.Now().Before(s.until){l.lock(t);ok=false}
  fail:=func(){w.WriteHeader(403)}
  if req.Op=="lock"{l.lock(t);w.WriteHeader(204);return}
+ if l.book!=nil{
+  // Every managed library requires a scoped session, including unencrypted ones.
+  if !ok||req.Op=="unlock"||req.Op=="create"||req.Public&&req.Op!="pairing"{fail();return}
+  switch req.Op{case "add","edit","discard","recover":if !req.Item.Private{fail();return}}
+  if req.Op=="pairing"&&(l.public==nil||l.book.ID!="public"){fail();return}
+ }
  if req.Op=="unlock"||req.Op=="create"{
   token,e:=l.unlock(req.Password,req.Op=="create")
   if e!=nil{fail();return}
@@ -162,7 +169,11 @@ func(l *Library) api(w http.ResponseWriter,r *http.Request){
   l.lock(t);json.NewEncoder(w).Encode(token);return
  }
  if t!=""&&!ok{fail();return}
- if ok&&req.Op!="jobStatus"{s.until=time.Now().Add(idle);l.sessions[t]=s}
+ if ok&&req.Op!="jobStatus"{
+  s.until=time.Now().Add(idle)
+  if l.book!=nil&&!l.book.Encrypted&&!l.book.Hidden{s.until=time.Now().Add(24*time.Hour)}
+  l.sessions[t]=s
+ }
  if req.Op=="discard"||req.Op=="recover"{
   db:=l.public
   if req.Item.Private{if !ok{fail();return};db=s.db}
@@ -248,7 +259,7 @@ func(l *Library) api(w http.ResponseWriter,r *http.Request){
   if r.TLS!=nil||scoped==nil{fail();return}
   state,e:=templateState(scoped,req)
   if e!=nil{w.WriteHeader(409);return}
-  if req.Public{state.DataDir=l.folder}
+  if req.Public||l.book!=nil{state.DataDir=l.folder;if l.book!=nil{state.DataDir=filepath.Dir(l.book.file);state.BackupDir=l.book.backups}}
   json.NewEncoder(w).Encode(state);return
  }
  if req.Op=="templates"||req.Op=="saveTemplate"||req.Op=="removeTemplate"{
@@ -339,7 +350,7 @@ func(l *Library) api(w http.ResponseWriter,r *http.Request){
  ruleRows,err:=rulesDB.Query("SELECT name,rule FROM smart");if err!=nil{fail();return}
  for ruleRows.Next(){var k,v string;if ruleRows.Scan(&k,&v)==nil{out.Rules[k]=v}};ruleRows.Close()
  if ok{if collect(s.db,true,req,&out)!=nil{fail();return}}
- if !req.PrivateOnly&&req.Actor==0&&!req.Wall{if collect(l.public,false,req,&out)!=nil{fail();return}}
+ if l.book==nil&&!req.PrivateOnly&&req.Actor==0&&!req.Wall{if collect(l.public,false,req,&out)!=nil{fail();return}}
  json.NewEncoder(w).Encode(out)
 }
 // Resolve portable storage from the executable, never the shortcut's working directory.
@@ -357,22 +368,24 @@ func main(){
  exe,e:=os.Executable();if e!=nil{panic(e)}
  dir,e:=dataFolder(exe,os.Getenv("KOLLECTION_DATA_DIR"));if e!=nil{panic(e)}
  if e=os.MkdirAll(dir,0700);e!=nil{panic(fmt.Errorf("无法创建数据目录 %q，请将程序放到可写位置或指定 KOLLECTION_DATA_DIR: %w",dir,e))}
- l,e:=newLibrary(dir);if e!=nil{panic(fmt.Errorf("无法打开收藏库 %q，请检查目录权限和可用空间: %w",dir,e))}
+ shelf,e:=openShelf(dir);if e!=nil{panic(fmt.Errorf("无法打开收藏库目录 %q，请检查是否重复启动、目录权限和可用空间: %w",dir,e))}
+ defer shelf.close()
  ln,e:=net.Listen("tcp4","127.0.0.1:5279");if e!=nil{ln,e=net.Listen("tcp4","127.0.0.1:0")};if e!=nil{panic("cannot listen")}
  host:=ln.Addr().String()
  fmt.Println("Kollection "+version+"   http://"+host)
- go func(){for range time.Tick(time.Second){l.expire();l.pollHarvest()}}()
+ go func(){for range time.Tick(time.Second){shelf.tick()}}()
  server:=http.Server{ReadTimeout:10*time.Second,WriteTimeout:10*time.Minute,Handler:http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){
   w.Header().Set("Cache-Control","no-store")
   w.Header().Set("Content-Security-Policy","default-src 'self'; img-src 'self' blob:; media-src 'self' blob:; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'")
   if r.TLS==nil&&r.Host!=host{w.WriteHeader(403);return}
   switch r.URL.Path{
   case "/":w.Header().Set("Content-Type","text/html; charset=utf-8");fmt.Fprint(w,strings.ReplaceAll(page,"__VERSION__",version))
-  case "/capture":l.capture(w,r)
+  case "/capture":shelf.capture(w,r)
+  case "/libraries":shelf.manage(w,r)
   case "/browser.zip":if r.TLS!=nil||r.Method!="GET"{http.NotFound(w,r);return};browserZip(w)
   case "/plugin-kit.zip":if r.TLS!=nil||r.Method!="GET"{http.NotFound(w,r);return};sendKit(w)
   case "/vue.js":w.Header().Set("Content-Type","text/javascript");fmt.Fprint(w,vue)
-  case "/api":w.Header().Set("Content-Type","application/json");l.api(w,r)
+  case "/api":w.Header().Set("Content-Type","application/json");shelf.route(w,r)
   default:w.WriteHeader(404)
   }
  })}

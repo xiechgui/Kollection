@@ -94,7 +94,7 @@ func(l *Library) extensionAPI(w http.ResponseWriter,ctx context.Context,token st
   l.stopHarvest(db,0,r.Provider)
   db.Exec("DELETE FROM listeners WHERE plugin=?",r.Provider)
   // Each unlocked session has a different handle to the same private store.
-  for j:=range l.extensionJobs{if j.id==r.Provider&&(j.db==l.public)==(db==l.public){j.cancel()}}
+  for j:=range l.extensionJobs{if j.id==r.Provider&&(l.book!=nil||(j.db==l.public)==(db==l.public)){j.cancel()}}
   reply(extensions(db));return
  }
  x:=loadExtension(r.Provider)

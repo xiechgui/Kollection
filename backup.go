@@ -12,7 +12,10 @@ import(
 
 // Use a fresh SQLCipher connection for private snapshots. Do not export plaintext.
 var tables=[]string{"tag_defs","prop_defs","role_defs","bindings","tag_roles","items","membership","fields","links","edge_values","aliases","roots","videos","groups_media","technical","artwork","volumes","variants","fingerprints","disabled","frames","smart","trash","pictures","templates","presentation","assets","file_nodes","tag_views","web_ids","template_choices"}
-func copyLibrary(src,dst *sql.DB)error{
+func copyLibrary(src,dst *sql.DB)error{return transferLibrary(src,dst,false)}
+func transferLibrary(src,dst *sql.DB,converting bool)error{
+ tables:=tables
+ if converting{tables=append(append([]string{},tables...),"jobs","extension_grants","listeners","harvest")}
  from,e:=src.Begin();if e!=nil{return e};defer from.Rollback()
  var check string
  if e=from.QueryRow("PRAGMA integrity_check").Scan(&check);e!=nil||check!="ok"{return invalid}
@@ -40,6 +43,16 @@ func copyLibrary(src,dst *sql.DB)error{
   }
   rows.Close();stmt.Close();if err!=nil{return err};if err=rows.Err();err!=nil{return err}
  }
+ if converting{
+  if _,e=tx.Exec("DELETE FROM sqlite_sequence");e!=nil{return e}
+  seq,err:=from.Query("SELECT name,seq FROM sqlite_sequence");if err!=nil{return err}
+  for seq.Next(){
+   var name string;var val int64
+   if err=seq.Scan(&name,&val);err==nil{_,err=tx.Exec("INSERT INTO sqlite_sequence(name,seq) VALUES(?,?)",name,val)}
+   if err!=nil{seq.Close();return err}
+  }
+  seq.Close();if err=seq.Err();err!=nil{return err}
+ }
  if e=seedWeb(tx);e!=nil{return e}
  if e=tx.QueryRow("PRAGMA integrity_check").Scan(&check);e!=nil||check!="ok"{return invalid}
  return tx.Commit()
@@ -62,11 +75,17 @@ func(l *Library) backups(t string,r Request)([]string,error){
  dir:=filepath.Join(l.folder,"backups")
  prefix,key,db:="public","",l.public
  if t!=""{prefix,key,db="store",r.Password,l.sessions[t].db}
+ pathDB:=filepath.Join(l.folder,"store.db")
+ if l.book!=nil{
+  pathDB=l.book.file
+  dir=l.book.backups
+  if !l.book.Encrypted{prefix="public";key=""}
+ }
  if r.Op!="backups"{
   if l.cancel!=nil{return nil,invalid}
-  if t!=""{
+  if prefix=="store"{
    if len([]rune(key))<12{return nil,invalid}
-   test,e:=open(filepath.Join(l.folder,"store.db"),key);if e!=nil{return nil,e};test.Close()
+   test,e:=open(pathDB,key);if e!=nil{return nil,e};test.Close()
   }
   if r.Op=="restore"{
    if !snapshotName.MatchString(r.Snapshot)||!strings.HasPrefix(r.Snapshot,prefix+"-"){return nil,invalid}
@@ -74,7 +93,7 @@ func(l *Library) backups(t string,r Request)([]string,error){
    if st,e:=os.Lstat(path);e!=nil||!st.Mode().IsRegular(){return nil,invalid}
    src,e:=open(path,key);if e!=nil{return nil,e};defer src.Close()
    if _,e=snapshot(db,dir,prefix,key);e!=nil{return nil,e}
-   l.stopHarvest(db,0,"");if db==l.public{l.bridge=pairing{}}
+   l.stopHarvest(db,0,"");if db==l.public||l.book!=nil{l.bridge=pairing{}}
    if e=copyLibrary(src,db);e!=nil{return nil,e}
    if t!=""{for token:=range l.sessions{l.lock(token)}}
    return []string{},nil

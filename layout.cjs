@@ -27,6 +27,11 @@ const mock=[
   const req=route.request(),path=new URL(req.url()).pathname
   if(path==='/vue.js')return route.fulfill({path:'node_modules/vue/dist/vue.global.prod.js',contentType:'text/javascript'})
   if(path==='/')return route.fulfill({body:html,contentType:'text/html; charset=utf-8'})
+  if(path==='/libraries'){
+   const d=req.postDataJSON(),plain={ID:'public',Name:'普通库',Encrypted:false,Hidden:false},hidden={ID:'store',Name:'旅行日记',Encrypted:true,Hidden:true}
+   if(d.Op==='list')return route.fulfill({json:d.Reveal?[plain,hidden]:[plain]})
+   return route.fulfill({json:d.ID==='public'?{Book:plain,Token:'normal'}:{Book:hidden,Token:'fixture'}})
+  }
   if(path!=='/api')return route.abort()
   const d=req.postDataJSON()
   if(d.Op==='extensionList')return route.fulfill({json:[{id:'sample-series',menu:'导入示例作品',matchTag:'系列',apiVersion:2,name:'系列清单示例',engine:'python',enabled:true,permissions:['items.read','items.create','events.subscribe'],actions:['collection.run'],read:['title']},{id:'builtin-labels',name:'方括号主题',version:'1.0.0',apiVersion:1,description:'根据标题中的方括号添加主题标签与属性。',read:['title'],engine:'rules',enabled:true,actions:['item.enrich','import.inspect']},{id:'site-helper',name:'来源站点',version:'1.0.0',apiVersion:1,description:'提取来源网页的主机名。',engine:'python',actions:['item.enrich'],read:['source']}]})
@@ -37,10 +42,9 @@ const mock=[
   }
   if(d.Op==='plugins')return route.fulfill({json:[]})
   if(d.Op==='catalog')return route.fulfill({json:{Paths:['人物','作品','作品/电影','作品/小说','图片','图片/插画','文件','游戏','音乐'],Props:[{Path:'作品/电影',Name:'电影类型',Kind:'枚举',Choices:'科幻\n喜剧',Mode:'集合',Role:''}],Relations:[{Path:'作品/电影',Role:'出演',TargetTag:'人物',Multiple:true}]}})
-  if(d.Op==='unlock')return route.fulfill({json:'fixture'})
   if(d.Op==='detail')return route.fulfill({json:{Entry:mock[2],Incoming:[],Aliases:[]}})
   if(d.Op!=='list')return route.fulfill({status:204})
-  const rows=empty?[]:mock.filter(i=>(!i.Private||req.headers()['x-session'])&&i.Title.includes(d.Query)&&(!d.Tag||i.Tags.includes(d.Tag))&&(!d.Criteria.Favorite||i.Profile.Favorite))
+  const rows=empty?[]:mock.filter(i=>(!i.Private||req.headers()['x-session']==='fixture')&&i.Title.includes(d.Query)&&(!d.Tag||i.Tags.includes(d.Tag))&&(!d.Criteria.Favorite||i.Profile.Favorite))
   return route.fulfill({json:{Items:rows,Total:rows.length,Tags:empty?[]:['图片','图片/插画','书籍','视频','视频/网络','音乐','人物','写作','笔记','设计','设计/灵感'],Roots:empty?[]:['X'],Rules:empty?{}:{'每周精选':'{}'},Actors:[]}})
  })
  const capture=async name=>p.screenshot({path:'ui-check/'+name+'.png',animations:'disabled'})
@@ -62,7 +66,16 @@ const mock=[
  await capture('empty')
  empty=false
  await p.keyboard.press('Alt+k')
- await p.getByLabel('私密库密码',{exact:true}).fill('mock-only-password')
+ const shelf=p.getByRole('dialog',{name:'收藏库管理'})
+ await shelf.getByText('旅行日记',{exact:true}).waitFor()
+ await capture('libraries')
+ await size(390)
+ await capture('libraries-mobile')
+ await size(320)
+ assert(await shelf.evaluate(x=>x.scrollWidth<=x.clientWidth+1))
+ await shelf.getByText('解锁',{exact:true}).click()
+ await p.getByLabel('收藏库密码',{exact:true}).fill('mock-only-password')
+ await size(1360,860)
  await p.getByRole('button',{name:'解锁',exact:true}).click()
  await p.getByText('6 条收藏',{exact:true}).waitFor()
  await capture('desktop')

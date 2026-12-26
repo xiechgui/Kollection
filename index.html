@@ -129,7 +129,20 @@ th span:hover{border-color:var(--accent)}tr:hover{background:var(--hover)}td but
 .shade,.scrim{position:fixed;inset:0;z-index:8;background:#12172e66;display:flex;justify-content:flex-end;backdrop-filter:blur(3px)}
 .shade.center{align-items:center;justify-content:center;padding:16px}body:has(.shade),body:has(.scrim){overflow:hidden}
 .shade section{margin:0;max-height:100%;overflow:auto;overscroll-behavior:contain;padding:24px;box-shadow:0 22px 80px #11142d2b}
-.signin{width:min(100%,400px)}.signin input{width:100%}.signin footer button:first-child{margin-right:auto}
+.bookSwitch{border:1px solid var(--edge);background:var(--bg);margin:0 0 10px;padding:9px 11px}
+.bookSwitch span{flex:1;color:var(--ink);font-weight:600}.bookSwitch small{display:block;color:var(--muted);font-weight:400}
+.bookSwitch svg:first-child{color:var(--accent)}
+.shade .shelf{width:min(100%,550px);border-radius:18px;overflow-wrap:anywhere}
+.shelf h2{font-size:21px}.shelf p,.shelf small{color:var(--muted);font-size:13px}.shelf p{margin:7px 0 14px}
+.shelf .bookRow{border:1px solid var(--edge);border-radius:12px;padding:13px;margin-top:9px;gap:8px}
+.shelf .bookRow.active{border-color:var(--accent);background:var(--tint)}
+.bookRow b,.shelf form label{display:block;font-weight:600}.bookRow .grow{flex-basis:132px}
+.shelf form input:not([type=checkbox]){display:block;width:100%;margin:5px 0 12px}
+.shelf form label:has(input[type=checkbox]){margin:12px 0 0}.shelf input[type=checkbox]{accent-color:var(--accent);vertical-align:middle}
+.shelf .note{padding:12px;background:var(--subtle);border-radius:10px;color:var(--text);margin-top:14px}
+.shelf .error{color:var(--danger);margin:10px 0 0}.shelf .error:empty{display:none}
+.shelf .lockSettings{padding-top:14px;margin:14px 0;border-top:1px solid var(--edge)}
+@media(max-width:520px){.shade .shelf{padding:16px}.shelf .bookRow .grow{flex-basis:100%}.shelf footer{gap:6px}.shelf button{padding:7px 10px}}
 .editor{width:min(100%,720px)}.editor .line, .editor textarea{margin:9px 0}
 .editor .titleFields{display:grid}.editor h3{font-size:20px}
 .editor footer{position:sticky;bottom:-24px;background:var(--card);padding:14px 0;border-top:1px solid var(--edge)}
@@ -355,9 +368,13 @@ th span:hover{border-color:var(--accent)}tr:hover{background:var(--hover)}td but
 </style>
 <main id="app" v-cloak><div :class="{compact:dense}">
 <div v-if="menu" class="scrim" @click="menu=false"></div>
-<aside :inert="!!detail||auth||edit||studio||manager||intake" :class="{opened:menu}" aria-label="收藏导航">
+<aside :inert="!token||!!detail||auth||edit||studio||manager||intake" :class="{opened:menu}" aria-label="收藏导航">
 <h1 @click="tapLogo"><svg class="logo" viewBox="0 0 36 36" aria-hidden="true"><rect width="36" height="36" rx="10" fill="#6454e8"/><path d="m7 12 11-5 11 5-11 5z" fill="white"/><path d="m7 17.5 11 5 11-5" fill="none" stroke="#ddd9ff" stroke-width="3.1" stroke-linejoin="round"/><path d="m7 23 11 5 11-5" fill="none" stroke="#b4adff" stroke-width="3.1" stroke-linejoin="round"/></svg> Kollection</h1>
 <div class="sidebody">
+<button class="bookSwitch" @click="showBooks()" aria-label="管理收藏库" :title="bookName">
+<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M3 4h4v16H3zM10 4h4v16h-4zM16 6l4-1 3 14-4 1z"/></svg>
+<span><small>收藏库{{currentBook?.Encrypted?' · 加密':''}}{{currentBook?.Hidden?' · 隐藏':''}}</small>{{bookName}}</span>
+<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m7 10 5-5 5 5M7 14l5 5 5-5"/></svg></button>
 <div class="heading">收藏库</div>
 <button :class="{selected:!bin&&!tag&&!actor&&!criteria.Favorite&&!faces}" @click="home()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z"/></svg> 全部收藏</button>
 <button :class="{selected:criteria.Favorite&&!bin}" @click="home(true)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 3 2.9 5.9 6.5.9-4.7 4.6 1.1 6.5-5.8-3-5.8 3 1.1-6.5-4.7-4.6 6.5-.9z"/></svg> 星标收藏</button>
@@ -387,19 +404,19 @@ th span:hover{border-color:var(--accent)}tr:hover{background:var(--hover)}td but
 <button class="localonly" :class="{selected:backupPanel}" @click="utility('backup')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4h18v5H3zM5 9v11h14V9m-9 4h4"/></svg> 备份</button>
 <small class="version"><i></i>{{remote?'局域网只读':'本机运行'}} <span>__VERSION__</span></small></div>
 </aside>
-<div class="workspace" :inert="menu||!!detail||auth||edit||studio||manager||intake">
+<div class="workspace" :inert="!token||menu||!!detail||auth||edit||studio||manager||intake">
 <header>
 <button class="hamburger icon" @click="menu=true" aria-label="打开导航"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18"/></svg></button>
 <strong class="mobileBrand" @click="tapLogo"><svg class="logo" viewBox="0 0 36 36" aria-hidden="true"><rect width="36" height="36" rx="10" fill="#6454e8"/><path d="m7 12 11-5 11 5-11 5z" fill="white"/><path d="m7 17.5 11 5 11-5" fill="none" stroke="#ddd9ff" stroke-width="3.1" stroke-linejoin="round"/><path d="m7 23 11 5 11-5" fill="none" stroke="#b4adff" stroke-width="3.1" stroke-linejoin="round"/></svg> Kollection</strong>
 <nav><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.5 20.5 16 16 M18 10.5a7.5 7.5 0 1 1-15 0 7.5 7.5 0 1 1 15 0"/></svg> <input ref="searchBox" type="search" aria-label="搜索收藏" placeholder="搜索标题、正文、作者、标签或来源" autocomplete="off" spellcheck="false" v-model="q" @input="delayed" @keydown.enter.prevent="runSearch"><kbd v-if="!q">Ctrl K</kbd><button class="icon" v-else @click="clearSearch" aria-label="清除搜索"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></nav>
 <div class="actions">
 <button class="mode icon" @click="palette(true)" :title="dark?'浅色模式':'深色模式'" :aria-label="dark?'浅色模式':'深色模式'" :aria-pressed="dark"><template v-if="dark"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1 1m12 12 1 1M5 19l1-1M18 6l1-1"/></svg></template><template v-else><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 15A9 9 0 0 1 9 3a9 9 0 1 0 11 12Z"/></svg></template></button>
-<button v-if="token" @click="lock" class="lock" aria-label="立即锁定"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 10h14v11H5zM8 10V7a4 4 0 0 1 8 0v3m-4 5v2"/></svg> <span>立即锁定</span></button>
+<button v-if="protectedBook" @click="lock" class="lock" aria-label="立即锁定"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 10h14v11H5zM8 10V7a4 4 0 0 1 8 0v3m-4 5v2"/></svg> <span>立即锁定</span></button>
 <button class="localonly primary" @click="begin()" :disabled="edit||auth"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M12 5v14"/></svg> 新建收藏</button>
 </div>
 </header>
 <div class="content">
-<div class="pageTitle"><h2>{{bin?'回收站':faces?'演员头像墙':tag|| (actor?actorName:criteria.Favorite?'星标收藏':'全部收藏')}}</h2><small aria-live="polite">{{total}} 条收藏</small><span v-if="token" class="private chip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 10h14v11H5zM8 10V7a4 4 0 0 1 8 0v3m-4 5v2"/></svg> {{remote?'私密库 · 只读':'私密库已解锁'}}</span></div>
+<div class="pageTitle"><h2>{{bin?'回收站':faces?'演员头像墙':tag|| (actor?actorName:criteria.Favorite?'星标收藏':'全部收藏')}}</h2><small aria-live="polite">{{total}} 条收藏</small><button v-if="token" class="private chip" @click="showBooks()" aria-label="切换收藏库">{{bookName}}{{currentBook.Encrypted?' · 已解锁':''}}{{currentBook.Hidden?' · 隐藏':''}}{{remote?' · 只读':''}}</button></div>
 <div class="shelf" v-if="!faces&&!bin&&paths.length"><button :class="{on:!tag}" @click="byTag('')">全部类型</button><button v-for="t in paths.filter(p=>!p.includes('/')&&p!=='收藏')" :class="{on:tag===t||tag.startsWith(t+'/')}" @click="byTag(tag===t?'':t)">{{t}}</button></div>
 <div class="bar">
 <div class="segments" v-if="!faces" aria-label="浏览方式">
@@ -457,12 +474,12 @@ th span:hover{border-color:var(--accent)}tr:hover{background:var(--hover)}td but
 <datalist id="logicTags"><option v-for="p in paths">{{p}}</option></datalist>
 </div><footer><button type="button" @click="resetFilters">清空条件</button><button class="primary">应用筛选</button></footer></form></section>
 <section v-if="showSources" class="extensions localonly">
-<div class="line"><h3 class="grow">插件管理 <small>{{token?'私密库':'普通库'}}</small></h3>
+<div class="line"><h3 class="grow">插件管理 <small>{{bookName}}</small></h3>
 <a href="/plugin-kit.zip" download>下载开发包</a><button @click="plugins()">重新加载</button></div>
 <p>将插件文件夹放到程序旁的 <code>plugins</code> 目录。启用后可在编辑收藏或批量导入时手动预览。</p>
-<div class="flows" v-if="!token">
+<div class="flows" v-if="canPair">
 <div class="line"><strong class="grow">浏览器收藏助手</strong><a href="/browser.zip" download>下载扩展</a></div>
-<small>只查普通库。扩展解压后加载，打开弹窗输入配对码。端口 {{bridgePort}}，配对在服务重启或 24 小时后失效。</small>
+<small>仅访问当前库。扩展解压后加载，打开弹窗输入配对码。端口 {{bridgePort}}，配对在服务重启或 24 小时后失效。</small>
 <div class="line"><button @click="pairBrowser('start')">生成配对码</button>
 <button v-if="pairState.Connected||pairState.Code" @click="pairBrowser('off')">撤销配对</button>
 <code v-if="pairState.Code">{{pairState.Code}}</code><small v-else-if="pairState.Connected">已连接</small></div>
@@ -497,7 +514,7 @@ th span:hover{border-color:var(--accent)}tr:hover{background:var(--hover)}td but
 <small>旧版 JSON 与 py: 插件继续用于影片索引和批量刮削。</small>
 <div v-for="p in sources" class="line filebox"><b>{{p.Name}}</b><small class="grow">{{p.Ready?p.Host:'缺少凭据或配置无效'}}</small><button @click="plugins(p)">{{p.Disabled?'启用':'停用'}}</button><button class="localonly" :disabled="p.Disabled||!p.Ready" @click="source=provider=p.Name;bulk=true;showSources=false">选用</button></div></template>
 </section>
-<section v-if="token&&stats"><h3>私密库统计</h3><div class="filters"><b>{{stats.Items}} 条收藏</b><b>{{stats.Movies}} 部影片</b><b>{{stats.Files}} 个文件</b><b>{{size(stats.Bytes)}}</b><b>{{stats.Rated}} 条评分</b><b>{{stats.Watched}} 次观看</b></div>
+<section v-if="token&&stats"><h3>{{bookName}} · 统计</h3><div class="filters"><b>{{stats.Items}} 条收藏</b><b>{{stats.Movies}} 部影片</b><b>{{stats.Files}} 个文件</b><b>{{size(stats.Bytes)}}</b><b>{{stats.Rated}} 条评分</b><b>{{stats.Watched}} 次观看</b></div>
 <p v-for="d in stats.Drives"><b>{{d.Letter}}</b> · {{size(d.Bytes)}} · {{d.Files}} 个文件 · {{d.Unavailable}} 个不可用<progress style="display:block;width:100%;accent-color:#176350" :max="stats.Bytes||1" :value="d.Bytes"></progress></p>
 <small>以最后一次扫描记录为准，含已离线和缺失的文件。重新打开刷新。</small></section>
 <section v-if="token&&hub"><h3>后台任务</h3>
@@ -505,20 +522,20 @@ th span:hover{border-color:var(--accent)}tr:hover{background:var(--hover)}td but
 <p v-if="job.State" style="overflow-wrap:anywhere">{{job.Root}} · {{job.Kind}} · {{job.State}} · 已处理 {{job.Done}} · 失败 {{job.Failed}}</p>
 <button v-if="job.State==='运行中'" @click="work('jobPause')">暂停</button><button v-if="job.State==='已暂停'" @click="work('jobResume')">继续任务</button><small>{{tip}} 锁定后暂停，解锁后可续跑。</small>
 <div><button @click="getDup">查看重复文件</button><small v-if="checked"> 已核实 {{dup.length}} 个文件 · 各目录需分别检测</small></div><p v-for="v in dup" style="overflow-wrap:anywhere"><button class="chip" @click="view(v.Item)">#{{v.Item}}</button> {{v.Hash.slice(0,12)}} · {{size(v.Bytes)}} · {{v.Path}}</p></section>
-<section v-if="backupPanel"><h3>{{token?'私密库 · 加密备份':'普通库 · 本机备份'}}</h3><small>位置 {{dataDir||'程序目录下的 data'}}\backups · 包含库内资料与封面，原视频须另行备份。</small>
-<div class="line"><input v-if="token" v-model="secret" type="password" autocomplete="off" placeholder="再次输入私密库密码"><button @click="backups('backup')">立即备份</button></div>
+<section v-if="backupPanel"><h3>{{bookName}} · {{currentBook?.Encrypted?'加密备份':'本机备份'}}</h3><small>位置 {{dataDir||'当前库的 backups 目录'}} · 包含库内资料与封面，原视频须另行备份。</small>
+<div class="line"><input v-if="currentBook?.Encrypted" v-model="secret" type="password" autocomplete="off" placeholder="再次输入当前库密码"><button @click="backups('backup')">立即备份</button></div>
 <div class="line"><select v-model="snapshot"><option v-for="n in backupList">{{n}}</option></select><button :disabled="!snapshot" @click="backups('restore')">恢复选中备份</button></div><p>{{backupMsg}}</p></section>
 <section v-if="token&&panel" class="scanner">
-<h3>本地影片 · 私密库</h3><button @click="drives">重新检测盘符</button>
+<h3>本地影片 · {{bookName}}</h3><button @click="drives">重新检测盘符</button>
 <p class="muted">输入存放影片的文件夹完整路径。递归读取视频文件信息，不修改原文件。相同番号归为一条收藏。</p>
-<form @submit.prevent="scan" autocomplete="off"><div class="line"><input required placeholder="文件夹路径" list="recent" v-model="root" :disabled="busy"><datalist id="recent"><option v-for="p in roots" :value="p"></option></datalist><button class="primary" :disabled="busy">{{busy?'正在扫描…':'扫描到私密库'}}</button></div></form>
+<form @submit.prevent="scan" autocomplete="off"><div class="line"><input required placeholder="文件夹路径" list="recent" v-model="root" :disabled="busy"><datalist id="recent"><option v-for="p in roots" :value="p"></option></datalist><button class="primary" :disabled="busy">{{busy?'正在扫描…':'扫描到'+bookName}}</button></div></form>
 <button class="mini" style="overflow-wrap:anywhere" v-for="p in roots" :disabled="busy" @click="root=p">{{p}}</button>
 <p role="status">{{report}}</p>
 <div class="line"><button class="localonly" @click="analyze(0)" :disabled="busy||!roots.includes(root)">分析此目录待处理视频</button><button v-if="analyzing" @click="stop=true">本文件结束后停止</button></div>
 <small>批量分析使用已索引目录，跳过已有参数的文件。请先重扫更新过的目录。</small>
 </section>
 <p role="status" v-if="token&&progress">{{progress}}</p>
-<section v-if="token&&bulk"><div class="line"><label><input type="checkbox" v-model="allMode">全部筛选结果（跨页）</label><button :disabled="allMode" @click="selectPage">本页私密项全选</button><button @click="picked=[]">取消选择</button><small>{{allMode?'按全部匹配的私密项执行':'已选 '+picked.length+' 条'}}</small></div>
+<section v-if="token&&bulk"><div class="line"><label><input type="checkbox" v-model="allMode">全部筛选结果（跨页）</label><button :disabled="allMode" @click="selectPage">本页全选</button><button @click="picked=[]">取消选择</button><small>{{allMode?'按全部匹配项执行':'已选 '+picked.length+' 条'}}</small></div>
 <div class="line"><input placeholder="按优先级输入，如 local > javbus" v-model="source" autocomplete="off"><button @click="scrape(false)" :disabled="busy||(!allMode&&!picked.length)">批量刮削</button><button v-if="busy" @click="cancelled=true">停止队列</button><button v-if="failed.length" @click="scrape(true)">重试失败项</button></div>
 <details><summary>批量编辑与标签</summary><form autocomplete="off" @submit.prevent="batch">
 <div class="line"><input v-model="patch.AddTags" placeholder="添加标签"><input v-model="patch.RemoveTags" placeholder="移除精确标签"></div>
@@ -527,14 +544,14 @@ th span:hover{border-color:var(--accent)}tr:hover{background:var(--hover)}td but
 <p v-if="!auth&&!edit" class="error" role="alert">{{msg}}</p>
 <div v-if="faces" class="faces"><button v-for="i in rows.filter(x=>x.Private)" @click="view(i.ID)"><img v-if="covers[keyOf(i)]" :src="covers[keyOf(i)]" alt="头像"><b v-else>{{i.Title.slice(0,1)}}</b><span>{{i.Title}}</span><small>{{actors.find(a=>a.ID===i.ID)?.Count||0}} 部作品</small></button></div><div v-else-if="grid" class="sheet"><table :style="{width:widths.reduce((a,b)=>a+b,0)+customColumns.length*160+'px'}"><colgroup><col v-for="w in widths" :style="{width:w+'px'}"><col v-for="n in customColumns" style="width:160px"></colgroup>
 <thead><tr><th tabindex="0" @keydown.enter="order(k)" v-for="(name,k) in cols" @click="order(k)">{{name}}{{sort===k?(asc?' ↑':' ↓'):''}}<span @click.stop @pointerdown.prevent="resizeCol($event,k)"></span></th><th v-for="n in customColumns">{{n}}</th></tr></thead>
-<tbody><tr v-for="i in rows"><td><input v-if="bulk&&i.Private" type="checkbox" v-model="picked" :value="i.ID">{{i.Private?'私':'普'}} #{{i.ID}}</td><td :title="i.Title"><span v-if="bin">{{i.Title}}</span><button v-else @click="openItem(i)">{{i.Title}}</button></td><td :title="i.Tags">{{i.Tags}}</td><td>{{i.Profile.Rating||'—'}}</td><td>{{i.Videos.length+(i.PictureBytes?1:0)+(i.Assets?.length||0)}}</td><td>{{size(i.Videos.reduce((a,v)=>a+v.Bytes,0)+(i.PictureBytes||0)+storedBytes(i))}}</td><td v-for="n in customColumns" :title="columnValue(i,n)">{{columnValue(i,n)}}</td></tr></tbody></table></div>
+<tbody><tr v-for="i in rows"><td><input v-if="bulk&&i.Private" type="checkbox" v-model="picked" :value="i.ID">#{{i.ID}}</td><td :title="i.Title"><span v-if="bin">{{i.Title}}</span><button v-else @click="openItem(i)">{{i.Title}}</button></td><td :title="i.Tags">{{i.Tags}}</td><td>{{i.Profile.Rating||'—'}}</td><td>{{i.Videos.length+(i.PictureBytes?1:0)+(i.Assets?.length||0)}}</td><td>{{size(i.Videos.reduce((a,v)=>a+v.Bytes,0)+(i.PictureBytes||0)+storedBytes(i))}}</td><td v-for="n in customColumns" :title="columnValue(i,n)">{{columnValue(i,n)}}</td></tr></tbody></table></div>
 <div v-else-if="tiles" class="mosaic">
 <article v-for="i in rows" :key="keyOf(i)" :class="{prose:i.Display?.Layout==='正文',album:i.Display?.Layout==='图集'}">
 <button class="tile" @click="openItem(i)">
 <img v-if="covers[keyOf(i)]" :src="covers[keyOf(i)]" alt="预览">
 <div v-else class="glyph" :data-type="symbol(i)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path :d="artPaths[symbol(i)]"/></svg><small>{{category(i)}}</small></div>
 <strong>{{i.Title}}</strong></button>
-<div class="line"><input v-if="bulk&&i.Private" type="checkbox" :value="i.ID" v-model="picked" :aria-label="'选择 #'+i.ID"><small class="grow">{{i.Private?'私密 · ':''}}{{platformOf(i)||i.Tags||'通用'}}</small><button class="localonly plain" @click="begin(i)">编辑</button></div>
+<div class="line"><input v-if="bulk&&i.Private" type="checkbox" :value="i.ID" v-model="picked" :aria-label="'选择 #'+i.ID"><small class="grow">{{platformOf(i)||i.Tags||'通用'}}</small><button class="localonly plain" @click="begin(i)">编辑</button></div>
 </article></div>
 <div v-else :class="wall?'gallery':'cards'"><article :class="{open:wall&&expanded===i.ID,prose:i.Display?.Layout==='正文',album:i.Display?.Layout==='图集'}" v-for="i in rows" :key="String(i.Private)+i.ID">
 <button v-if="wall" class="poster" :aria-expanded="expanded===i.ID" @click="expanded=expanded===i.ID?0:i.ID" :aria-label="'查看 '+i.Title">
@@ -553,7 +570,7 @@ th span:hover{border-color:var(--accent)}tr:hover{background:var(--hover)}td but
 <button class="localonly plain" v-if="!bin" @click="begin(i)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 5 4 4M4 16 17 3q1-1 2 0l2 2q1 1 0 2L8 20l-5 1z"/></svg> 编辑</button>
 <button class="localonly" :class="bin?'':'icon remove'" :aria-label="bin?'还原':'移到回收站'" :title="bin?'还原':'移到回收站'" @click="recycle(i)"><template v-if="bin"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 4 3 9l5 5M3 9h11a6 5 0 1 1 0 10h-2"/></svg> 还原</template><template v-else><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M9 6V3h6v3m4 0-1 14a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1L5 6m5 4v7m4-7v7"/></svg></template></button>
 </div></div>
-<div class="subline"><small>#{{i.ID}}</small><span v-if="i.Private" title="私密"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 10h14v11H5zM8 10V7a4 4 0 0 1 8 0v3m-4 5v2"/></svg></span><b v-if="i.Profile.Favorite" title="星标"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 3 2.9 5.9 6.5.9-4.7 4.6 1.1 6.5-5.8-3-5.8 3 1.1-6.5-4.7-4.6 6.5-.9z"/></svg></b><b v-if="i.Profile.Rating">{{i.Profile.Rating}} ★</b><span v-if="i.Profile.State">{{i.Profile.State}}</span>
+<div class="subline"><small>#{{i.ID}}</small><span v-if="currentBook?.Encrypted" title="加密"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 10h14v11H5zM8 10V7a4 4 0 0 1 8 0v3m-4 5v2"/></svg></span><b v-if="i.Profile.Favorite" title="星标"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 3 2.9 5.9 6.5.9-4.7 4.6 1.1 6.5-5.8-3-5.8 3 1.1-6.5-4.7-4.6 6.5-.9z"/></svg></b><b v-if="i.Profile.Rating">{{i.Profile.Rating}} ★</b><span v-if="i.Profile.State">{{i.Profile.State}}</span>
 <a v-if="!bin&&sourceOf(i)" class="external" :href="sourceOf(i)" :title="sourceOf(i)" target="_blank" rel="noopener noreferrer">{{platformOf(i)}} ↗</a>
 <button v-for="p in i.Tags.split(' ').filter(Boolean)" v-if="!bin" class="chip" @click="byTag(p)">{{p}}</button></div>
 <p v-if="wall" class="brief">{{i.Links.filter(x=>x.Role==='演员').map(x=>x.Title).join(' · ')||'暂无演员资料'}}</p>
@@ -591,15 +608,43 @@ th span:hover{border-color:var(--accent)}tr:hover{background:var(--hover)}td but
 <label>第 <input type="number" min="1" :max="Math.ceil(total/30)" :key="offset" :value="offset/30+1" aria-label="页码" @change="jump($event.target.value)" @keydown.enter.prevent="$event.target.blur()"> / {{Math.max(1,Math.ceil(total/30))}} 页</label>
 <button :disabled="offset+30>=total" @click="jump(offset/30+2)">下一页</button></footer>
 </div></div>
-<div class="shade center" v-if="auth">
-<section class="signin" role="dialog" aria-label="解锁私密库" aria-modal="true">
-<h3><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 10h14v11H5zM8 10V7a4 4 0 0 1 8 0v3m-4 5v2"/></svg> 解锁私密库</h3>
-<form @submit.prevent="unlock('unlock')"><input type="password" autocomplete="off" aria-label="私密库密码" placeholder="密码（至少 12 位）" v-model="pw" required>
-<p class="error" role="alert">{{msg}}</p>
-<footer><button class="localonly plain" type="button" @click="unlock('create')">首次创建</button><button type="button" @click="dismissAuth">取消</button><button class="primary">解锁</button></footer></form></section>
+<div class="shade center" v-if="auth" @click.self="dismissAuth">
+<section class="shelf" role="dialog" aria-label="收藏库管理" aria-modal="true" :aria-busy="bookBusy">
+<template v-if="bookMode==='list'">
+<div class="line"><h2 class="grow">收藏库</h2><button v-if="!remote" class="primary" :disabled="bookBusy" @click="bookForm('create')">新建库</button></div>
+<p>各库独立保存收藏、模板、标签和插件授权。</p>
+<div class="line bookRow" v-for="b in books" :key="b.ID" :class="{active:b.ID===currentBook?.ID}">
+<div class="grow"><b>{{b.Name}}</b><small>{{b.Encrypted?'加密':'未加密'}}{{b.Hidden?' · 隐藏':''}}{{b.ID===currentBook?.ID?' · 当前库':''}}</small></div>
+<button v-if="!remote" :disabled="bookBusy" @click="bookForm('edit',b)">设置</button>
+<button :disabled="bookBusy" @click="chooseBook(b)">{{b.ID===currentBook?.ID?'返回':b.Encrypted?'解锁':'打开'}}</button>
 </div>
+<p class="note" v-if="!books.length&&!bookBusy">暂无可见的收藏库。{{remote?'请在电脑上调整设置。':'可新建库或查看隐藏库。'}}</p>
+<footer><button class="plain" v-if="!remote" :disabled="bookBusy" @click="showBooks(!reveal)">{{reveal?'收起隐藏库':'显示隐藏库'}}</button><span class="grow"></span>
+<button v-if="token" :disabled="bookBusy" @click="dismissAuth">关闭</button><button v-else :disabled="bookBusy" @click="showBooks(reveal)">刷新</button></footer>
+</template>
+<form v-else @submit.prevent="saveBook" autocomplete="off" :key="bookMode">
+<h2>{{bookMode==='create'?'新建收藏库':bookMode==='edit'?'收藏库设置':bookMode==='open'?'解锁收藏库':bookDraft.Encrypted?'启用加密':'取消加密'}}</h2>
+<p>{{bookMode==='create'?'从空白库开始，随时可以修改以下设置。':bookDraft.Name}}</p>
+<template v-if="bookMode==='edit'||bookMode==='create'">
+<label>库名称<input required aria-label="库名称" v-model.trim="bookDraft.Name" maxlength="50" placeholder="例如 旅行摄影"></label>
+<label><input type="checkbox" v-model="bookDraft.Hidden"> 隐藏此库</label>
+<small>从常规列表和远程访问中隐藏。本机可通过「显示隐藏库」找回，隐藏本身不提供密码保护。</small>
+<template v-if="bookMode==='create'"><label><input type="checkbox" v-model="bookDraft.Encrypted"> 启用加密</label><small>打开此库时需要密码。</small></template>
+<div v-else class="line lockSettings"><b class="grow">{{bookDraft.Encrypted?'已加密':'未加密'}}</b><button type="button" :disabled="bookBusy" @click="bookForm('encrypt',books.find(b=>b.ID===bookDraft.ID))">{{bookDraft.Encrypted?'取消加密':'启用加密'}}</button></div>
+</template>
+<p class="note" v-if="bookMode==='encrypt'">{{bookDraft.Encrypted?'仅加密当前数据库。以前的明文备份仍可直接读取。':'当前库将以明文保存，之前的加密备份仍需原密码。'}} 外部文件保持原样。转换期间请勿退出程序，并预留一份数据库的空间。</p>
+<template v-if="bookDraft.Encrypted||bookMode==='encrypt'">
+<p v-if="newKey" class="note">请妥善保管密码，遗失后无法恢复。库名和隐藏设置以明文保存。</p>
+<label>{{newKey?'设置密码':'当前密码'}}<input required type="password" aria-label="收藏库密码" placeholder="至少 12 个字符" v-model="pw" autocomplete="off"></label>
+<label v-if="newKey">确认密码<input required type="password" aria-label="确认密码" v-model="repeatKey" autocomplete="off"></label>
+</template>
+<footer><button type="button" :disabled="bookBusy" @click="bookForm('list')">取消</button>
+<button class="primary" :disabled="bookBusy">{{bookBusy?'处理中…':bookMode==='create'?'创建并打开':bookMode==='open'?'解锁':bookMode==='edit'?'保存设置':bookDraft.Encrypted?'确认加密':'确认取消加密'}}</button></footer>
+</form>
+<p class="error" role="alert">{{bookError}}</p>
+</section></div>
 <div class="shade center" v-if="intake"><section class="editor intakePanel" role="dialog" aria-modal="true" aria-label="批量导入">
-<div class="line"><h3 class="grow">批量导入</h3><span class="chip">{{token?'私密库':'普通库'}}</span><button v-if="token" @click="lock">锁定</button><button :disabled="importing" @click="closeIntake">完成</button></div>
+<div class="line"><h3 class="grow">批量导入</h3><span class="chip">{{bookName}}</span><button v-if="protectedBook" @click="lock">锁定</button><button :disabled="importing" @click="closeIntake">完成</button></div>
 <div class="segments"><button v-for="s in ['网页与路径','文件夹索引','复制文件']" :aria-pressed="intakeTab===s" :disabled="importing" @click="intakeTab=s">{{s}}</button></div>
 <div class="intakeSource" v-if="intakeTab==='网页与路径'">
 <textarea v-model="pasted" autocomplete="off" placeholder="每行一条网页链接或 Windows 文件路径" rows="3" :disabled="importing"></textarea>
@@ -644,7 +689,7 @@ th span:hover{border-color:var(--accent)}tr:hover{background:var(--hover)}td but
 <footer><small class="grow">已选 {{selectedIntake.length}} 条 · 同库重复来源自动跳过</small><button v-if="importing" @click="stopIntake=true">停止</button><button v-else class="primary" :disabled="extBusy||!selectedIntake.length" @click="runIntake">确认导入</button></footer>
 </section></div>
 <div v-if="manager" class="shade center"><section class="editor schemaPanel" role="dialog" aria-label="标签与定义" aria-modal="true">
-<div class="line schemaHead"><h3 class="grow"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3 3h9l9 9-9 9-9-9zM7 7h2v2H7z"/></svg>标签与定义</h3><span class="chip">{{token?'私密库':'普通库'}}</span><button v-if="token" @click="lock">锁定</button><button class="primary" @click="closeManager">完成</button></div>
+<div class="line schemaHead"><h3 class="grow"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3 3h9l9 9-9 9-9-9zM7 7h2v2H7z"/></svg>标签与定义</h3><span class="chip">{{bookName}}</span><button v-if="protectedBook" @click="lock">锁定</button><button class="primary" @click="closeManager">完成</button></div>
 <div v-if="ruleMessage" class="ruleStatus" role="status">{{ruleMessage}}</div>
 <div class="catalogGrid"><div class="tagRail">
 <div class="captionLine"><b>标签目录</b><small>{{filteredPaths.length}} / {{schemaData.Paths.length}}</small></div>
@@ -724,7 +769,7 @@ th span:hover{border-color:var(--accent)}tr:hover{background:var(--hover)}td but
 <template v-if="studio&&!design">
 <div class="studioHead">
 <div class="line">
-<div class="grow"><small>{{firstSetup?'欢迎使用 Kollection':draft.Private?'私密库':'普通库'}} · 模板管理</small>
+<div class="grow"><small>{{firstSetup?'欢迎使用 Kollection':bookName}} · 模板管理</small>
 <h2>{{firstSetup?'从空白收藏库开始':'模板管理'}}</h2></div>
 <button class="primary" :disabled="designBusy" @click="manageDesign()">＋ 创建模板</button>
 </div>
@@ -752,7 +797,7 @@ th span:hover{border-color:var(--accent)}tr:hover{background:var(--hover)}td but
 <button class="primary" :disabled="designBusy" @click="finishStudio">{{firstSetup?enabledTypes.length+designs.length?'进入收藏库':'保持空白，进入收藏库':edit?'返回收藏编辑':'完成'}}</button></footer>
 </template>
 <form class="templatePanel" v-else-if="design" @submit.prevent="saveDesign" autocomplete="off">
-<div class="line"><h3 class="grow">自定义模板</h3><small>{{draft.Private?'私密库':'普通库'}} · 修改不会影响已有收藏</small></div>
+<div class="line"><h3 class="grow">自定义模板</h3><small>{{bookName}} · 修改不会影响已有收藏</small></div>
 <div v-if="!studio" class="tpl-list"><button type="button" :aria-pressed="!design.ID" @click="manageDesign()">＋ 新模板</button>
 <button type="button" v-for="b in designs" :aria-pressed="design.ID===b.ID" @click="manageDesign(b)">{{b.Name}}</button></div>
 <label>模板名称<input required v-model.trim="design.Name" placeholder="例如 独立游戏" maxlength="40"></label>
@@ -771,7 +816,7 @@ th span:hover{border-color:var(--accent)}tr:hover{background:var(--hover)}td but
 <button type="button" @click="design=null" :disabled="designBusy">返回</button>
 <button class="primary" :disabled="designBusy">{{edit?'保存并套用':'保存模板'}}</button></footer></form>
 <form v-else @submit.prevent="add" autocomplete="off">
-<div class="line"><h3 class="grow">{{draft.ID?'编辑收藏 #'+draft.ID:'新建收藏'}}</h3><button type="button" class="mini" @click="openStudio()">管理模板</button><small>{{draft.Private?'私密库':'普通库'}}</small></div>
+<div class="line"><h3 class="grow">{{draft.ID?'编辑收藏 #'+draft.ID:'新建收藏'}}</h3><button type="button" class="mini" @click="openStudio()">管理模板</button><small>{{bookName}}</small></div>
 <div class="line titleFields">
 <div class="chooseType">
 <select aria-label="收藏模板" :value="customID?'custom-'+customID:preset" @change="selectDesign($event.target.value)">
@@ -864,7 +909,7 @@ th span:hover{border-color:var(--accent)}tr:hover{background:var(--hover)}td but
 <button type="button" @click="l.Fields.splice(j,1)">移除</button></div></template></div>
 <small>新属性与新关系默认归入第一个标签。集合可添加多个不同值，列表按输入顺序保存。</small>
 <div class="line"><button type="button" @click="draft.Fields.push({Name:'',Kind:'文本',Value:''})">＋ 添加属性</button><button type="button" @click="draft.Links.push({Role:'',Target:null})">＋ 添加关联</button></div>
-<p class="error" role="alert">{{msg}}</p><footer><small class="grow">Ctrl + Enter 保存</small><button type="button" :disabled="saving" @click="clear">取消</button><button class="primary" :disabled="busyImage||!!fileError||saving||extBusy">保存到{{draft.Private?'私密库':'普通库'}}</button></footer>
+<p class="error" role="alert">{{msg}}</p><footer><small class="grow">Ctrl + Enter 保存</small><button type="button" :disabled="saving" @click="clear">取消</button><button class="primary" :disabled="busyImage||!!fileError||saving||extBusy">保存到{{bookName}}</button></footer>
 </form></section></div>
 <div v-if="detail&&(!detail.Private||token)" class="shade" @click.self="closeDetail"><section class="drawer" :class="{prose:detail.Display?.Layout==='正文'}" role="dialog" aria-modal="true" aria-label="收藏详情">
 <div class="line"><button v-if="trail.length" @click="view(trail.pop(),true)">返回上级</button><small class="grow">{{detail.Tags}} · #{{detail.ID}}</small><button @click="closeDetail">关闭详情</button></div>
@@ -910,7 +955,7 @@ th span:hover{border-color:var(--accent)}tr:hover{background:var(--hover)}td but
 <button class="localonly" @click="personal()">保存偏好</button><button v-if="isVideo(detail)" class="localonly" @click="personal('watch')">记录观看</button></div>
 <details v-if="detail.Profile.History?.length"><summary>观看记录（最近 50 次）</summary><p v-for="s in detail.Profile.History">{{s}}</p></details>
 <div class="line" v-if="detail.Private&&!remote&&detail.Tags.includes('人物/演员')"><input placeholder="演员别名，用逗号分隔" autocomplete="off" v-model="aliases"><button class="localonly" @click="manage('aliases')">保存别名</button></div>
-<details v-if="detail.Private&&!remote"><summary>合并重复收藏</summary><div class="line"><input type="number" min="1" v-model="other" placeholder="待移除的私密编号"><button class="localonly" @click="manage('merge')">核对合并</button></div></details><small class="error">{{detailMsg}}</small><p v-for="a in extraFields(detail,'Detail')"><small>{{a.Name}}</small>　{{a.Value}}</p>
+<details v-if="detail.Private&&!remote"><summary>合并重复收藏</summary><div class="line"><input type="number" min="1" v-model="other" placeholder="待移除的收藏编号"><button class="localonly" @click="manage('merge')">核对合并</button></div></details><small class="error">{{detailMsg}}</small><p v-for="a in extraFields(detail,'Detail')"><small>{{a.Name}}</small>　{{a.Value}}</p>
 <div v-if="detail.Derived?.length&&!detail.View?.Detail?.length" class="fileFacts"><h3>文件属性</h3><dl><div v-for="f in detail.Derived"><dt>{{f.Name}}</dt><dd>{{f.Value}}</dd></div></dl></div>
 <div v-for="l in detail.Links"><button class="chip" @click="view(l.Target)">{{l.Role}} · {{l.Title}}</button> <small>{{describeEdge(l)}}</small></div>
 <div v-for="v in detail.Videos" class="filebox"><b>{{size(v.Bytes)}}</b> {{v.Info?describe(v.Info):'未分析'}}<p>{{v.Path}}</p><img v-if="frames[v.ID]" :src="frames[v.ID]" alt="视频截图"><div class="line"><input type="number" min="0" step="1" v-if="!remote" placeholder="秒数，默认 1/4 处" v-model="seconds[v.ID]"><button class="localonly" :disabled="v.Offline||v.Missing" @click="frame(v,'capture')">截取预览</button><button class="localonly" v-if="frames[v.ID]" @click="frame(v,'poster')">设为封面</button></div><button class="localonly mini" @click="variant(v)">{{v.Label||'设置版本'}}</button><button class="localonly mini" :disabled="v.Offline||v.Missing" @click="launch(v,'play')">播放</button><button class="localonly mini" :disabled="v.Offline||v.Missing" @click="launch(v,'locate')">所在目录</button></div>
@@ -1178,7 +1223,7 @@ Vue.createApp({setup(){
    if(g!==generation||(fetchNew?draft.value!==i:n!==seq))return
    if(covers.value[keyOf(i)])URL.revokeObjectURL(covers.value[keyOf(i)])
    covers.value[keyOf(i)]=URL.createObjectURL(blob)
-   if(fetchNew){i.HasCover=true;arm();coverMessage.value='封面已单独存入加密库。'}
+   if(fetchNew){i.HasCover=true;arm();coverMessage.value='封面已存入当前库。'}
   }catch{if(g===generation&&fetchNew&&draft.value===i)coverMessage.value='读取失败，请检查封面位置和格式。'}
  }
  async function launch(v,op){
@@ -1234,7 +1279,7 @@ Vue.createApp({setup(){
   flowSeq++;pairSeq++;clearTimeout(flowTimer);clearTimeout(codeTimer);flowRows.value=[];listeners.value=[];pairState.value={};flowMenu.value=[]
  }
  async function pairBrowser(Kind=''){
-  if(token.value||remote)return
+  if(!canPair.value||remote)return
   const g=generation,n=++pairSeq
   try{
    const data=await api('pairing',{Public:true,Kind})
@@ -1269,7 +1314,7 @@ Vue.createApp({setup(){
  async function runFlow(x,All){
   const i=detail.value,n=detailNo
   const files=x.permissions.includes('downloads.create')&&withFiles.value
-  if(!confirm((All?'每日':'立即')+'运行「'+x.name+'」？'+(i.Private?'私密库':'普通库')+'将自动写入经校验的结果。权限包括'+flowRights(x)+(files?'，将下载附件。':'，不下载附件。')))return
+  if(!confirm((All?'每日':'立即')+'运行「'+x.name+'」？'+bookName.value+'将自动写入经校验的结果。权限包括'+flowRights(x)+(files?'，将下载附件。':'，不下载附件。')))return
   try{
    await api('flows',{Public:!i.Private,Kind:'run',Provider:x.id,Key:x.digest,Focus:i.ID,Item:{Rev:i.Rev},All,Replace:files})
    if(n===detailNo)flowMsg.value='已提交，请在对应库的插件页查看任务。'
@@ -1303,7 +1348,7 @@ Vue.createApp({setup(){
   }catch{if(n===extListSeq){setPlugins([]);pluginMsg.value='读取列表失败，请重试。'}}
  }
  async function enablePlugin(x){
-  if(!x.enabled&&!confirm('在'+(token.value?'私密库':'普通库')+'启用「'+x.name+'」？\n读取 '+describePermissions(x)+'。\n'+(x.apiVersion===2?'权限包括'+flowRights(x)+'。\n':'')+(x.engine==='python'?'脚本没有沙箱，可读取本机文件和联网。仅在信任作者和代码时确认。':'本地规则，不执行外部程序。')))return
+  if(!x.enabled&&!confirm('在'+bookName.value+'启用「'+x.name+'」？\n读取 '+describePermissions(x)+'。\n'+(x.apiVersion===2?'权限包括'+flowRights(x)+'。\n':'')+(x.engine==='python'?'脚本没有沙箱，可读取本机文件和联网。仅在信任作者和代码时确认。':'本地规则，不执行外部程序。')))return
   const n=++extListSeq
   dropPreview()
   try{
@@ -1446,7 +1491,7 @@ async function revert(){
 }
 const remote=location.protocol==='https:';document.documentElement.classList.toggle('remote',remote)
 let taps=0,lastTap=0,searchTimer
-function tapLogo(){const now=Date.now();taps=now-lastTap>650?1:taps+1;lastTap=now;if(taps===3){taps=0;menu.value=false;if(token.value)lock();else if(auth.value)dismissAuth();else if(!edit.value)auth.value=true}}
+function tapLogo(){const now=Date.now();taps=now-lastTap>650?1:taps+1;lastTap=now;if(taps===3){taps=0;menu.value=false;bookShortcut()}}
 function delayed(){clearTimeout(searchTimer);searchTimer=setTimeout(()=>filter(tag.value),250)}
 
  const stats=ref(null)
@@ -1474,7 +1519,7 @@ function delayed(){clearTimeout(searchTimer);searchTimer=setTimeout(()=>filter(t
   try{
    const data=await api(op,{Snapshot:snapshot.value,Password})
    if(g!==generation)return
-   if(op==='restore'){reset();await refresh();loadHomeTemplates();msg.value='已恢复，请重新打开其他标签页。';return}
+   if(op==='restore'){reset();await bootBooks();msg.value='已恢复，请重新打开其他标签页。';return}
    backupPanel.value=true;backupList.value=data;snapshot.value=data[0]||'';backupMsg.value=op==='backup'?'备份已保存。':''
   }catch{if(g===generation)backupMsg.value='请检查密码、备份文件及磁盘空间，或等待扫描结束。'}
  }
@@ -1485,7 +1530,7 @@ function delayed(){clearTimeout(searchTimer);searchTimer=setTimeout(()=>filter(t
  const patch=ref({})
  async function batch(){
   const Selected=allMode.value?await matches(false):chosen().map(({ID,Rev})=>({ID,Rev}))
-  if(!Selected.length||!confirm('更新 '+Selected.length+' 个私密条目？'+(patch.value.Replace?'将覆盖同名文本属性。':'')))return
+  if(!Selected.length||!confirm('更新 '+Selected.length+' 个条目？'+(patch.value.Replace?'将覆盖同名文本属性。':'')))return
   const g=generation
   try{await api('batch',{All:allMode.value,Selected:allMode.value?[]:Selected,...patch.value});if(g===generation){picked.value=[];patch.value={};await refresh();queue.value='已更新 '+Selected.length+' 条'}}
   catch{if(g===generation)queue.value='没有写入。请检查条件、属性类型或刷新版本。'}
@@ -1709,7 +1754,7 @@ const studioCards=Vue.computed(()=>{
 function tidyTemplate(b){return {...b,Roles:b.Roles||[],Fields:b.Fields||[]}}
 function useChoices(data,priv){
  const s={Enabled:(data.Enabled||[]).filter(k=>presetCards.some(c=>c.Name===k)),Custom:(data.Custom||[]).map(tidyTemplate),First:!!data.First}
- if(data.DataDir&&!priv)dataDir.value=data.DataDir
+ if(data.DataDir)dataDir.value=data.BackupDir||data.DataDir+'\\backups'
  if(priv===!!token.value)homeState.value=s
  enabledTypes.value=[...s.Enabled];designs.value=[...s.Custom]
 }
@@ -1723,7 +1768,7 @@ async function loadHomeTemplates(guide=false){
   const data=await api('templateState',{Public:!priv})
   if(g!==generation||n!==choiceNo||edit.value||studio.value||!data)return
   useChoices(data,priv)
-  if(guide&&!priv&&data.First&&!auth.value&&!manager.value&&!intake.value&&!detail.value)openStudio(true)
+  if(guide&&data.First&&!auth.value&&!manager.value&&!intake.value&&!detail.value)openStudio(true)
  }catch{if(g===generation&&n===choiceNo)msg.value='读取模板失败，可在侧栏重新打开模板管理。'}
 }
 function openStudio(initial=false){
@@ -2229,24 +2274,110 @@ function chooseGallery(){mode('tiles')}
  if(!r.ok){let pluginCode='';if(Op==='extensionRun'&&r.status===409)pluginCode=(await r.json()).code;throw Object.assign(Error(),{permanent:r.status===424||r.status===403,status:r.status,pluginCode})}
  return r.status===204?null:r.json()
  }
- function reset(){resetChoices();resetFlows();resetEditor();tiles.value=false;menu.value=false;tagQuery.value="";clearTimeout(searchTimer);bin.value=false;undo.value=before.value=null;rules.value={};forgetFrames();faces.value=false;stats.value=null;showSources.value=false;sources.value=[];dup.value=[];checked.value=false;allMode.value=false;clearTimeout(poll);hub.value=false;job.value={};tip.value=jobRoot.value="";clearBackup();patch.value={};closeDetail();bulk.value=false;picked.value=[];source.value=queue.value='';failed.value=[];cancelled.value=true;pending.value=blank();criteria.value={};active.value=advanced.value=false;wall.value=false;expanded.value=0;release();coverMessage.value='';
+ function reset(){currentBook.value=null;dataDir.value="";clearBooks();resetChoices();resetFlows();resetEditor();tiles.value=false;menu.value=false;tagQuery.value="";clearTimeout(searchTimer);bin.value=false;undo.value=before.value=null;rules.value={};forgetFrames();faces.value=false;stats.value=null;showSources.value=false;sources.value=[];dup.value=[];checked.value=false;allMode.value=false;clearTimeout(poll);hub.value=false;job.value={};tip.value=jobRoot.value="";clearBackup();patch.value={};closeDetail();bulk.value=false;picked.value=[];source.value=queue.value='';failed.value=[];cancelled.value=true;pending.value=blank();criteria.value={};active.value=advanced.value=false;wall.value=false;expanded.value=0;release();coverMessage.value='';
  provider.value=feedback.value='';actors.value=[];actor.value=0;cast.value=personSearch.value='';analyzing.value=false;stop.value=true;progress.value=root.value=report.value='';roots.value=[];panel.value=busy.value=false;tag.value='';paths.value=[];total.value=offset.value=0;generation++;clearTimeout(timer);token.value=pw.value=q.value=msg.value='';rows.value=[];draft.value={};edit.value=auth.value=false
  }
- function arm(){clearTimeout(timer);if(token.value)timer=setTimeout(lock,595000)}
+ function arm(){clearTimeout(timer);if(protectedBook.value)timer=setTimeout(lock,595000)}
  async function refresh(){
  const n=++seq,g=generation
  try{const data=await api('list',{Bin:bin.value,PrivateOnly:faces.value,Sort:sort.value,Asc:asc.value,Query:q.value,Criteria:criteria.value,Wall:wall.value,Actor:actor.value,Tag:tag.value,Offset:offset.value});if(g===generation&&n===seq){rules.value=data.Rules||{};actors.value=data.Actors||[];roots.value=data.Roots||[];release();rows.value=data.Items;for(const i of rows.value)if(!bin.value){if(i.HasCover)cover(i);else if(i.Assets?.length)albumCover(i)};total.value=data.Total;paths.value=[...new Set(data.Tags)].sort();msg.value='';arm()}}
- catch{if(g===generation&&n===seq){reset();msg.value='读取失败或会话已过期，请重试。'}}
+ catch{if(g===generation&&n===seq){reset();showBooks()}}
  }
- function lock(){const t=token.value;reset();if(t)api('lock',{},t).catch(()=>{});refresh();loadHomeTemplates()}
- async function unlock(op){
- if(Array.from(pw.value).length<12){msg.value='请输入至少 12 位密码';return}
- if(op==='create'&&promptConfirm()===false)return
- const g=++generation,p=pw.value;pw.value=''
- try{const t=await api(op,{Password:p});if(g!==generation){api('lock',{},t).catch(()=>{});return}
- reset();token.value=t;arm();refresh();loadHomeTemplates()}catch{if(g===generation)msg.value='操作失败，请检查密码或空间状态。'}
+ const books=ref([]),currentBook=ref(null),bookMode=ref('list'),bookDraft=ref({}),bookError=ref(''),bookBusy=ref(false),reveal=ref(false),repeatKey=ref('')
+ const bookName=Vue.computed(()=>currentBook.value?.Name||'选择收藏库')
+ const protectedBook=Vue.computed(()=>currentBook.value?.Hidden||currentBook.value?.Encrypted)
+ const canPair=Vue.computed(()=>currentBook.value?.ID==='public'&&!protectedBook.value)
+ const newKey=Vue.computed(()=>bookDraft.value.Encrypted&&['create','encrypt'].includes(bookMode.value))
+ function bookForm(mode,b={}){
+  bookMode.value=mode;bookDraft.value={Name:'',Encrypted:false,Hidden:false,...b}
+  if(mode==='encrypt')bookDraft.value.Encrypted=!b.Encrypted
+  pw.value=repeatKey.value=bookError.value=''
+  Vue.nextTick(()=>document.querySelector('.shelf form input:not([type=checkbox])')?.focus())
  }
- function promptConfirm(){return confirm('创建加密空间？请妥善保管密码，遗失无法恢复。')}
+ function clearBooks(){books.value=[];reveal.value=bookBusy.value=false;bookForm('list')}
+ function dismissAuth(){
+  if(bookBusy.value)return
+  if(bookMode.value!=='list'){bookForm('list');return}
+  if(token.value){clearBooks();auth.value=false}
+ }
+ function bookShortcut(){
+  if(protectedBook.value){lock();return}
+  if(auth.value)dismissAuth()
+  else if(!edit.value&&!detail.value&&!studio.value&&!manager.value&&!intake.value)showBooks(!remote)
+ }
+ async function library(Op,body={}){
+  const response=await fetch('/libraries',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({Op,...body})})
+  if(!response.ok)throw Error((await response.json()).code)
+  return response.json()
+ }
+ async function bookAction(fn){
+  if(bookBusy.value)return
+  const g=generation
+  bookBusy.value=true;bookError.value=''
+  try{await fn(g)}catch(e){
+   if(g===generation){
+    bookError.value=({busy:'请等待后台任务结束后重试。',password:'密码不正确，请重新输入。',duplicate:'此库名已使用，请换一个名称。'})[e.message]||'操作失败，请刷新列表，检查密码和可用磁盘空间。'
+    auth.value=true
+   }
+  }finally{if(g===generation)bookBusy.value=false}
+ }
+ function showBooks(all=false){
+  if(bookBusy.value)return
+  menu.value=false;clearBooks();auth.value=true;reveal.value=all
+  return bookAction(async g=>{
+   const list=await library('list',{Reveal:all})
+   if(g===generation)books.value=list
+  })
+ }
+ async function enterBook(g,b,Password,guide=false){
+  const {Token,Book}=await library('open',{ID:b.ID,Password,Reveal:b.Hidden})
+  if(g!==generation){api('lock',{},Token).catch(()=>{});return}
+  const t=token.value
+  reset()
+  if(t)api('lock',{},t).catch(()=>{})
+  currentBook.value=Book;token.value=Token;arm()
+  await Promise.all([refresh(),loadHomeTemplates(guide&&!remote)])
+ }
+ function bootBooks(guide=false){
+  return bookAction(async g=>{
+   const list=await library('list')
+   if(g!==generation)return
+   const home=list.find(b=>b.ID==='public'&&!b.Encrypted&&!b.Hidden)
+   if(home)await enterBook(g,home,'',guide)
+   else{books.value=list;auth.value=true}
+  })
+ }
+ function chooseBook(b){
+  if(b.ID===currentBook.value?.ID)return dismissAuth()
+  if(b.Encrypted)return bookForm('open',b)
+  return bookAction(g=>enterBook(g,b,''))
+ }
+ const bookEvents=window.BroadcastChannel?new BroadcastChannel('kollection-library-settings'):null
+ if(bookEvents)bookEvents.onmessage=e=>{
+  if(e.data===currentBook.value?.ID){reset();bootBooks()}
+ }
+ function saveBook(){
+  const mode=bookMode.value,{ID,Name,Encrypted,Hidden}=bookDraft.value
+  const Password=Encrypted||mode==='encrypt'?pw.value:''
+  if(newKey.value&&Array.from(Password).length<12){bookError.value='密码至少需要 12 个字符。';return}
+  if(newKey.value&&Password!==repeatKey.value){bookError.value='两次输入的密码不一致。';return}
+  pw.value=repeatKey.value=''
+  return bookAction(async g=>{
+   if(mode==='open')return enterBook(g,{ID,Hidden},Password)
+   const b=await library(mode,{ID,Name,Hidden,Encrypted,Password,Reveal:reveal.value})
+   if(g!==generation)return
+   if(mode==='create'){bookForm('list');return enterBook(g,b,Password)}
+   bookEvents?.postMessage(ID)
+   if(ID===currentBook.value?.ID)reset()
+   else bookBusy.value=false
+   await showBooks()
+  })
+ }
+ function lock(){
+  const t=token.value
+  reset();if(t)api('lock',{},t).catch(()=>{})
+  bootBooks()
+ }
  async function add(){
  if(busyImage.value||saving.value||fileError.value||extBusy.value)return
  const g=generation,d=draft.value
@@ -2331,7 +2462,7 @@ function utility(key){
  if(key==='backup')backups('backups')
  window.scrollTo(0,0)
 }
-function dismissAuth(){pw.value=msg.value='';auth.value=false}
+
 function shortcuts(e){
  if(e.isComposing)return
  if(studio.value){
@@ -2371,9 +2502,9 @@ Vue.watch([auth,edit,detail,menu],()=>Vue.nextTick(()=>{
  if(el)el.focus({preventScroll:true})
 }))
 
- addEventListener('keydown',e=>{if((e.ctrlKey&&e.shiftKey&&e.code==='KeyL')||(e.altKey&&e.code==='KeyK')){e.preventDefault();if(token.value||auth.value)lock();else{clear();auth.value=true}}})
+ addEventListener('keydown',e=>{if((e.ctrlKey&&e.shiftKey&&e.code==='KeyL')||(e.altKey&&e.code==='KeyK')){e.preventDefault();bookShortcut()}})
  addEventListener('pagehide',()=>{const t=token.value;reset();if(t)api('lock',{},t).catch(()=>{})})
- addEventListener('pageshow',e=>{if(e.persisted){refresh();loadHomeTemplates(true)}});refresh();loadHomeTemplates(true)
- return {studio,firstSetup,tplTab,tplSearch,enabledTypes,dataDir,activeGroups,studioCards,quickTemplates,openStudio,finishStudio,copyPreset,togglePreset,pairState,bridgePort,pairBrowser,flowMsg,flowRows,reloadFlows,flowRights,listeners,listenFlow,flowMenu,withFiles,runFlow,installed,pluginMsg,extChoice,extBusy,extChanges,extStatus,connected,chosenExtension,describePermissions,enablePlugin,tryPlugin,previewPlugin,acceptPreview,dropPreview,intake,intakeTab,intakeRows,intakeMsg,intakePage,pasted,folderPath,importing,stopIntake,visibleIntake,selectedIntake,pickIntake,clearIntake,closeIntake,openIntake,mapSource,readFiles,readLines,readFolder,runIntake,viewDraft,viewOptions,viewLabels,viewKey,shiftView,storeView,customColumns,columnValue,logicRows,newClause,switchClause,validateTree,conversion,convertField,destination,movePath,reshape,schemaQuery,filteredPaths,knownOwner,protectedTag,sharedRule,choosePath,makeChild,newDefinition,openRoleFields,browseFiles,manager,ownerPath,ownerRole,config,ruleMessage,ruleBusy,ruleTab,schemaData,openManager,closeManager,changeRule,shownRules,resetRule,schemaRoles,editRule,reuseRule,definition,availableFields,addDefined,describeEdge,files,fileDirty,fileWarning,localPath,pathMode,previews,player,assetMessage,assetLoading,picturesOf,storedBytes,appendFiles,referenceFile,moveFile,stopPlayer,playAsset,stepAsset,designs,design,designError,designBusy,customID,manageDesign,selectDesign,saveDesign:()=>changeDesign(false),removeDesign:()=>changeDesign(true),picturePreview,category,isPerson,isVideo,symbol,artPaths,sourceOf,platformOf,extraFields,keyOf,typeGroups,preset,urlDraft,parsed,sourceChanged,switchType,startType,hints,suggestField,asText,picture,busyImage,imageName,fileError,loadFile,role,targetQuery,targetList,findLinks,linkTo,tiles,chooseGallery,original,showOriginal,openItem,saving,criteria,menu,tagQuery,visibleTags,actorName,badges,discardFilter,searchBox,dense,density,runSearch,clearSearch,jump,mode,home,byTag,utility,dismissAuth,remote,tapLogo,delayed,bin,undo,recycle,revert,toggleBin,rules,rule,frame,frames,seconds,faces,actorsView,avatar,grid,cols,widths,sort,asc,order,resizeCol,dark,palette,stats,statsView,plugins,showSources,sources,personal,dup,checked,getDup,variant,drives,allMode,hub,job,jobRoot,jobKind,tip,work,openHub,backups,backupPanel,backupList,snapshot,secret,backupMsg,clearBackup,batch,patch,launch,aliases,other,manage,detailMsg,detail,incoming,trail,view,closeDetail,picked,bulk,source,queue,cancelled,failed,selectPage,scrape,advanced,pending,active,applyFilters,resetFilters,product,wall,expanded,cover,covers,coverMessage,provider,metadata,feedback,actors,actor,personSearch,cast,selectActor,suggest,analyze,describe,stop,progress,analyzing,scan,size,roots,panel,root,busy,report,begin,clear,filter,tag,paths,total,offset,q,rows,draft,edit,pw,auth,token,msg,add,refresh,lock,unlock}
+ addEventListener('pageshow',e=>{if(e.persisted)bootBooks(true)});bootBooks(true)
+ return {books,currentBook,bookName,protectedBook,canPair,bookMode,bookDraft,bookBusy,bookError,reveal,repeatKey,newKey,showBooks,bookForm,saveBook,chooseBook,studio,firstSetup,tplTab,tplSearch,enabledTypes,dataDir,activeGroups,studioCards,quickTemplates,openStudio,finishStudio,copyPreset,togglePreset,pairState,bridgePort,pairBrowser,flowMsg,flowRows,reloadFlows,flowRights,listeners,listenFlow,flowMenu,withFiles,runFlow,installed,pluginMsg,extChoice,extBusy,extChanges,extStatus,connected,chosenExtension,describePermissions,enablePlugin,tryPlugin,previewPlugin,acceptPreview,dropPreview,intake,intakeTab,intakeRows,intakeMsg,intakePage,pasted,folderPath,importing,stopIntake,visibleIntake,selectedIntake,pickIntake,clearIntake,closeIntake,openIntake,mapSource,readFiles,readLines,readFolder,runIntake,viewDraft,viewOptions,viewLabels,viewKey,shiftView,storeView,customColumns,columnValue,logicRows,newClause,switchClause,validateTree,conversion,convertField,destination,movePath,reshape,schemaQuery,filteredPaths,knownOwner,protectedTag,sharedRule,choosePath,makeChild,newDefinition,openRoleFields,browseFiles,manager,ownerPath,ownerRole,config,ruleMessage,ruleBusy,ruleTab,schemaData,openManager,closeManager,changeRule,shownRules,resetRule,schemaRoles,editRule,reuseRule,definition,availableFields,addDefined,describeEdge,files,fileDirty,fileWarning,localPath,pathMode,previews,player,assetMessage,assetLoading,picturesOf,storedBytes,appendFiles,referenceFile,moveFile,stopPlayer,playAsset,stepAsset,designs,design,designError,designBusy,customID,manageDesign,selectDesign,saveDesign:()=>changeDesign(false),removeDesign:()=>changeDesign(true),picturePreview,category,isPerson,isVideo,symbol,artPaths,sourceOf,platformOf,extraFields,keyOf,typeGroups,preset,urlDraft,parsed,sourceChanged,switchType,startType,hints,suggestField,asText,picture,busyImage,imageName,fileError,loadFile,role,targetQuery,targetList,findLinks,linkTo,tiles,chooseGallery,original,showOriginal,openItem,saving,criteria,menu,tagQuery,visibleTags,actorName,badges,discardFilter,searchBox,dense,density,runSearch,clearSearch,jump,mode,home,byTag,utility,dismissAuth,remote,tapLogo,delayed,bin,undo,recycle,revert,toggleBin,rules,rule,frame,frames,seconds,faces,actorsView,avatar,grid,cols,widths,sort,asc,order,resizeCol,dark,palette,stats,statsView,plugins,showSources,sources,personal,dup,checked,getDup,variant,drives,allMode,hub,job,jobRoot,jobKind,tip,work,openHub,backups,backupPanel,backupList,snapshot,secret,backupMsg,clearBackup,batch,patch,launch,aliases,other,manage,detailMsg,detail,incoming,trail,view,closeDetail,picked,bulk,source,queue,cancelled,failed,selectPage,scrape,advanced,pending,active,applyFilters,resetFilters,product,wall,expanded,cover,covers,coverMessage,provider,metadata,feedback,actors,actor,personSearch,cast,selectActor,suggest,analyze,describe,stop,progress,analyzing,scan,size,roots,panel,root,busy,report,begin,clear,filter,tag,paths,total,offset,q,rows,draft,edit,pw,auth,token,msg,add,refresh,lock}
 }}).mount('#app')
 </script></html>

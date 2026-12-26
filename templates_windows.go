@@ -120,7 +120,7 @@ type TemplateState struct {
  Enabled []string
  Custom []Blueprint
  First bool
- DataDir string
+ DataDir,BackupDir string
 }
 
 // Independent keys let two tabs change different presets without replacing
