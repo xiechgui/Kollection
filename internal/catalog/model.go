@@ -1,0 +1,150 @@
+// Package catalog owns the domain model. All IDs are scoped to a single database.
+package catalog
+
+import (
+    "crypto/rand"
+    "database/sql"
+    _ "embed"
+    "encoding/hex"
+    "encoding/json"
+    "errors"
+    "strings"
+    "unicode/utf8"
+)
+
+//go:embed schema.sql
+var DDL string
+
+type Tag struct {
+    ID string `json:"id"`
+    Name string `json:"name"`
+    Parent string `json:"parent"`
+}
+type Property struct {
+    ID string `json:"id"`
+    Owner string `json:"owner"`
+    Name string `json:"name"`
+    Kind string `json:"kind"`
+    Mode string `json:"mode"`
+    Options []string `json:"options"`
+    Target string `json:"target"`
+    Reverse string `json:"reverse"`
+    Extras []string `json:"extras"`
+}
+type Value struct {
+    Text string `json:"text"`
+    Target string `json:"target"`
+    Extras []string `json:"extras"`
+}
+type Item struct {
+    ID string `json:"id"`
+    Name string `json:"name"`
+    Tags []string `json:"tags"`
+    Values map[string][]Value `json:"values"`
+    CreatedAt string `json:"createdAt"`
+    UpdatedAt string `json:"updatedAt"`
+    Revision int64 `json:"revision"`
+}
+type State struct {
+    Revision int64 `json:"revision"`
+    Tags []Tag `json:"tags"`
+    Properties []Property `json:"properties"`
+    Items []*Item `json:"items"`
+}
+type Command struct {
+    Op string `json:"op"`
+    Revision int64 `json:"revision"`
+    ID string `json:"id"`
+    Tag Tag `json:"tag"`
+    Property Property `json:"property"`
+    Item Item `json:"item"`
+}
+
+type Problem string
+func (p Problem) Error() string { return string(p) }
+const (
+    Invalid Problem = "名称、类型或属性值有误"
+    Conflict Problem = "收藏库已发生变化，请刷新后重新编辑"
+    InUse Problem = "仍有子标签、引用或目标限制，请先解除关联"
+    Duplicate Problem = "同一范围内的名称或集合值不能重复"
+)
+
+func uid() string {
+    var data [16]byte
+    rand.Read(data[:])
+    return hex.EncodeToString(data[:])
+}
+func valid(s string) bool {
+    return strings.TrimSpace(s)!="" && !strings.ContainsAny(s,"\x00\r\n") && utf8.RuneCountInString(s)<=256
+}
+func encoded(x any) string {
+    b,err:=json.Marshal(x)
+    if err!=nil {panic(err)} // Only slices of strings are persisted as JSON.
+    return string(b)
+}
+func optional(id string) any {
+    if id=="" {return nil}
+    return id
+}
+
+func each(tx *sql.Tx, query string, visit func(*sql.Rows) error) error {
+    rows,err:=tx.Query(query)
+    if err!=nil {return err}
+    defer rows.Close()
+    for rows.Next(){
+        if err=visit(rows);err!=nil {return err}
+    }
+    return rows.Err()
+}
+
+func snapshot(tx *sql.Tx) (*State,error) {
+    s:=&State{Tags:[]Tag{},Properties:[]Property{},Items:[]*Item{}}
+    if err:=tx.QueryRow("SELECT revision FROM catalog").Scan(&s.Revision);err!=nil{return nil,err}
+    err:=each(tx,"SELECT id,name,IFNULL(parent,'') FROM tags ORDER BY rowid",func(r *sql.Rows)error{
+        var t Tag
+        if e:=r.Scan(&t.ID,&t.Name,&t.Parent);e!=nil{return e}
+        s.Tags=append(s.Tags,t)
+        return nil
+    })
+    if err!=nil{return nil,err}
+    err=each(tx,`SELECT id,owner,name,kind,mode,options,IFNULL(target,''),reverse_name,extras
+        FROM properties ORDER BY rowid`,func(r *sql.Rows)error{
+        var p Property
+        var options,extras []byte
+        if e:=r.Scan(&p.ID,&p.Owner,&p.Name,&p.Kind,&p.Mode,&options,&p.Target,&p.Reverse,&extras);e!=nil{return e}
+        if json.Unmarshal(options,&p.Options)!=nil||json.Unmarshal(extras,&p.Extras)!=nil{return Invalid}
+        s.Properties=append(s.Properties,p)
+        return nil
+    })
+    if err!=nil{return nil,err}
+    index:=map[string]*Item{}
+    err=each(tx,"SELECT id,name,created_at,updated_at,revision FROM items ORDER BY updated_at DESC,rowid DESC",func(r *sql.Rows)error{
+        i:=&Item{Tags:[]string{},Values:map[string][]Value{}}
+        if e:=r.Scan(&i.ID,&i.Name,&i.CreatedAt,&i.UpdatedAt,&i.Revision);e!=nil{return e}
+        s.Items=append(s.Items,i)
+        index[i.ID]=i
+        return nil
+    })
+    if err!=nil{return nil,err}
+    err=each(tx,"SELECT item,tag FROM item_tags ORDER BY rowid",func(r *sql.Rows)error{
+        var id,tag string
+        if e:=r.Scan(&id,&tag);e!=nil{return e}
+        i:=index[id]
+        if i==nil{return errors.New("orphan membership")}
+        i.Tags=append(i.Tags,tag)
+        return nil
+    })
+    if err!=nil{return nil,err}
+    err=each(tx,`SELECT item,property,IFNULL(scalar,''),IFNULL(target,''),extras
+        FROM entries ORDER BY item,property,position`,func(r *sql.Rows)error{
+        var id,p string
+        var v Value
+        var extras []byte
+        if e:=r.Scan(&id,&p,&v.Text,&v.Target,&extras);e!=nil{return e}
+        i:=index[id]
+        if i==nil||json.Unmarshal(extras,&v.Extras)!=nil{return Invalid}
+        i.Values[p]=append(i.Values[p],v)
+        return nil
+    })
+    return s,err
+}
