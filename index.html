@@ -132,17 +132,17 @@ th span:hover{border-color:var(--accent)}tr:hover{background:var(--hover)}td but
 .bookSwitch{border:1px solid var(--edge);background:var(--bg);margin:0 0 10px;padding:9px 11px}
 .bookSwitch span{flex:1;color:var(--ink);font-weight:600}.bookSwitch small{display:block;color:var(--muted);font-weight:400}
 .bookSwitch svg:first-child{color:var(--accent)}
-.shade .shelf{width:min(100%,550px);border-radius:18px;overflow-wrap:anywhere}
-.shelf h2{font-size:21px}.shelf p,.shelf small{color:var(--muted);font-size:13px}.shelf p{margin:7px 0 14px}
-.shelf .bookRow{border:1px solid var(--edge);border-radius:12px;padding:13px;margin-top:9px;gap:8px}
-.shelf .bookRow.active{border-color:var(--accent);background:var(--tint)}
-.bookRow b,.shelf form label{display:block;font-weight:600}.bookRow .grow{flex-basis:132px}
-.shelf form input:not([type=checkbox]){display:block;width:100%;margin:5px 0 12px}
-.shelf form label:has(input[type=checkbox]){margin:12px 0 0}.shelf input[type=checkbox]{accent-color:var(--accent);vertical-align:middle}
-.shelf .note{padding:12px;background:var(--subtle);border-radius:10px;color:var(--text);margin-top:14px}
-.shelf .error{color:var(--danger);margin:10px 0 0}.shelf .error:empty{display:none}
-.shelf .lockSettings{padding-top:14px;margin:14px 0;border-top:1px solid var(--edge)}
-@media(max-width:520px){.shade .shelf{padding:16px}.shelf .bookRow .grow{flex-basis:100%}.shelf footer{gap:6px}.shelf button{padding:7px 10px}}
+.shade .libraryDialog{width:min(100%,550px);border-radius:18px;overflow-wrap:anywhere}
+.libraryDialog h2{font-size:21px}.libraryDialog p,.libraryDialog small{color:var(--muted);font-size:13px}.libraryDialog p{margin:7px 0 14px}
+.libraryDialog .bookRow{border:1px solid var(--edge);border-radius:12px;padding:13px;margin-top:9px;gap:8px}
+.libraryDialog .bookRow.active{border-color:var(--accent);background:var(--tint)}
+.bookRow b,.libraryDialog form label{display:block;font-weight:600}.bookRow .grow{flex-basis:132px}
+.libraryDialog form input:not([type=checkbox]){display:block;width:100%;margin:5px 0 12px}
+.libraryDialog form label:has(input[type=checkbox]){margin:12px 0 0}.libraryDialog input[type=checkbox]{accent-color:var(--accent);vertical-align:middle}
+.libraryDialog .note{padding:12px;background:var(--subtle);border-radius:10px;color:var(--text);margin-top:14px}
+.libraryDialog .error{color:var(--danger);margin:10px 0 0}.libraryDialog .error:empty{display:none}
+.libraryDialog .lockSettings{padding-top:14px;margin:14px 0;border-top:1px solid var(--edge)}
+@media(max-width:520px){.shade .libraryDialog{padding:16px}.libraryDialog .bookRow .grow{flex-basis:100%}.libraryDialog footer{gap:6px}.libraryDialog button{padding:7px 10px}}
 .editor{width:min(100%,720px)}.editor .line, .editor textarea{margin:9px 0}
 .editor .titleFields{display:grid}.editor h3{font-size:20px}
 .editor footer{position:sticky;bottom:-24px;background:var(--card);padding:14px 0;border-top:1px solid var(--edge)}
@@ -609,7 +609,7 @@ th span:hover{border-color:var(--accent)}tr:hover{background:var(--hover)}td but
 <button :disabled="offset+30>=total" @click="jump(offset/30+2)">下一页</button></footer>
 </div></div>
 <div class="shade center" v-if="auth" @click.self="dismissAuth">
-<section class="shelf" role="dialog" aria-label="收藏库管理" aria-modal="true" :aria-busy="bookBusy">
+<section class="libraryDialog" role="dialog" aria-label="收藏库管理" aria-modal="true" :aria-busy="bookBusy">
 <template v-if="bookMode==='list'">
 <div class="line"><h2 class="grow">收藏库</h2><button v-if="!remote" class="primary" :disabled="bookBusy" @click="bookForm('create')">新建库</button></div>
 <p>各库独立保存收藏、模板、标签和插件授权。</p>
@@ -2292,7 +2292,7 @@ function chooseGallery(){mode('tiles')}
   bookMode.value=mode;bookDraft.value={Name:'',Encrypted:false,Hidden:false,...b}
   if(mode==='encrypt')bookDraft.value.Encrypted=!b.Encrypted
   pw.value=repeatKey.value=bookError.value=''
-  Vue.nextTick(()=>document.querySelector('.shelf form input:not([type=checkbox])')?.focus())
+  Vue.nextTick(()=>document.querySelector('.libraryDialog form input:not([type=checkbox])')?.focus())
  }
  function changeEncryption(){
   const b=books.value.find(x=>x.ID===bookDraft.value.ID)
