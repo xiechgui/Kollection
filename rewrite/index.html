@@ -296,6 +296,9 @@ th span:hover{border-color:var(--accent)}tr:hover{background:var(--hover)}td but
 .fileFacts dl div:first-child{grid-column:1/-1}.fileFacts dt{font-size:12px;opacity:.7}.fileFacts dd{margin:4px 0 0;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
 .rework{margin-top:14px;border-top:1px solid var(--edge);padding:13px 0;font-size:13px}
 .rework summary{color:var(--accent);font-weight:600}.rework button{margin-top:10px}
+.logicBox{border-top:1px solid var(--edge);margin-top:16px;padding:12px 0}
+.logicRow{margin-top:7px;padding:9px 12px;background:var(--bg);border-left:3px solid var(--accent);border-radius:7px}
+.logicRow .line{gap:8px;margin:5px 0}.logicRow input:not([type=checkbox]){flex:1 1 140px;min-width:0}.logicRow select{max-width:100%}
 </style>
 <main id="app" v-cloak><div :class="{compact:dense}">
 <div v-if="menu" class="scrim" @click="menu=false"></div>
@@ -376,6 +379,27 @@ th span:hover{border-color:var(--accent)}tr:hover{background:var(--hover)}td but
 <label v-if="token&&roots.length">最低像素宽度<input type="number" min="0" placeholder="例如 7680" v-model="pending.Width"></label>
 <label v-if="token&&roots.length">最低帧率<input type="number" min="0" step="any" placeholder="例如 59.94" v-model="pending.FPS"></label>
 <label v-if="token&&roots.length">文件状态<select v-model="pending.Status"><option value="">不限</option><option value="online">上次扫描存在</option><option value="missing">文件缺失</option><option value="offline">目录离线</option><option value="todo">未分析</option></select></label>
+</div>
+<div class="logicBox">
+<div class="line"><b class="grow">条件组</b><button type="button" v-if="!pending.Tree" @click="pending.Tree=newClause('group')">＋ 添加条件组</button><button type="button" v-else @click="pending.Tree=null">清除条件组</button></div>
+<small v-if="pending.Tree">关系下的条件会在同一条关联及其目标上匹配。数值上下限均包含在内。</small>
+<div v-for="row in logicRows" class="logicRow" :style="{marginLeft:row.depth*12+'px'}">
+<div class="line"><b v-if="!row.parent">组合逻辑</b>
+<select v-else aria-label="条件类型" :value="row.x.Kind" @change="switchClause(row,$event.target.value)">
+<option value="tag">标签</option><option value="field">属性</option><option value="title">标题</option><option v-if="row.inLink" value="edge">关系属性</option><option v-if="row.depth<5" value="link">关联条目</option><option v-if="row.depth<5" value="group">子条件组</option></select>
+<label><input type="checkbox" v-model="row.x.Not"> 排除</label>
+<button type="button" v-if="row.parent" class="plain" @click="row.parent.Children.splice(row.index,1)">移除</button></div>
+<div class="line" v-if="row.x.Kind==='link'"><select aria-label="关系方向" v-model="row.x.Reverse"><option :value="false">指向</option><option :value="true">来自</option></select><input v-model.trim="row.x.Role" placeholder="关系名，留空不限"></div>
+<div class="line" v-if="row.x.Children"><select aria-label="组合逻辑" v-model="row.x.Mode"><option value="all">全部满足 AND</option><option value="any">任一满足 OR</option></select>
+<button type="button" :disabled="logicRows.length>=40" @click="row.x.Children.push(newClause('tag'))">＋ 添加条件</button></div>
+<input v-else-if="row.x.Kind==='tag'" required v-model.trim="row.x.Tag" list="logicTags" placeholder="匹配标签及子标签">
+<input v-else-if="row.x.Kind==='title'" required v-model.trim="row.x.Value" placeholder="标题包含">
+<div class="line" v-else>
+<input v-model.trim="row.x.Property" required placeholder="条件属性名"><select v-model="row.x.Mode" aria-label="匹配方式"><option value="contains">包含</option><option value="eq">等于</option><option value="has">已填写</option><option value="range">数值范围</option></select>
+<template v-if="row.x.Mode==='range'"><input type="number" step="any" placeholder="最小值" :value="row.x.Value" @input="row.x.Value=$event.target.value"><input type="number" step="any" placeholder="最大值" :value="row.x.Upper" @input="row.x.Upper=$event.target.value"></template>
+<input v-else-if="row.x.Mode!=='has'" required placeholder="匹配值" v-model.trim="row.x.Value"></div>
+</div>
+<datalist id="logicTags"><option v-for="p in paths">{{p}}</option></datalist>
 </div><footer><button type="button" @click="resetFilters">清空条件</button><button class="primary">应用筛选</button></footer></form></section>
 <section v-if="token&&showSources"><div class="line"><h3 class="grow">元数据插件</h3><button @click="plugins()">重新加载</button></div>
 <small>修改主程序旁 plugins 文件夹内的 JSON 后即可重载。每次请求也会重读配置。</small>
@@ -527,6 +551,14 @@ th span:hover{border-color:var(--accent)}tr:hover{background:var(--hover)}td but
 <label class="check"><input type="checkbox" v-model="config.Required" :disabled="config.Managed">必填</label>
 </template>
 <small v-if="!config.Managed">{{ruleTab==='关系'?'同名关系共享反向名称、目标标签和重复关联设置。':'同名属性共享类型与取值方式，分组和默认值可单独设置。'}}</small>
+<details class="rework" v-if="conversion&&config.Name===conversion.From&&!config.Managed" :key="conversion.From">
+<summary>重命名、转换类型或维护枚举</summary>
+<label>新属性名<input v-model.trim="conversion.To" placeholder="新属性名"></label>
+<label>转换为<select v-model="conversion.Type"><option v-for="k in ['文本','数字','日期','布尔','枚举']">{{k}}</option></select></label>
+<label v-if="conversion.Type==='枚举'">可用选项<textarea v-model.trim="conversion.Choices" placeholder="每行一个值"></textarea></label>
+<small>同步修改同名属性、关系属性和默认值。已有值不符合新类型时整批取消。</small>
+<button type="button" :disabled="ruleBusy||!conversion.To" @click="convertField">预览属性变更</button>
+</details>
 <footer><button v-if="ruleTab==='关系'&&config.Role&&schemaRoles(ownerPath).some(r=>r.Role===config.Role)" type="button" @click="openRoleFields">配置关系属性</button><button class="primary" :disabled="ruleBusy||!knownOwner||config.Managed||config.Role==='所属收藏'||ruleTab==='关系属性'&&!ownerRole">保存定义</button></footer></form>
 </div>
 <datalist id="allProps"><option v-for="name in Array.from(new Set(schemaData.Props.map(x=>x.Name)))">{{name}}</option></datalist>
@@ -543,7 +575,7 @@ th span:hover{border-color:var(--accent)}tr:hover{background:var(--hover)}td but
 <small>正文突出长文内容，图集放大封面并优先展示图片。</small>
 <label>默认属性</label>
 <div class="row" v-for="(f,n) in design.Fields">
-<input required v-model.trim="f.Name" placeholder="属性名称"><select v-model="f.Kind" aria-label="属性类型"><option v-for="k in ['文本','数字','日期','布尔']">{{k}}</option></select>
+<input required v-model.trim="f.Name" placeholder="属性名称"><select v-model="f.Kind" aria-label="属性类型"><option v-for="k in ['文本','数字','日期','布尔','枚举']">{{k}}</option></select>
 <button type="button" @click="design.Fields.splice(n,1)">移除</button></div>
 <button type="button" @click="design.Fields.push({Name:'',Kind:'文本',Value:''})">＋ 默认属性</button>
 <label>关联角色<input v-model="design.RoleText" placeholder="开发商 发行商 原声作曲"></label>
@@ -604,7 +636,7 @@ th span:hover{border-color:var(--accent)}tr:hover{background:var(--hover)}td but
 <small v-if="definition(a)">{{definition(a).Path}} · {{definition(a).Caption||a.Name}} · {{definition(a).Mode}}{{definition(a).Required?' · 必填':''}}</small>
 <div class="line"><input required placeholder="属性名" v-model="a.Name" @change="a.Kind=definition(a)?.Kind||a.Kind">
 <select :disabled="!!definition(a)" v-model="a.Kind" @change="a.Value=a.Kind==='布尔'?'是':''"><option v-for="k in ['文本','数字','日期','布尔','枚举']" :disabled="k==='枚举'&&!definition(a)">{{k}}</option></select>
-<select v-if="a.Kind==='枚举'" required v-model="a.Value"><option disabled value="">选择值</option><option v-for="v in definition(a)?.Choices.split('\n')||[a.Value]">{{v}}</option></select>
+<select v-if="a.Kind==='枚举'" :required="!a.optional" v-model="a.Value"><option disabled value="">选择值</option><option v-for="v in definition(a)?.Choices.split('\n')||[a.Value]">{{v}}</option></select>
 <select v-else-if="a.Name==='个人评分'" required v-model="a.Value"><option disabled value="">选择评分</option><option v-for="v in 5" :value="String(v)">{{v}} 星</option></select>
 <select v-else-if="a.Kind==='布尔'" v-model="a.Value"><option>是</option><option>否</option></select><input v-else :required="!a.optional" placeholder="属性值" :type="a.Kind==='日期'?'date':a.Kind==='数字'?'number':'text'" step="any" :value="a.Value" @input="a.Value=$event.target.value">
 <button type="button" @click="draft.Fields.splice(n,1)">移除</button></div></div>
@@ -868,7 +900,36 @@ Vue.createApp({setup(){
   }catch{if(g===generation)report.value='扫描失败。请检查路径、权限、目录重叠或解锁状态。'}
   finally{if(g===generation)busy.value=false}
  }
- function blank(){return {Exact:false,EdgeName:'',EdgeValue:'',FieldName:'',FieldValue:'',Role:'',Favorite:false,Rating:0,State:'',Actor:0,Tag:'',Exclude:'',Studio:'',Cover:'',Codec:'',Status:'',From:'',To:'',Width:'',FPS:''}}
+ function newClause(Kind){
+  if(Kind==='group'||Kind==='link')return {Kind,Not:false,Mode:'all',Reverse:false,Role:'',Children:Kind==='group'?[newClause('tag')]:[]}
+  return {Kind,Not:false,Mode:'contains',Value:'',Property:'',Tag:'',Upper:''}
+ }
+ function switchClause(row,kind){row.parent.Children.splice(row.index,1,newClause(kind))}
+ function flattenTree(root){
+  const out=[]
+  function walk(x,parent,index,depth,inLink){
+   out.push({x,parent,index,depth,inLink})
+   x.Children?.forEach((c,i)=>walk(c,x,i,depth+1,inLink||x.Kind==='link'))
+  }
+  if(root)walk(root,null,0,0,false)
+  return out
+ }
+ const logicRows=Vue.computed(()=>flattenTree(pending.value.Tree))
+ function validateTree(tree){
+  const rows=flattenTree(tree)
+  if(rows.length>40)return false
+  return rows.every(({x,depth})=>{
+   if(depth>5)return false
+   if(x.Kind==='group')return x.Children.length>0
+   if(x.Kind==='link')return true
+   if(x.Kind==='tag')return !!x.Tag&&!/[，,\s]|^\/|\/\/|\/$/.test(x.Tag)&&x.Tag.split('/').length<=12&&new TextEncoder().encode(x.Tag).length<=512
+   if(x.Kind==='title')return !!x.Value
+   if(!x.Property||new TextEncoder().encode(x.Property).length>160)return false
+   if(x.Mode!=='range')return x.Mode==='has'||!!x.Value
+   return !!(x.Value||x.Upper)&&(!x.Value||!x.Upper||Number(x.Value)<=Number(x.Upper))
+  })
+ }
+ function blank(){return {Tree:null,Exact:false,EdgeName:'',EdgeValue:'',FieldName:'',FieldValue:'',Role:'',Favorite:false,Rating:0,State:'',Actor:0,Tag:'',Exclude:'',Studio:'',Cover:'',Codec:'',Status:'',From:'',To:'',Width:'',FPS:''}}
  const advanced=ref(false),pending=ref(blank()),criteria=ref({}),active=ref(false)
  function filterForm(values){
   const draft={...blank(),...values}
@@ -876,7 +937,8 @@ Vue.createApp({setup(){
   return draft
  }
  function applyFilters(){
-  const {Tag,Actor,...c}=pending.value
+  if(!validateTree(pending.value.Tree)){msg.value='请检查空条件、标签和数值范围。';return}
+  const {Tag,Actor,...c}=JSON.parse(JSON.stringify(pending.value))
   for(const k of ['From','To','Width','FPS'])c[k]=Number(c[k])||0
   if(c.To&&c.From>c.To){msg.value='起始年份不能晚于截止年份';return}
   actor.value=Actor;criteria.value=c;active.value=!!(Actor||Tag||Object.values(c).some(Boolean));filter(Tag)
@@ -1308,6 +1370,11 @@ async function changeDesign(remove){
 const emptyCatalog=()=>({Paths:[],Props:[],Relations:[]})
 const blankRule=()=>({Name:'',Kind:'文本',Mode:'单值',Position:0,Initial:'',Section:'',Caption:'',Choices:'',Required:false,Role:'',TargetTag:'',Inverse:'',Multiple:false})
 const manager=ref(false),schemaData=ref(emptyCatalog()),ownerPath=ref(''),ownerRole=ref(''),ruleTab=ref('属性'),config=ref(blankRule()),ruleMessage=ref(''),ruleBusy=ref(false)
+const conversion=ref(null)
+function convertField(){
+ const c=conversion.value
+ return reshape({...c,Choices:c.Type==='枚举'?c.Choices:''})
+}
 const destination=ref('')
 function movePath(){
  return reshape({Kind:schemaData.value.Paths.includes(destination.value)?'merge':'move',From:ownerPath.value,To:destination.value})
@@ -1367,11 +1434,14 @@ function schemaRoles(tags){
 const shownRules=Vue.computed(()=>ruleTab.value==='关系'?schemaData.value.Relations.filter(x=>hasPath(ownerPath.value,x.Path)):
  schemaData.value.Props.filter(x=>ruleTab.value==='关系属性'?ownerRole.value&&x.Role===ownerRole.value:hasPath(ownerPath.value,x.Path)))
 function resetRule(){
+ conversion.value=null
  destination.value=''
  config.value=blankRule();ruleMessage.value=''
  if(!schemaRoles(ownerPath.value).some(x=>x.Role===ownerRole.value))ownerRole.value=schemaRoles(ownerPath.value)[0]?.Role||''
 }
-function editRule(x){config.value={...blankRule(),...x};ruleMessage.value=''}
+function editRule(x){
+ conversion.value=x.Name?{Kind:'property',From:x.Name,To:x.Name,Type:x.Kind,Choices:x.Choices||''}:null
+ config.value={...blankRule(),...x};ruleMessage.value=''}
 function reuseRule(){
  const c=config.value
  const x=ruleTab.value==='关系'?schemaData.value.Relations.find(x=>x.Role===c.Role):schemaData.value.Props.find(x=>x.Name===c.Name)
@@ -1628,6 +1698,7 @@ const badges=Vue.computed(()=>{
  const push=(key,label)=>items.push({key,label})
  if(tag.value)push('Tag',tag.value)
  if(actor.value)push('Actor',actorName.value)
+ if(c.Tree)push('Tree','条件组 · '+(flattenTree(c.Tree).length-1)+' 项')
  if(c.Exact)push('Exact','属性值完全匹配')
  if(c.Favorite)push('Favorite','星标')
  for(const [k,v] of Object.entries({EdgeName:'关系属性 ',EdgeValue:'关系属性值 ',FieldName:'属性 ',FieldValue:'属性值 ',Role:'关联角色 ',Rating:'评分 ≥ ',State:'',Exclude:'排除 ',Studio:'片商 ',From:'年份 ≥ ',To:'年份 ≤ ',Width:'宽度 ≥ ',FPS:'帧率 ≥ ',Codec:'编码 '}))if(c[k])push(k,v+c[k])
@@ -1709,6 +1780,6 @@ Vue.watch([auth,edit,detail,menu],()=>Vue.nextTick(()=>{
  addEventListener('keydown',e=>{if((e.ctrlKey&&e.shiftKey&&e.code==='KeyL')||(e.altKey&&e.code==='KeyK')){e.preventDefault();if(token.value||auth.value)lock();else{clear();auth.value=true}}})
  addEventListener('pagehide',()=>{const t=token.value;reset();if(t)api('lock',{},t).catch(()=>{})})
  addEventListener('pageshow',()=>refresh());refresh()
- return {destination,movePath,reshape,schemaQuery,filteredPaths,knownOwner,protectedTag,sharedRule,choosePath,makeChild,newDefinition,openRoleFields,browseFiles,manager,ownerPath,ownerRole,config,ruleMessage,ruleBusy,ruleTab,schemaData,openManager,closeManager,changeRule,shownRules,resetRule,schemaRoles,editRule,reuseRule,definition,availableFields,addDefined,describeEdge,files,fileDirty,fileWarning,localPath,pathMode,previews,player,assetMessage,assetLoading,picturesOf,storedBytes,appendFiles,referenceFile,moveFile,stopPlayer,playAsset,stepAsset,designs,design,designError,designBusy,customID,manageDesign,selectDesign,saveDesign:()=>changeDesign(false),removeDesign:()=>changeDesign(true),picturePreview,category,isPerson,isVideo,symbol,artPaths,sourceOf,platformOf,extraFields,keyOf,typeGroups,preset,urlDraft,parsed,sourceChanged,switchType,startType,hints,suggestField,asText,picture,busyImage,imageName,fileError,loadFile,role,targetQuery,targetList,findLinks,linkTo,tiles,chooseGallery,original,showOriginal,openItem,saving,criteria,menu,tagQuery,visibleTags,actorName,badges,discardFilter,searchBox,dense,density,runSearch,clearSearch,jump,mode,home,byTag,utility,dismissAuth,remote,tapLogo,delayed,bin,undo,recycle,revert,toggleBin,rules,rule,frame,frames,seconds,faces,actorsView,avatar,grid,cols,widths,sort,asc,order,resizeCol,dark,palette,stats,statsView,plugins,showSources,sources,personal,dup,checked,getDup,variant,drives,allMode,hub,job,jobRoot,jobKind,tip,work,openHub,backups,backupPanel,backupList,snapshot,secret,backupMsg,clearBackup,batch,patch,launch,aliases,other,manage,detailMsg,detail,incoming,trail,view,closeDetail,picked,bulk,source,queue,cancelled,failed,selectPage,scrape,advanced,pending,active,applyFilters,resetFilters,product,wall,expanded,cover,covers,coverMessage,provider,metadata,feedback,actors,actor,personSearch,cast,selectActor,suggest,analyze,describe,stop,progress,analyzing,scan,size,roots,panel,root,busy,report,begin,clear,filter,tag,paths,total,offset,q,rows,draft,edit,pw,auth,token,msg,add,refresh,lock,unlock}
+ return {logicRows,newClause,switchClause,validateTree,conversion,convertField,destination,movePath,reshape,schemaQuery,filteredPaths,knownOwner,protectedTag,sharedRule,choosePath,makeChild,newDefinition,openRoleFields,browseFiles,manager,ownerPath,ownerRole,config,ruleMessage,ruleBusy,ruleTab,schemaData,openManager,closeManager,changeRule,shownRules,resetRule,schemaRoles,editRule,reuseRule,definition,availableFields,addDefined,describeEdge,files,fileDirty,fileWarning,localPath,pathMode,previews,player,assetMessage,assetLoading,picturesOf,storedBytes,appendFiles,referenceFile,moveFile,stopPlayer,playAsset,stepAsset,designs,design,designError,designBusy,customID,manageDesign,selectDesign,saveDesign:()=>changeDesign(false),removeDesign:()=>changeDesign(true),picturePreview,category,isPerson,isVideo,symbol,artPaths,sourceOf,platformOf,extraFields,keyOf,typeGroups,preset,urlDraft,parsed,sourceChanged,switchType,startType,hints,suggestField,asText,picture,busyImage,imageName,fileError,loadFile,role,targetQuery,targetList,findLinks,linkTo,tiles,chooseGallery,original,showOriginal,openItem,saving,criteria,menu,tagQuery,visibleTags,actorName,badges,discardFilter,searchBox,dense,density,runSearch,clearSearch,jump,mode,home,byTag,utility,dismissAuth,remote,tapLogo,delayed,bin,undo,recycle,revert,toggleBin,rules,rule,frame,frames,seconds,faces,actorsView,avatar,grid,cols,widths,sort,asc,order,resizeCol,dark,palette,stats,statsView,plugins,showSources,sources,personal,dup,checked,getDup,variant,drives,allMode,hub,job,jobRoot,jobKind,tip,work,openHub,backups,backupPanel,backupList,snapshot,secret,backupMsg,clearBackup,batch,patch,launch,aliases,other,manage,detailMsg,detail,incoming,trail,view,closeDetail,picked,bulk,source,queue,cancelled,failed,selectPage,scrape,advanced,pending,active,applyFilters,resetFilters,product,wall,expanded,cover,covers,coverMessage,provider,metadata,feedback,actors,actor,personSearch,cast,selectActor,suggest,analyze,describe,stop,progress,analyzing,scan,size,roots,panel,root,busy,report,begin,clear,filter,tag,paths,total,offset,q,rows,draft,edit,pw,auth,token,msg,add,refresh,lock,unlock}
 }}).mount('#app')
 </script></html>

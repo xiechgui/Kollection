@@ -24,3 +24,19 @@ func TestSubtreeMove(t *testing.T){
  must(db.QueryRow("SELECT target_tag FROM role_defs WHERE name='参考'").Scan(&s));if s!="图集/草稿"{t.Fatal(s)}
  must(db.QueryRow("SELECT json_extract(rule,'$.Tag') FROM smart WHERE name='s'").Scan(&s));if s!="图集/草稿"{t.Fatal(s)}
 }
+
+func TestConvertShared(t *testing.T){
+ l,e:=newLibrary(t.TempDir());if e!=nil{t.Fatal(e)}
+ db:=l.public;defer db.Close()
+ must:=func(e error){t.Helper();if e!=nil{t.Fatal(e)}}
+ must(changeRule(db,"defineProperty",Rule{Role:"演员",Name:"序号",Kind:"文本"}))
+ must(save(db,Item{Title:"A",Tags:"人物",Fields:[]Field{{"序号","文本","2"}}}))
+ must(save(db,Item{Title:"B",Tags:"电影",Links:[]Link{{Role:"演员",Target:1,Fields:[]Field{{"序号","文本","3"}}}}}))
+ c:=Change{Kind:"property",From:"序号",To:"次序",Type:"枚举",Choices:"2",Apply:true}
+ if _,e=refactor(db,c);e==nil{t.Fatal("lost role value")}
+ c.Choices="2\n3";x,e:=refactor(db,c);must(e);if x.Values!=2||x.Items!=2{t.Fatal(x)}
+ c.From="次序";c.Type="数字";c.Choices="";_,e=refactor(db,c);must(e)
+ var out Result;must(collect(db,false,Request{Criteria:Criteria{EdgeName:"次序",EdgeValue:"3"}},&out))
+ if out.Total!=1||out.Items[0].Links[0].Fields[0].Kind!="数字"{t.Fatal(out)}
+ c.Type="日期";if _,e=refactor(db,c);e==nil{t.Fatal("invalid date")}
+}

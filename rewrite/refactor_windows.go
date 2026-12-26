@@ -134,8 +134,56 @@ func (c Change) move(tx *sql.Tx,r *Report)error{
 func refactor(db *sql.DB,c Change)(Report,error){
  var r Report
  tx,e:=db.Begin();if e!=nil{return r,e};defer tx.Rollback()
- if e=c.move(tx,&r);e!=nil{return r,e}
+ if c.Kind=="property"{e=c.property(tx,&r)}else{e=c.move(tx,&r)}
+ if e!=nil{return r,e}
  if e=c.dependencies(tx,&r);e!=nil{return r,e}
  if c.Apply{e=tx.Commit()}
  return r,e
+}
+
+func fixedProp(name string)bool{
+ if managedOwner(name)!=""{return true}
+ switch name{case "来源链接","平台","平台编号","番号","标称清晰度","发行日期","片商","分类","别名":return true}
+ return false
+}
+
+// Fields use a shared text representation. Conversion is lossless only when
+// every stored value, relationship value and default validates as the new type.
+func (c Change) property(tx *sql.Tx,r *Report)error{
+ if fixedProp(c.From)||fixedProp(c.To)||c.To==""||len(c.To)>160||strings.TrimSpace(c.To)!=c.To{return invalid}
+ if !exists(tx,"SELECT 1 FROM prop_defs WHERE name=?",c.From){return invalid}
+ if c.From!=c.To&&exists(tx,"SELECT 1 FROM prop_defs WHERE name=?",c.To){return invalid}
+ switch c.Type{
+ case "数字","文本","日期","布尔":if c.Choices!=""{return invalid}
+ case "枚举":
+  if len(c.Choices)>8192{return invalid}
+  seen:=map[string]bool{}
+  for _,v:=range strings.Split(c.Choices,"\n"){
+   if v==""||v!=strings.TrimSpace(v)||seen[v]{return invalid};seen[v]=true
+  }
+ default:return invalid
+ }
+ rows,e:=tx.Query(`SELECT value,1 FROM fields WHERE name=?1 UNION ALL
+ SELECT value,1 FROM edge_values WHERE name=?1 UNION ALL
+ SELECT initial,0 FROM bindings WHERE name=?1 AND initial<>''`,c.From)
+ if e!=nil{return e}
+ for rows.Next(){
+  var v string;var stored int
+  if e=rows.Scan(&v,&stored);e!=nil{rows.Close();return e}
+  if !validValue(c.Type,c.Choices,v){rows.Close();return invalid}
+  r.Values+=stored
+ }
+ rows.Close();if rows.Err()!=nil{return rows.Err()}
+ if e=tx.QueryRow(`SELECT count(DISTINCT path) FROM bindings WHERE name=? AND path<>''`,c.From).Scan(&r.Tags);e!=nil{return e}
+ res,e:=tx.Exec(`UPDATE items SET rev=rev+1 WHERE id IN(
+ SELECT item FROM active_props WHERE name=?1 UNION SELECT item FROM links WHERE role IN
+ (SELECT role FROM bindings WHERE name=?1 AND role<>''))`,c.From)
+ if e!=nil{return e}
+ n,e:=res.RowsAffected();if e!=nil{return e};r.Items=int(n)
+ for _,q:=range []string{"UPDATE fields SET name=?,kind=? WHERE name=?","UPDATE edge_values SET name=?,kind=? WHERE name=?"}{
+  if _,e=tx.Exec(q,c.To,c.Type,c.From);e!=nil{return e}
+ }
+ if _,e=tx.Exec("UPDATE bindings SET name=? WHERE name=?",c.To,c.From);e!=nil{return e}
+ _,e=tx.Exec("UPDATE prop_defs SET name=?,kind=?,choices=? WHERE name=?",c.To,c.Type,c.Choices,c.From)
+ return e
 }

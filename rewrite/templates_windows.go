@@ -71,7 +71,7 @@ func templateAction(db *sql.DB,r Request)(any,error){
    name:=strings.TrimSpace(f.Name)
    if name==""||name=="来源链接"||seen[name]||len(name)>120{return nil,invalid}
    seen[name]=true;b.Fields[n].Name=name
-   switch f.Kind{case "文本","数字","日期","布尔":default:return nil,invalid}
+   switch f.Kind{case "文本","数字","日期","布尔":case "枚举":if !exists(tx,"SELECT 1 FROM prop_defs WHERE name=? AND kind='枚举'",name){return nil,invalid};default:return nil,invalid}
    if f.Value!=""{return nil,invalid}
   }
   // Templates register their suggested schema atomically, even before first use.

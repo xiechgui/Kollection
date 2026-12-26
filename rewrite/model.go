@@ -10,7 +10,7 @@ import (
 
 type Field struct{ Name, Kind, Value string }
 type Link struct{ Role string; Target int64; Title string; ID int64; Fields []Field }
-type Criteria struct{ Exact bool; EdgeName,EdgeValue string; FieldName,FieldValue,Role string; Favorite bool;Rating int;State string; Exclude,Studio,Cover,Codec,Status string; From,To,Width int; FPS float64 }
+type Criteria struct{ Tree *Condition; Exact bool; EdgeName,EdgeValue string; FieldName,FieldValue,Role string; Favorite bool;Rating int;State string; Exclude,Studio,Cover,Codec,Status string; From,To,Width int; FPS float64 }
 type Actor struct{ ID int64; Name string; Count int }
 type Result struct{ Rules map[string]string; Selected []Selection; Actors []Actor; Roots []string; Items []Item; Tags []string; Total int }
 var invalid=errors.New("invalid or stale item")
@@ -155,6 +155,10 @@ func collect(db *sql.DB,private bool,r Request,out *Result)error{
  AND (?12='' OR (?12='online' AND v.missing=0 AND z.offline=0) OR (?12='offline' AND z.offline=1) OR (?12='missing' AND v.missing=1 AND z.offline=0) OR (?12='todo' AND t.path IS NULL))
  ))`
  args:=[]any{r.Tag,r.Query,r.Actor,c.Exclude,c.Studio,c.From,c.To,c.Cover,c.Codec,c.Width,c.FPS,c.Status}
+ if c.Tree!=nil{
+  q:=queryPlan{};clause,err:=q.build(*c.Tree,"i","",0);if err!=nil{return err}
+  filter+=" AND "+clause;args=append(args,q.args...)
+ }
  if c.FieldName!=""||c.FieldValue!=""{
   filter+=" AND EXISTS(SELECT 1 FROM searchable_fields WHERE item=i.id AND (?='' OR name=? COLLATE NOCASE) AND instr(lower(value),lower(?))>0)"
   if c.Exact{filter=strings.Replace(filter,"instr(lower(value),lower(?))>0","value=? COLLATE NOCASE",1)}
