@@ -7,7 +7,6 @@ import (
  "net/url"
  "os"
  "path/filepath"
- "strings"
 )
 
 type LocalReference struct{Path string;Bytes int64}
