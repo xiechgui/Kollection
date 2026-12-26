@@ -23,7 +23,7 @@ onUnmounted(()=>window.removeEventListener('pagehide',leave))
 <div class="shell" v-if="s.book&&!s.picker">
   <aside>
     <div class="brand"><i><Boxes/></i>拾藏 <small>Kollection</small></div>
-    <button class="switch" @click="s.lock"><LibraryBig/>{{s.book.Name}}<span class="grow"></span><LockKeyhole/></button>
+    <button class="switch" title="锁定当前会话并切换收藏库" @click="s.lock"><LibraryBig/>{{s.book.Name}}<span class="grow"></span><LockKeyhole/></button>
     <nav>
       <button :class="{active:s.page==='items'}" @click="s.page='items';s.filter='';s.term=''"><Bookmark/>全部收藏 <small>{{s.state.items.length}}</small></button>
       <button :class="{active:s.page==='tags'}" @click="s.page='tags'"><Tags/>标签管理 <small>{{s.state.tags.length}}</small></button>

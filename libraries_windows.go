@@ -221,7 +221,6 @@ func(s *Shelf) apply(r bookRequest,lan bool)(any,error){
   if b.Startup{for _,x:=range s.books{if x!=b{x.Startup=false}}}
   if e:=s.save();e!=nil{for i,x:=range s.books{x.bookLabel=prev[i]};return nil,e}
   b.stop()
-  if e:=b.startBackground();e!=nil{return nil,e}
  default:return nil,invalid
  }
  return b,nil
