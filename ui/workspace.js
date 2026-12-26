@@ -1,42 +1,10 @@
 const app=Vue.createApp({setup(){
  const {ref}=Vue,q=ref(''),rows=ref([]),draft=ref({}),edit=ref(false),pw=ref(''),auth=ref(false),token=ref(''),msg=ref('')
- const progress=ref(''),analyzing=ref(false),stop=ref(false)
- function describe(i){
-  return [i.Width+'×'+i.Height,i.Codec.toUpperCase(),i.FPS?Number(i.FPS.toFixed(3))+' fps':'',i.Pixel,i.Seconds?Math.round(i.Seconds)+' 秒':'',i.Mbps?'总码率 '+i.Mbps.toFixed(2)+' Mbps':''].filter(Boolean).join(' · ')
- }
- async function analyze(id){
-  if(busy.value||!token.value)return
-  const g=generation,dir=root.value
-  busy.value=analyzing.value=true;stop.value=false;progress.value='正在读取视频参数…'
-  let cursor=0,good=0,bad=0
-  try{
-   do{
-    const r=await api('analyze',{Root:dir,VideoID:id,Cursor:cursor})
-    if(g!==generation)return
-    if(r.Status==='tool'){progress.value='请将随包的 ffprobe.exe 放在主程序同一目录。';return}
-    if(r.Status==='busy'){progress.value='已有任务正在运行。';return}
-    if(r.Status==='done')break
-    if(r.Status==='ok')good++;else bad++
-    cursor=r.Cursor;progress.value='已分析 '+good+' 个，失败 '+bad+' 个'
-   }while(!id&&!stop.value)
-   progress.value=(stop.value?'已停止':'分析完成')+' · 成功 '+good+' · 失败 '+bad+(bad?'。请重扫或检查视频格式。':'')
-   await refresh()
-  }catch{if(g===generation)progress.value='无法分析，请重新解锁或重试。'}
-  finally{if(g===generation)busy.value=analyzing.value=false}
- }
+@@media.js@@
+
  const root=ref(''),panel=ref(false),busy=ref(false),report=ref(''),roots=ref([])
  function size(n){return n>=1099511627776?(n/1099511627776).toFixed(2)+' TiB':n>=1073741824?(n/1073741824).toFixed(2)+' GiB':n>=1048576?(n/1048576).toFixed(1)+' MiB':n+' B'}
- async function scan(){
-  if(busy.value||!token.value)return
-  const g=generation;busy.value=true;report.value='';arm()
-  try{
-   const r=await api('scan',{Root:root.value})
-   if(g!==generation)return
-   report.value=r.Offline?'目录离线，已保留索引。':'发现 '+r.Found+' 个视频 · 新增收藏 '+r.Created+' 条 · 新增文件 '+r.Added+' · 更新 '+r.Changed+' · 未变 '+r.Unchanged+' · 缺失 '+r.Missing
-   q.value='';filter('')
-  }catch{if(g===generation)report.value='扫描失败。请检查路径、权限、目录重叠或解锁状态。'}
-  finally{if(g===generation)busy.value=false}
- }
+
  function newClause(Kind){
   if(Kind==='group'||Kind==='link')return {Kind,Not:false,Mode:'all',Reverse:false,Role:'',Children:Kind==='group'?[newClause('tag')]:[]}
   return {Kind,Not:false,Mode:'contains',Value:'',Property:'',Tag:'',Upper:''}
@@ -137,10 +105,7 @@ const app=Vue.createApp({setup(){
    arm()
   }catch{if(g===generation)msg.value='详情不可用，请刷新或重新解锁。'}
  }
- async function drives(){try{await api('drives');root.value='';await refresh()}catch{msg.value='请先暂停任务再检测硬盘。'}}
- const dup=ref([]),checked=ref(false)
- async function getDup(){const g=generation;const list=await api('duplicates');if(g===generation){dup.value=list;checked.value=true}}
- async function variant(v){const Value=prompt('同一影片可设置不同版本，如 原版 / 压缩版 / 分段 1',v.Label);if(Value===null)return;await api('variant',{VideoID:v.ID,Value});v.Label=Value}
+
  const sources=ref([]),showSources=ref(false)
  const flowRows=ref([]),listeners=ref([]),flowMenu=ref([]),withFiles=ref(false),flowMsg=ref(''),pairState=ref({}),bridgePort=location.port
  let flowSeq=0,pairSeq=0,flowTimer,codeTimer
@@ -234,7 +199,7 @@ const app=Vue.createApp({setup(){
   const g=generation
   pluginMsg.value='';showSources.value=true;reloadFlows();pairBrowser()
   loadPlugins()
-  if(!token.value)return
+  if(!mediaEnabled.value){sources.value=[];return}
   try{const list=await api(p?'toggle':'plugins',p?{Provider:p.Name,Replace:!p.Disabled}:{})
    if(g===generation)sources.value=list||[]}
   catch{if(g===generation)pluginMsg.value='无法加载影片元数据源。'}
@@ -312,37 +277,11 @@ const grid=ref(false),cols=['编号','标题','标签','评分','文件数','总
 function order(k){asc.value=k===sort.value?!asc.value:true;sort.value=k;remember('sort',k);remember('asc',asc.value);filter(tag.value)}
 function resizeCol(e,k){const x=e.clientX,w=widths.value[k],el=e.currentTarget;el.setPointerCapture(e.pointerId);el.onpointermove=m=>widths.value[k]=Math.max(72,Math.min(960,w+m.clientX-x));el.onlostpointercapture=()=>{el.onpointermove=null;remember('cols',widths.value)}}
 const faces=ref(false)
-function actorsView(){tiles.value=bulk.value=advanced.value=false;const next=!faces.value;rows.value=[];bin.value=grid.value=wall.value=false;resetFilters();faces.value=next;if(next)filter('人物/演员')}
-async function avatar(event){
- const file=event.target.files?.[0],g=generation,d=detail.value
- if(!file)return
- if(file.size>4194304){detailMsg.value='头像最大 4 MiB';return}
- const reader=new FileReader()
- reader.onload=async()=>{
-  if(g!==generation||d!==detail.value)return
-  try{await api('avatar',{Focus:d.ID,Image:reader.result.split(',')[1]});if(g===generation){d.HasCover=true;await cover(d);detailMsg.value='头像已保存'}}catch{if(g===generation)detailMsg.value='无法保存，请用 JPEG 或 PNG'}}
- reader.readAsDataURL(file)
-}
-const frames=ref({}),seconds=ref({})
-function forgetFrames(){for(const x of Object.values(frames.value))URL.revokeObjectURL(x);frames.value={};seconds.value={}}
-async function frame(v,Kind){
- const d=detail.value,g=generation
- try{
-  const Offset=Number(seconds.value[v.ID]??Math.floor((v.Info?.Seconds||0)/4))
-  const r=await fetch('/api',{method:'POST',headers:{'Content-Type':'application/json','X-Session':token.value},body:JSON.stringify({Op:'frame',VideoID:v.ID,Offset,Kind})})
-  if(!r.ok)throw Error()
-  const blob=await r.blob()
-  if(d!==detail.value||g!==generation)return
-  if(frames.value[v.ID])URL.revokeObjectURL(frames.value[v.ID])
-  frames.value[v.ID]=URL.createObjectURL(blob)
-  if(Kind==='poster'){await cover(d);detailMsg.value='封面已更新'}
-  if(Kind==='capture')v.Second=Offset
- }catch{if(g===generation)detailMsg.value='截图失败，请检查文件、时间与 FFmpeg。'}
-}
+
 const rules=ref({})
 async function rule(name,remove=false){
  if(remove){if(!confirm('移除收藏夹 '+name+'？不会删除收藏。'))return;await api('removeRule',{Key:name});await refresh();return}
- if(name){tiles.value=bin.value=false;const r=JSON.parse(rules.value[name]);q.value=r.Query;pending.value=filterForm({...r.Criteria,Tag:r.Tag,Actor:r.Actor});wall.value=!!token.value&&r.Wall;faces.value=grid.value=false;sort.value=r.Sort;asc.value=r.Asc;applyFilters();return}
+ if(name){tiles.value=bin.value=false;const r=JSON.parse(rules.value[name]);q.value=r.Query;pending.value=filterForm({...r.Criteria,Tag:r.Tag,Actor:r.Actor});wall.value=mediaEnabled.value&&r.Wall;faces.value=grid.value=false;sort.value=r.Sort;asc.value=r.Asc;applyFilters();return}
  const Key=prompt('为当前已应用的筛选条件命名')?.trim()
  if(!Key||(Object.hasOwn(rules.value,Key)&&!confirm('覆盖同名条件？')))return
  await api('saveRule',{Key,Query:q.value,Tag:tag.value,Actor:actor.value,Criteria:criteria.value,Wall:wall.value,Sort:sort.value,Asc:asc.value});await refresh()
@@ -369,20 +308,7 @@ function delayed(){clearTimeout(searchTimer);searchTimer=setTimeout(()=>filter(t
 
  const stats=ref(null)
  async function statsView(){if(stats.value){stats.value=null;return};const g=generation,o=await api('stats');if(g===generation)stats.value=o}
- const hub=ref(false),job=ref({}),jobRoot=ref(''),jobKind=ref('参数分析'),tip=ref('')
- let poll
- async function work(op){
-  const g=generation
-  if(op==='jobStart'&&job.value.State==='已暂停'&&!confirm('新任务会替换现有进度，继续？'))return
-  try{
-   const j=await api(op,{Root:jobRoot.value,Kind:jobKind.value})
-   if(g!==generation)return
-   job.value=j;tip.value='';clearTimeout(poll)
-   if(j.State==='运行中'&&hub.value)poll=setTimeout(()=>work('jobStatus'),1800)
-   else if(j.State==='已完成')refresh()
-  }catch{if(g===generation)tip.value='无法操作任务，请检查目录或会话。'}
- }
- function openHub(){hub.value=!hub.value;clearTimeout(poll);if(hub.value){jobRoot.value=roots.value[0]||'';work('jobStatus')}}
+
  @@backup.js@@
  const allMode=ref(false)
  async function matches(videos){
@@ -399,67 +325,7 @@ function delayed(){clearTimeout(searchTimer);searchTimer=setTimeout(()=>filter(t
  const picked=ref([]),bulk=ref(false),queue=ref(''),cancelled=ref(false),failed=ref([]),source=ref('')
  function selectPage(){picked.value=rows.value.map(i=>i.ID)}
  function chosen(){return rows.value.filter(i=>picked.value.includes(i.ID))}
- async function scrape(retry=false){
-  const jobs=allMode.value?(await matches(true)).filter(i=>!retry||failed.value.includes(i.ID)):rows.value.filter(i=>i.Videos?.length&&(retry?failed.value:picked.value).includes(i.ID))
-  const Provider=source.value.trim(),g=generation
-  if(!jobs.length||busy.value)return
-  if(!confirm((Provider?'向 '+Provider+' 提交 '+jobs.length+' 个编号':'从本地读取 '+jobs.length+' 部影片')+'，补充空缺字段并关联演员？每条最多尝试 3 次。'))return
-  busy.value=true;cancelled.value=false;failed.value=[];queue.value='准备读取…'
-  const alive=()=>generation===g&&!cancelled.value
-  try{
-   const result=await runQueue(jobs,async i=>{
-    if(!i.Fields){const current=(await api('detail',{Focus:i.ID})).Entry;if(current.Rev!==i.Rev||!alive())throw Object.assign(Error(),{permanent:true});i=current}
-    const r=await multi(i,Provider)
-    if(!alive())return
-    const m=r.data,item=JSON.parse(JSON.stringify(i))
-    fillMissing(item,m,r.Name)
-    item.Cast=names(m.actors.join('、')).filter(n=>!i.Links.some(l=>l.Role==='演员'&&l.Title===n))
-    delete item.Videos
-    try{await api('edit',{Item:item})}catch{throw Object.assign(Error(),{permanent:true})}
-   },alive,k=>new Promise(resolve=>setTimeout(resolve,Provider?1600*(k+1):100)),(n,bad)=>{queue.value='已处理 '+n+' / '+jobs.length+' · 失败 '+bad.length})
-   if(g!==generation)return
-   failed.value=result.failed;queue.value=(cancelled.value?'已停止':'已完成')+' · 成功 '+(result.done-result.failed.length)+' · 未处理 '+(jobs.length-result.done)+(result.failed.length?' · 失败编号 #'+result.failed.join('、#'):'')
-   await refresh()
-  }finally{if(g===generation)busy.value=false}
- }
-function combine(list){
- const m={actors:[],genres:[]}
- for(const x of list){
-  for(const k of ['title','date','studio','series'])if(!m[k]&&x[k])m[k]=x[k]
-  for(const k of ['actors','genres'])m[k]=[...new Set([...m[k],...(x[k]||[])])]
- }
- return m
-}
-async function multi(i,spec){
- const g=generation,parts=[...new Set((spec||'local').split(/[,，>]/).map(x=>x.trim()).filter(Boolean))]
- if(parts.length>8)throw Error()
- const list=[],used=[]
- for(const src of parts){
-  if(g!==generation)throw Error()
-  try{
-   const r=await api('metadata',{Item:{ID:i.ID},Provider:src==='local'?'':src,Code:product(i)})
-   const x=readSource(r)
-   if(x.title||x.studio||x.date||x.series||x.actors.length||x.genres.length){list.push(x);used.push(r.Name)}
-  }catch(e){if(parts.length===1)throw e}
- }
- if(!list.length)throw Error()
- return {data:combine(list),Name:used.join(' > ')}
-}
- const provider=ref(''),feedback=ref('')
- function product(i){return i.Fields.find(a=>a.Name==='番号')?.Value||''}
- async function metadata(){
-  const i=draft.value,g=generation,Provider=provider.value.trim(),Code=product(i)
-  if(Provider&&!confirm('将向已配置的 '+Provider+' 请求编号 '+Code+' 的元数据，继续吗？'))return
-  feedback.value='读取中…'
-  try{
-   const r=await multi(i,Provider)
-   if(g!==generation||draft.value!==i)return
-   const m=r.data;fillMissing(i,m,r.Name)
-   cast.value=names([cast.value,...m.actors].join('、')).join('、')
-   feedback.value='已补充空缺字段，请核对后保存。来源 '+r.Name
-  }catch(e){if(g===generation&&draft.value===i)feedback.value=e.status===424?'请配置 KOLLECTION_DMM_API_ID 和 KOLLECTION_DMM_AFFILIATE_ID 后重启。':'没有匹配资料。请检查同目录文件、插件配置或编号。'}
- }
- const actors=ref([]),actor=ref(0),cast=ref(''),personSearch=ref('')
+
 const picturePreview=ref(''),preset=ref('通用'),urlDraft=ref(''),picture=ref(''),imageName=ref(''),fileError=ref(''),busyImage=ref(false)
 const targetQuery=ref(''),targetList=ref([]),role=ref(''),original=ref(''),tiles=ref(false),saving=ref(false)
 const hints=Vue.computed(()=>enabledTypes.value.includes(preset.value)?blueprints[preset.value][1].split(' ').filter(n=>!draft.value.Fields?.some(f=>f.Name===n)):[])
@@ -884,7 +750,7 @@ function resetEditor(){
  design.value=null;designs.value=[];designBusy.value=false;designError.value='';customID.value=0
  clearPreview()
  autoTag=autoTitle='';autoType=true;preset.value='通用'
- urlDraft.value=picture.value=imageName.value=fileError.value=role.value=targetQuery.value=''
+ urlDraft.value=picture.value=imageName.value=fileError.value=relatedTag.value=role.value=targetQuery.value=''
  targetList.value=[];clearTimeout(targetTimer);matchNo++;photoNo++
  busyImage.value=saving.value=false
 }
@@ -960,6 +826,16 @@ function loadFile(file){
  reader.onerror=()=>{if(n===photoNo){busyImage.value=false;fileError.value='图片读取失败。'}}
  reader.readAsDataURL(file)
 }
+const relatedTag=ref('')
+function stageRelated(){
+ const Role=role.value.trim(),Title=targetQuery.value.trim()
+ const Tag=schemaRoles(draft.value.Tags).find(x=>x.Role===Role)?.TargetTag||relatedTag.value.trim()
+ if(!Role||!Title||!Tag){msg.value='请填写关系名、目标名称和目标标签。';return}
+ const d=draft.value
+ if(!d.RelatedItems)d.RelatedItems=[]
+ d.RelatedItems.push({Role,Title,Tag,Fields:[]})
+ targetQuery.value=relatedTag.value=msg.value='';findLinks();scheduleDraft()
+}
 function findLinks(){
  const n=++matchNo,d=draft.value,Query=targetQuery.value.trim()
  clearTimeout(targetTimer);targetList.value=[]
@@ -975,7 +851,7 @@ function linkTo(c){
  let Role=role.value.trim()||({'画师':'画师','作者':'作者','演员':'演员','创作者':'创作者'})[category(c)]||'关联'
  const links=draft.value.Links
  if(schemaRoles(draft.value.Tags).some(x=>x.Role===Role&&x.Multiple)||!links.some(l=>l.Target===c.ID&&l.Role===Role))links.push({Role,Target:c.ID,Title:c.Title})
- targetQuery.value='';findLinks()
+ targetQuery.value='';findLinks();scheduleDraft()
 }
 function forgetOriginal(){
  clearAlbum()
@@ -1007,14 +883,15 @@ function chooseGallery(){mode('tiles')}
  if(!r.ok){let pluginCode='';if(Op==='extensionRun'&&r.status===409)pluginCode=(await r.json()).code;throw Object.assign(Error(),{permanent:r.status===424||r.status===403,status:r.status,pluginCode})}
  return r.status===204?null:r.json()
  }
- function reset(){resetDrafts();currentBook.value=null;dataDir.value="";clearBooks();resetChoices();resetFlows();resetEditor();tiles.value=false;menu.value=false;tagQuery.value="";clearTimeout(searchTimer);bin.value=false;undo.value=before.value=null;rules.value={};forgetFrames();faces.value=false;stats.value=null;showSources.value=false;sources.value=[];dup.value=[];checked.value=false;allMode.value=false;clearTimeout(poll);hub.value=false;job.value={};tip.value=jobRoot.value="";clearBackup();patch.value={};closeDetail();bulk.value=false;picked.value=[];source.value=queue.value='';failed.value=[];cancelled.value=true;pending.value=blank();criteria.value={};active.value=advanced.value=false;wall.value=false;expanded.value=0;release();coverMessage.value='';
+ function reset(){mediaEnabled.value=false;resetDrafts();currentBook.value=null;dataDir.value="";clearBooks();resetChoices();resetFlows();resetEditor();tiles.value=false;menu.value=false;tagQuery.value="";clearTimeout(searchTimer);bin.value=false;undo.value=before.value=null;rules.value={};forgetFrames();faces.value=false;stats.value=null;showSources.value=false;sources.value=[];dup.value=[];checked.value=false;allMode.value=false;clearTimeout(poll);hub.value=false;job.value={};tip.value=jobRoot.value="";clearBackup();patch.value={};closeDetail();bulk.value=false;picked.value=[];source.value=queue.value='';failed.value=[];cancelled.value=true;pending.value=blank();criteria.value={};active.value=advanced.value=false;wall.value=false;expanded.value=0;release();coverMessage.value='';
  provider.value=feedback.value='';actors.value=[];actor.value=0;cast.value=personSearch.value='';analyzing.value=false;stop.value=true;progress.value=root.value=report.value='';roots.value=[];panel.value=busy.value=false;tag.value='';paths.value=[];total.value=offset.value=0;generation++;clearTimeout(timer);token.value=pw.value=q.value=msg.value='';rows.value=[];draft.value={};edit.value=auth.value=false
  }
  @@drafts.js@@
  function arm(){clearTimeout(timer);if(protectedBook.value)timer=setTimeout(lock,595000)}
  async function refresh(){
  const n=++seq,g=generation
- try{const data=await api('list',{Bin:bin.value,Sort:sort.value,Asc:asc.value,Query:q.value,Criteria:criteria.value,Wall:wall.value,Actor:actor.value,Tag:tag.value,Offset:offset.value});if(g===generation&&n===seq){rules.value=data.Rules||{};actors.value=data.Actors||[];roots.value=data.Roots||[];release();rows.value=data.Items;for(const i of rows.value)if(!bin.value){if(i.HasCover)cover(i);else if(i.Assets?.length)albumCover(i)};total.value=data.Total;paths.value=[...new Set(data.Tags)].sort();msg.value='';arm()}}
+ try{const data=await api('list',{Bin:bin.value,Sort:sort.value,Asc:asc.value,Query:q.value,Criteria:criteria.value,Wall:wall.value,Actor:actor.value,Tag:tag.value,Offset:offset.value});if(g===generation&&n===seq){if(typeof data.Media==='boolean')mediaEnabled.value=data.Media
+   rules.value=data.Rules||{};actors.value=data.Actors||[];roots.value=data.Roots||[];release();rows.value=data.Items;for(const i of rows.value)if(!bin.value){if(i.HasCover)cover(i);else if(i.Assets?.length)albumCover(i)};total.value=data.Total;paths.value=[...new Set(data.Tags)].sort();msg.value='';arm()}}
  catch{if(g===generation&&n===seq){reset();showBooks()}}
  }
  @@shelf.js@@
@@ -1033,12 +910,12 @@ function chooseGallery(){mode('tiles')}
   const item=JSON.parse(JSON.stringify(d))
   item.Fields=item.Fields.filter(f=>!f.optional||f.Value!=='')
   setSource(item)
-  if(!item.Tags.trim()&&(item.Fields.length||item.Links.length)&&!before.value?.Tags){msg.value='请先填写所属标签。';return}
-  item.Cast=names(cast.value).filter(n=>!d.Links.some(l=>l.Role==="演员"&&l.Title===n))
+  if(!item.Tags.trim()&&(item.Fields.length||item.Links.length||item.RelatedItems?.length)&&!before.value?.Tags){msg.value='请先填写所属标签。';return}
+  if(mediaEnabled.value&&cast.value)item.RelatedItems=[...(item.RelatedItems||[]),...castRelations(item,cast.value)]
   delete item.Derived;delete item.Videos;delete item.Assets
   await api(item.ID?'edit':'add',{Item:item,Files,Image:picture.value.split(',')[1]})
   if(g!==generation||d!==draft.value)return
-  if(before.value&&!picture.value&&!fileDirty.value&&!loss.length){
+  if(before.value&&!item.RelatedItems?.length&&!picture.value&&!fileDirty.value&&!loss.length){
    const old=before.value;delete old.Videos;old.Rev++;undo.value={op:'edit',item:old}
   }else undo.value=null
   clear();q.value='';bin.value=faces.value=false
@@ -1074,7 +951,7 @@ function jump(n){
  offset.value=(next-1)*30;refresh();window.scrollTo(0,0)
 }
 function mode(v){
- faces.value=false;tiles.value=v==='tiles';grid.value=v==='grid';wall.value=v==='wall'&&!!token.value&&!bin.value;expanded.value=0
+ faces.value=false;tiles.value=v==='tiles';grid.value=v==='grid';wall.value=v==='wall'&&mediaEnabled.value&&!bin.value;expanded.value=0
  filter(tag.value)
 }
 function home(favorite=false){
@@ -1145,7 +1022,7 @@ Vue.watch([auth,edit,detail,menu],()=>Vue.nextTick(()=>{
  addEventListener('keydown',e=>{if((e.ctrlKey&&e.shiftKey&&e.code==='KeyL')||(e.altKey&&e.code==='KeyK')){e.preventDefault();bookShortcut()}})
  addEventListener('pagehide',()=>{const t=token.value;reset();if(t)api('lock',{},t).catch(()=>{})})
  addEventListener('pageshow',e=>{if(e.persisted)bootBooks(true)});bootBooks(true)
- const bindings={draftList,draftID,draftHint,recoverDraft,removeDraft,scheduleDraft,oldKey,backupKey,books,currentBook,bookName,protectedBook,canPair,bookMode,bookDraft,bookBusy,bookError,reveal,repeatKey,newKey,changeEncryption,showBooks,bookForm,saveBook,chooseBook,studio,firstSetup,tplTab,tplSearch,enabledTypes,dataDir,activeGroups,studioCards,quickTemplates,openStudio,finishStudio,copyPreset,togglePreset,pairState,bridgePort,pairBrowser,flowMsg,flowRows,reloadFlows,flowRights,listeners,listenFlow,flowMenu,withFiles,runFlow,installed,pluginMsg,extChoice,extBusy,extChanges,extStatus,connected,chosenExtension,describePermissions,enablePlugin,tryPlugin,previewPlugin,acceptPreview,dropPreview,intake,intakeTab,intakeRows,intakeMsg,intakePage,pasted,folderPath,importing,stopIntake,visibleIntake,selectedIntake,pickIntake,clearIntake,closeIntake,openIntake,mapSource,readFiles,readLines,readFolder,runIntake,viewDraft,viewOptions,viewLabels,viewKey,shiftView,storeView,customColumns,columnValue,logicRows,newClause,switchClause,validateTree,conversion,convertField,destination,movePath,reshape,schemaQuery,filteredPaths,knownOwner,protectedTag,sharedRule,choosePath,makeChild,newDefinition,openRoleFields,browseFiles,manager,ownerPath,ownerRole,config,ruleMessage,ruleBusy,ruleTab,schemaData,openManager,closeManager,changeRule,shownRules,resetRule,schemaRoles,editRule,reuseRule,definition,availableFields,addDefined,describeEdge,files,fileDirty,fileWarning,localPath,pathMode,previews,player,assetMessage,assetLoading,picturesOf,storedBytes,appendFiles,referenceFile,moveFile,stopPlayer,playAsset,stepAsset,designs,design,designError,designBusy,customID,manageDesign,selectDesign,saveDesign:()=>changeDesign(false),removeDesign:()=>changeDesign(true),picturePreview,category,isPerson,isVideo,symbol,artPaths,sourceOf,platformOf,extraFields,keyOf,typeGroups,preset,urlDraft,parsed,sourceChanged,switchType,startType,hints,suggestField,asText,picture,busyImage,imageName,fileError,loadFile,role,targetQuery,targetList,findLinks,linkTo,tiles,chooseGallery,original,showOriginal,openItem,saving,criteria,menu,tagQuery,visibleTags,actorName,badges,discardFilter,searchBox,dense,density,runSearch,clearSearch,jump,mode,home,byTag,utility,dismissAuth,remote,tapLogo,delayed,bin,undo,recycle,revert,toggleBin,rules,rule,frame,frames,seconds,faces,actorsView,avatar,grid,cols,widths,sort,asc,order,resizeCol,dark,palette,stats,statsView,plugins,showSources,sources,personal,dup,checked,getDup,variant,drives,allMode,hub,job,jobRoot,jobKind,tip,work,openHub,backups,backupPanel,backupList,snapshot,secret,backupMsg,clearBackup,batch,patch,launch,aliases,other,manage,detailMsg,detail,incoming,trail,view,closeDetail,picked,bulk,source,queue,cancelled,failed,selectPage,scrape,advanced,pending,active,applyFilters,resetFilters,product,wall,expanded,cover,covers,coverMessage,provider,metadata,feedback,actors,actor,personSearch,cast,selectActor,suggest,analyze,describe,stop,progress,analyzing,scan,size,roots,panel,root,busy,report,begin,clear,filter,tag,paths,total,offset,q,rows,draft,edit,pw,auth,token,msg,add,refresh,lock}
+ const bindings={mediaEnabled,toggleMedia,relatedTag,stageRelated,draftList,draftID,draftHint,recoverDraft,removeDraft,scheduleDraft,oldKey,backupKey,books,currentBook,bookName,protectedBook,canPair,bookMode,bookDraft,bookBusy,bookError,reveal,repeatKey,newKey,changeEncryption,showBooks,bookForm,saveBook,chooseBook,studio,firstSetup,tplTab,tplSearch,enabledTypes,dataDir,activeGroups,studioCards,quickTemplates,openStudio,finishStudio,copyPreset,togglePreset,pairState,bridgePort,pairBrowser,flowMsg,flowRows,reloadFlows,flowRights,listeners,listenFlow,flowMenu,withFiles,runFlow,installed,pluginMsg,extChoice,extBusy,extChanges,extStatus,connected,chosenExtension,describePermissions,enablePlugin,tryPlugin,previewPlugin,acceptPreview,dropPreview,intake,intakeTab,intakeRows,intakeMsg,intakePage,pasted,folderPath,importing,stopIntake,visibleIntake,selectedIntake,pickIntake,clearIntake,closeIntake,openIntake,mapSource,readFiles,readLines,readFolder,runIntake,viewDraft,viewOptions,viewLabels,viewKey,shiftView,storeView,customColumns,columnValue,logicRows,newClause,switchClause,validateTree,conversion,convertField,destination,movePath,reshape,schemaQuery,filteredPaths,knownOwner,protectedTag,sharedRule,choosePath,makeChild,newDefinition,openRoleFields,browseFiles,manager,ownerPath,ownerRole,config,ruleMessage,ruleBusy,ruleTab,schemaData,openManager,closeManager,changeRule,shownRules,resetRule,schemaRoles,editRule,reuseRule,definition,availableFields,addDefined,describeEdge,files,fileDirty,fileWarning,localPath,pathMode,previews,player,assetMessage,assetLoading,picturesOf,storedBytes,appendFiles,referenceFile,moveFile,stopPlayer,playAsset,stepAsset,designs,design,designError,designBusy,customID,manageDesign,selectDesign,saveDesign:()=>changeDesign(false),removeDesign:()=>changeDesign(true),picturePreview,category,isPerson,isVideo,symbol,artPaths,sourceOf,platformOf,extraFields,keyOf,typeGroups,preset,urlDraft,parsed,sourceChanged,switchType,startType,hints,suggestField,asText,picture,busyImage,imageName,fileError,loadFile,role,targetQuery,targetList,findLinks,linkTo,tiles,chooseGallery,original,showOriginal,openItem,saving,criteria,menu,tagQuery,visibleTags,actorName,badges,discardFilter,searchBox,dense,density,runSearch,clearSearch,jump,mode,home,byTag,utility,dismissAuth,remote,tapLogo,delayed,bin,undo,recycle,revert,toggleBin,rules,rule,frame,frames,seconds,faces,actorsView,avatar,grid,cols,widths,sort,asc,order,resizeCol,dark,palette,stats,statsView,plugins,showSources,sources,personal,dup,checked,getDup,variant,drives,allMode,hub,job,jobRoot,jobKind,tip,work,openHub,backups,backupPanel,backupList,snapshot,secret,backupMsg,clearBackup,batch,patch,launch,aliases,other,manage,detailMsg,detail,incoming,trail,view,closeDetail,picked,bulk,source,queue,cancelled,failed,selectPage,scrape,advanced,pending,active,applyFilters,resetFilters,product,wall,expanded,cover,covers,coverMessage,provider,metadata,feedback,actors,actor,personSearch,cast,selectActor,suggest,analyze,describe,stop,progress,analyzing,scan,size,roots,panel,root,busy,report,begin,clear,filter,tag,paths,total,offset,q,rows,draft,edit,pw,auth,token,msg,add,refresh,lock}
 Vue.provide('workspace',bindings)
  return bindings
 }})

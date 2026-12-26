@@ -6,7 +6,7 @@ func TestPrivateRoundTrip(t *testing.T){
  token,e:=l.unlock(key,true);if e!=nil{t.Fatal(e)}
  db:=l.sessions[token].db
  for _,title:=range []string{"One","Two"}{
-  if e=save(db,Item{Title:title,Tags:"影片",Cast:[]string{title+"actor"}});e!=nil{t.Fatal(e)}
+  if e=save(db,Item{Title:title,Tags:"影片",RelatedItems:[]RelatedInput{{Role:"演员",Tag:"人物/演员",Title:title+"actor"}}});e!=nil{t.Fatal(e)}
  }
  if e=setAliases(db,Request{Focus:4,Item:Item{Rev:1},Aliases:[]string{"二"}});e!=nil{t.Fatal(e)}
  if e=merge(db,Request{Focus:2,Other:4,Item:Item{Rev:1},OtherRev:2});e!=nil{t.Fatal(e)}

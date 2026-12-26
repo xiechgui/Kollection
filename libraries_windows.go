@@ -150,7 +150,7 @@ func(b *Book) stop(){
 }
 func(b *Book) enter(key string,lan bool)(string,error){
  db,e:=b.connect(key);if e!=nil{return "",e}
- if !lan&&b.app.worker==""&&b.app.cancel==nil{reconnect(db)}
+ if !lan&&mediaActive(db)&&b.app.worker==""&&b.app.cancel==nil{reconnect(db)}
  t:=b.ID+"."+randomKey(32)
  until:=time.Now().Add(idle)
  if !b.Encrypted&&!b.Hidden{until=time.Now().Add(24*time.Hour)}

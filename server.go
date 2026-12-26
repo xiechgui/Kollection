@@ -52,7 +52,7 @@ type Item struct{
  Title, Tags, Note string
  Rev int64
  Fields []Field
- Cast []string
+ RelatedItems []RelatedInput
  Links []Link
  Videos []Video
  Related int64
@@ -95,7 +95,7 @@ func schema(db *sql.DB) error{
  CREATE VIRTUAL TABLE IF NOT EXISTS idx USING fts5(title,tags,note);
  CREATE TRIGGER IF NOT EXISTS insert_idx AFTER INSERT ON items BEGIN
  INSERT INTO idx(rowid,title,tags,note) VALUES(new.id,new.title,new.tags,new.note); END;`)
- if err!=nil{return err};if err=upgrade(db);err!=nil{return err};_,err=db.Exec(mediaDDL+"\n"+extensionDDL+";"+harvestDDL+";"+templateChoiceDDL+";"+draftDDL);if err!=nil{return err};return setupWeb(db)
+ if err!=nil{return err};if err=upgrade(db);err!=nil{return err};_,err=db.Exec(mediaDDL+"\n"+extensionDDL+";"+harvestDDL+";"+templateChoiceDDL+";"+draftDDL+";"+moduleChoiceDDL);if err!=nil{return err};return setupWeb(db)
 }
 func(l *Library) lock(token string){
  if j:=l.running;j!=nil&&j.token==token&&token!=""{l.stopHarvest(j.db,j.id,"")}
@@ -147,15 +147,9 @@ func(l *Library) api(w http.ResponseWriter,r *http.Request){
   }else{_,err=db.Exec("DELETE FROM smart WHERE name=?",name)}
   if err!=nil{fail();return};w.WriteHeader(204);return
  }
- if req.Op=="frame"{if !ok{fail();return};pic,e:=l.frame(t,req);if e!=nil{w.WriteHeader(404);return};w.Header().Set("Content-Type","image/jpeg");w.Write(pic);return}
- if req.Op=="avatar"{
-  if !ok||len(req.Image)>4<<20{fail();return}
-  var n int;if s.db.QueryRow("SELECT count(*) FROM membership WHERE item=? AND path='人物/演员'",req.Focus).Scan(&n)!=nil||n==0{fail();return}
-  pic,e:=thumbnail(req.Image);if e!=nil{fail();return}
-  if _,e=s.db.Exec("INSERT OR REPLACE INTO artwork VALUES(?,?)",req.Focus,pic);e!=nil{fail();return};w.WriteHeader(204);return
- }
  // The session supplies the only database for this request.
  scoped:=s.db
+ if mediaOperation(req.Op){l.mediaAPI(w,req,t,s);return}
  switch req.Op{
  case "keepAlive":
   if scoped==nil{fail();return};w.WriteHeader(204);return
@@ -217,7 +211,8 @@ func(l *Library) api(w http.ResponseWriter,r *http.Request){
   if err:=sendAsset(w,scoped,req);err!=nil{w.WriteHeader(404)}
   return
  }
- if req.Op=="templateState"||req.Op=="setPreset"||req.Op=="finishSetup"{
+ if req.Op=="templateState"||req.Op=="setPreset"||req.Op=="finishSetup"||req.Op=="setModule"{
+  if req.Op=="setModule"&&(l.worker!=""||l.cancel!=nil){w.WriteHeader(409);return}
   if r.TLS!=nil||scoped==nil{fail();return}
   state,e:=templateState(scoped,req)
   if e!=nil{w.WriteHeader(409);return}
@@ -245,46 +240,29 @@ func(l *Library) api(w http.ResponseWriter,r *http.Request){
   if scoped==nil||saveProfile(scoped,req)!=nil{fail();return};w.WriteHeader(204);return
  }
  if req.Op=="stats"{if !ok{fail();return};o,e:=overview(s.db);if e!=nil{fail();return};json.NewEncoder(w).Encode(o);return}
- if req.Op=="duplicates"{if !ok{fail();return};out,e:=duplicates(s.db);if e!=nil{fail();return};json.NewEncoder(w).Encode(out);return}
- if req.Op=="variant"{if !ok||len(req.Value)>200{fail();return};_,e:=s.db.Exec("INSERT OR REPLACE INTO variants SELECT rowid,? FROM videos WHERE rowid=?",strings.TrimSpace(req.Value),req.VideoID);if e!=nil{fail();return};w.WriteHeader(204);return}
- if req.Op=="drives"{if !ok||l.cancel!=nil||l.worker!=""{fail();return};reconnect(s.db);w.WriteHeader(204);return}
- if strings.HasPrefix(req.Op,"job"){
-  if !ok{fail();return};j,e:=l.job(t,req);if e!=nil{w.WriteHeader(409);return};json.NewEncoder(w).Encode(j);return
- }
- if l.worker!=""&&(req.Op=="scan"||req.Op=="analyze"||req.Op=="restore"){w.WriteHeader(409);return}
+ if l.worker!=""&&req.Op=="restore"{w.WriteHeader(409);return}
  if req.Op=="backups"||req.Op=="backup"||req.Op=="restore"{
   names,e:=l.backups(t,req);if e!=nil{w.WriteHeader(409);return}
   json.NewEncoder(w).Encode(names);return
  }
- if req.Op=="plugins"||req.Op=="toggle"{
-  if !ok{fail();return}
-  if req.Op=="toggle"{
-   if !providerID.MatchString(strings.TrimPrefix(req.Provider,"py:")){fail();return}
-   q:="DELETE FROM disabled WHERE name=?";if req.Replace{q="INSERT OR IGNORE INTO disabled VALUES(?)"}
-   if _,e:=s.db.Exec(q,req.Provider);e!=nil{fail();return}
-  }
-  json.NewEncoder(w).Encode(plugins(s.db));return
- }
- if req.Provider!=""&&(req.Op=="metadata"||req.Op=="cacheCover")&&(!ok||!enabled(s.db,req.Provider)){fail();return}
- if req.Op=="cover"||req.Op=="cacheCover"{
+ if req.Op=="cover"{
   if !ok{fail();return}
   data,e:=l.cover(t,req);if e!=nil{w.WriteHeader(404);return}
   w.Header().Set("Content-Type","image/jpeg");w.Write(data);return
  }
  if req.Op=="matches"{if !ok{fail();return};out:=Result{Selected:[]Selection{}};if collect(s.db,true,req,&out)!=nil{fail();return};if l.selections==nil{l.selections=map[string][]Selection{}};l.selections[t]=out.Selected;json.NewEncoder(w).Encode(out.Selected);return}
  if req.Op=="batch"{if req.All{req.Selected=l.selections[t]};if !ok||batch(s.db,req)!=nil{w.WriteHeader(409);return};w.WriteHeader(204);return}
- if req.Op=="play"||req.Op=="locate"{if !ok||launch(s.db,req.VideoID,req.Op)!=nil{fail();return};w.WriteHeader(204);return}
- if req.Op=="aliases"||req.Op=="merge"{
+ if req.Op=="merge"{
   if !ok||l.cancel!=nil{fail();return}
   var e error
-  if req.Op=="merge"{e=merge(s.db,req)}else{e=setAliases(s.db,req)}
+  e=merge(s.db,req)
   if e!=nil{w.WriteHeader(409);return}
   w.WriteHeader(204);return
  }
  if req.Op=="detail"{
   if scoped==nil||req.Focus<1{fail();return}
   out:=Result{}
-  if e:=collect(scoped,true,Request{Focus:req.Focus},&out);e!=nil||len(out.Items)!=1{fail();return}
+  if e:=collect(scoped,false,Request{Focus:req.Focus},&out);e!=nil||len(out.Items)!=1{fail();return}
   var aliases []string
   ar,e:=scoped.Query("SELECT name FROM aliases WHERE item=? ORDER BY name",req.Focus);if e!=nil{fail();return}
   for ar.Next(){var name string;if ar.Scan(&name)==nil{aliases=append(aliases,name)}};ar.Close()
@@ -295,9 +273,6 @@ func(l *Library) api(w http.ResponseWriter,r *http.Request){
   for rs.Next(){var x Link;var raw string;if rs.Scan(&x.ID,&x.Role,&x.Target,&x.Title,&raw)!=nil||json.Unmarshal([]byte(raw),&x.Fields)!=nil{fail();return};titles=append(titles,x)}
   json.NewEncoder(w).Encode(map[string]any{"Entry":out.Items[0],"Incoming":titles,"Aliases":aliases});return
  }
- if req.Op=="metadata"{if !ok{fail();return};if req.Provider=="fanza"{if _,err:=provider("fanza");err!=nil{w.WriteHeader(424);return}};reply,e:=l.metadata(t,req);if e!=nil{w.WriteHeader(422);return};json.NewEncoder(w).Encode(reply);return}
- if req.Op=="analyze"{if !ok{fail();return};reply,e:=l.analyze(t,req);if e!=nil{fail();return};json.NewEncoder(w).Encode(reply);return}
- if req.Op=="scan"{if !ok{fail();return};summary,e:=l.scan(t,req.Root);if e!=nil{w.WriteHeader(409);return};json.NewEncoder(w).Encode(summary);return}
  if req.Op=="add"||req.Op=="edit"{
   i:=req.Item
   db:=s.db
@@ -310,7 +285,8 @@ func(l *Library) api(w http.ResponseWriter,r *http.Request){
  rulesDB:=s.db
  ruleRows,err:=rulesDB.Query("SELECT name,rule FROM smart");if err!=nil{fail();return}
  for ruleRows.Next(){var k,v string;if ruleRows.Scan(&k,&v)==nil{out.Rules[k]=v}};ruleRows.Close()
- if collect(scoped,true,req,&out)!=nil{fail();return}
+ out.Media=mediaActive(scoped)
+ if collect(scoped,out.Media,req,&out)!=nil{fail();return}
  json.NewEncoder(w).Encode(out)
 }
 // Resolve portable storage from the executable, never the shortcut's working directory.

@@ -12,7 +12,7 @@ type Field struct{ Name, Kind, Value string }
 type Link struct{ Role string; Target int64; Title string; ID int64; Fields []Field }
 type Criteria struct{ Tree *Condition; Exact bool; EdgeName,EdgeValue string; FieldName,FieldValue,Role string; Favorite bool;Rating int;State string; Exclude,Studio,Cover,Codec,Status string; From,To,Width int; FPS float64 }
 type Actor struct{ ID int64; Name string; Count int }
-type Result struct{ Rules map[string]string; Selected []Selection; Actors []Actor; Roots []string; Items []Item; Tags []string; Total int }
+type Result struct{ Media bool; Rules map[string]string; Selected []Selection; Actors []Actor; Roots []string; Items []Item; Tags []string; Total int }
 var invalid=errors.New("invalid or stale item")
 
 func tags(raw string)([]string,error){
@@ -82,8 +82,7 @@ func commitBundle(db *sql.DB,i Item,raw []byte,files []Asset,notify bool)error{
  tx,e:=db.Begin();if e!=nil{return e};defer tx.Rollback()
  old,e:=previous(tx,i.ID);if e!=nil{return e}
  if i.ID==0{
-  r,err:=tx.Exec("INSERT INTO items(title,tags,note) VALUES(?,?,?)",i.Title,i.Tags,i.Note)
-  if err!=nil{return err};i.ID,e=r.LastInsertId();if e!=nil{return e}
+  i.ID,e=insertItem(tx,i);if e!=nil{return e}
  }else{
   r,err:=tx.Exec("UPDATE items SET title=?,tags=?,note=?,related=NULL,rev=rev+1 WHERE id=? AND rev=? AND id NOT IN (SELECT item FROM trash)",i.Title,i.Tags,i.Note,i.ID,i.Rev)
   if err!=nil{return err};if n,_:=r.RowsAffected();n!=1{return invalid}
@@ -107,31 +106,14 @@ func commitBundle(db *sql.DB,i Item,raw []byte,files []Asset,notify bool)error{
   }
  }
  if e=attachIDs(tx,i.ID,i.External);e!=nil{return e}
- if len(i.Cast)>64{return invalid}
- for _,name:=range i.Cast{
-  name=strings.TrimSpace(name);if name==""||len(name)>256{return invalid}
-  var target int64
-  err:=tx.QueryRow("SELECT id FROM items JOIN membership ON item=id WHERE path='人物/演员' AND id NOT IN (SELECT item FROM trash) AND (title=?1 OR id IN (SELECT item FROM aliases WHERE name=?1)) ORDER BY id LIMIT 1",name).Scan(&target)
-  if err==sql.ErrNoRows{
-   r,err:=tx.Exec("INSERT INTO items(title,tags,note) VALUES(?,'人物/演员','')",name);if err!=nil{return err}
-   target,err=r.LastInsertId();if err!=nil{return err}
-   if err=indexTags(tx,target,[]string{"人物/演员"});err!=nil{return err}
-  }else if err!=nil{return err}
-  found:=false;for _,v:=range i.Links{if v.Role=="演员"&&v.Target==target{found=true}}
-  if !found{i.Links=append(i.Links,Link{Role:"演员",Target:target})}
- }
+ if e=resolveRelated(tx,&i,old);e!=nil{return e}
  if e=writeLinks(tx,i,paths,old);e!=nil{return e}
  if created&&notify{if e=createdEvents(tx,i);e!=nil{return e}}
  return tx.Commit()
 }
 func collect(db *sql.DB,includeMedia bool,r Request,out *Result)error{
  if includeMedia{
-  actors,e:=db.Query("SELECT t.id,t.title,count(DISTINCT l.item) FROM links l JOIN items t ON t.id=l.target WHERE l.role='演员' AND l.item NOT IN(SELECT item FROM trash) AND t.id NOT IN(SELECT item FROM trash) GROUP BY t.id ORDER BY 3 DESC,t.title");if e!=nil{return e}
-  for actors.Next(){var a Actor;if e=actors.Scan(&a.ID,&a.Name,&a.Count);e!=nil{actors.Close();return e};out.Actors=append(out.Actors,a)}
-  actors.Close();if e=actors.Err();e!=nil{return e}
-  roots,err:=db.Query("SELECT path FROM roots ORDER BY path");if err!=nil{return err}
-  for roots.Next(){var p string;if err=roots.Scan(&p);err!=nil{roots.Close();return err};out.Roots=append(out.Roots,p)}
-  roots.Close();if err=roots.Err();err!=nil{return err}
+  if err:=mediaFacets(db,out);err!=nil{return err}
  }
  rows,e:=db.Query("SELECT DISTINCT path FROM membership WHERE item NOT IN(SELECT item FROM trash) ORDER BY path");if e!=nil{return e}
  for rows.Next(){var p string;if e=rows.Scan(&p);e!=nil{rows.Close();return e};out.Tags=append(out.Tags,p)}

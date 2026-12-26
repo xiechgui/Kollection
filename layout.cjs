@@ -45,7 +45,7 @@ const mock=[
   if(d.Op==='detail')return route.fulfill({json:{Entry:mock[2],Incoming:[],Aliases:[]}})
   if(d.Op!=='list')return route.fulfill({status:204})
   const rows=empty?[]:mock.filter(i=>(i.ID!==3||req.headers()['x-session']==='fixture')&&i.Title.includes(d.Query)&&(!d.Tag||i.Tags.includes(d.Tag))&&(!d.Criteria.Favorite||i.Profile.Favorite))
-  return route.fulfill({json:{Items:rows,Total:rows.length,Tags:empty?[]:['图片','图片/插画','书籍','视频','视频/网络','音乐','人物','写作','笔记','设计','设计/灵感'],Roots:empty?[]:['X'],Rules:empty?{}:{'每周精选':'{}'},Actors:[]}})
+  return route.fulfill({json:{Media:req.headers()['x-session']==='fixture',Items:rows,Total:rows.length,Tags:empty?[]:['图片','图片/插画','书籍','视频','视频/网络','音乐','人物','写作','笔记','设计','设计/灵感'],Roots:empty?[]:['X'],Rules:empty?{}:{'每周精选':'{}'},Actors:[]}})
  })
  const capture=async name=>p.screenshot({path:'ui-check/'+name+'.png',animations:'disabled'})
  const fit=async()=>assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'horizontal overflow at '+p.viewportSize().width)

@@ -103,14 +103,11 @@ func createVideo(tx *sql.Tx,c candidate)(int64,error){
   if err==nil{return id,nil};if err!=sql.ErrNoRows{return 0,err}
  }
  labels:="影片";if c.Code==""{labels="影片/待识别"};if c.Star{labels+=" 收藏 "+profileTag}
- r,e:=tx.Exec("INSERT INTO items(title,tags,note) VALUES(?,?,'')",c.Title,labels);if e!=nil{return 0,e}
- id,e:=r.LastInsertId();if e!=nil{return 0,e}
- if e=indexTags(tx,id,strings.Fields(labels));e!=nil{return 0,e}
- if c.Code!=""{if _,e=tx.Exec("INSERT INTO groups_media VALUES(?,?)",c.Code,id);e!=nil{return 0,e}}
  var values []Field
  if c.Star{values=append(values,Field{"星标","布尔","是"})}
  for _,f:=range []Field{{"番号","文本",c.Code},{"标称清晰度","文本",c.Quality}}{if f.Value!=""{values=append(values,f)}}
- if e=writeValues(tx,id,strings.Fields(labels),grants{},0,"",values);e!=nil{return 0,e}
+ id,e:=createTagged(tx,Item{Title:c.Title,Tags:labels,Fields:values});if e!=nil{return 0,e}
+ if c.Code!=""{if _,e=tx.Exec("INSERT INTO groups_media VALUES(?,?)",c.Code,id);e!=nil{return 0,e}}
  return id,nil
 }
 func syncFiles(ctx context.Context,db *sql.DB,root string,files []candidate)(Summary,error){

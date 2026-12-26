@@ -16,6 +16,7 @@ const studioCards=Vue.computed(()=>{
 })
 function tidyTemplate(b){return {...b,Roles:b.Roles||[],Fields:b.Fields||[]}}
 function useChoices(data){
+ if(typeof data.Media==="boolean")mediaEnabled.value=data.Media
  const s={Enabled:(data.Enabled||[]).filter(k=>presetCards.some(c=>c.Name===k)),Custom:(data.Custom||[]).map(tidyTemplate),First:!!data.First}
  if(data.DataDir)dataDir.value=data.BackupDir||data.DataDir+'\\backups'
  homeState.value=s

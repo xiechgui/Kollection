@@ -13,7 +13,7 @@
 <div v-for="x in flowMenu" class="line"><button @click="runFlow(x,false)">{{x.menu||x.name}}</button><button @click="runFlow(x,true)">每日执行</button></div>
 <label v-if="flowMenu.some(x=>x.permissions.includes('downloads.create'))"><input type="checkbox" v-model="withFiles"> 同时下载附件</label>
 <p role="status">{{flowMsg}}</p></div>
-<div v-if="!remote&&detail.Tags.includes('人物/演员')"><label>上传头像 <input type="file" accept="image/jpeg,image/png" @change="avatar"></label></div>
+<div v-if="mediaEnabled&&!remote&&detail.Tags.includes('人物/演员')"><label>上传头像 <input type="file" accept="image/jpeg,image/png" @change="avatar"></label></div>
 <img v-if="original" :src="original" alt="原图">
 <img v-else-if="covers[keyOf(detail)]" :src="covers[keyOf(detail)]" alt="预览" style="max-height:36vh">
 <p class="reading" v-if="detail.Note&&detail.Display?.Layout!=='图集'">{{detail.Note}}</p>
@@ -41,11 +41,11 @@
 <select v-if="isVideo(detail)" v-model="detail.Profile.State"><option value="">未标记</option><option>待看</option><option>在看</option><option>已看</option></select>
 <button class="localonly" @click="personal()">保存偏好</button><button v-if="isVideo(detail)" class="localonly" @click="personal('watch')">记录观看</button></div>
 <details v-if="detail.Profile.History?.length"><summary>观看记录（最近 50 次）</summary><p v-for="s in detail.Profile.History">{{s}}</p></details>
-<div class="line" v-if="!remote&&detail.Tags.includes('人物/演员')"><input placeholder="演员别名，用逗号分隔" autocomplete="off" v-model="aliases"><button class="localonly" @click="manage('aliases')">保存别名</button></div>
+<div class="line" v-if="mediaEnabled&&!remote&&detail.Tags.includes('人物/演员')"><input placeholder="演员别名，用逗号分隔" autocomplete="off" v-model="aliases"><button class="localonly" @click="manage('aliases')">保存别名</button></div>
 <details v-if="!remote"><summary>合并重复收藏</summary><div class="line"><input type="number" min="1" v-model="other" placeholder="待移除的收藏编号"><button class="localonly" @click="manage('merge')">核对合并</button></div></details><small class="error">{{detailMsg}}</small><p v-for="a in extraFields(detail,'Detail')"><small>{{a.Name}}</small>　{{a.Value}}</p>
 <div v-if="detail.Derived?.length&&!detail.View?.Detail?.length" class="fileFacts"><h3>文件属性</h3><dl><div v-for="f in detail.Derived"><dt>{{f.Name}}</dt><dd>{{f.Value}}</dd></div></dl></div>
 <div v-for="l in detail.Links"><button class="chip" @click="view(l.Target)">{{l.Role}} · {{l.Title}}</button> <small>{{describeEdge(l)}}</small></div>
-<div v-for="v in detail.Videos" class="filebox"><b>{{size(v.Bytes)}}</b> {{v.Info?describe(v.Info):'未分析'}}<p>{{v.Path}}</p><img v-if="frames[v.ID]" :src="frames[v.ID]" alt="视频截图"><div class="line"><input type="number" min="0" step="1" v-if="!remote" placeholder="秒数，默认 1/4 处" v-model="seconds[v.ID]"><button class="localonly" :disabled="v.Offline||v.Missing" @click="frame(v,'capture')">截取预览</button><button class="localonly" v-if="frames[v.ID]" @click="frame(v,'poster')">设为封面</button></div><button class="localonly mini" @click="variant(v)">{{v.Label||'设置版本'}}</button><button class="localonly mini" :disabled="v.Offline||v.Missing" @click="launch(v,'play')">播放</button><button class="localonly mini" :disabled="v.Offline||v.Missing" @click="launch(v,'locate')">所在目录</button></div>
+<div v-for="v in mediaEnabled?detail.Videos:[]" class="filebox"><b>{{size(v.Bytes)}}</b> {{v.Info?describe(v.Info):'未分析'}}<p>{{v.Path}}</p><img v-if="frames[v.ID]" :src="frames[v.ID]" alt="视频截图"><div class="line"><input type="number" min="0" step="1" v-if="!remote" placeholder="秒数，默认 1/4 处" v-model="seconds[v.ID]"><button class="localonly" :disabled="v.Offline||v.Missing" @click="frame(v,'capture')">截取预览</button><button class="localonly" v-if="frames[v.ID]" @click="frame(v,'poster')">设为封面</button></div><button class="localonly mini" @click="variant(v)">{{v.Label||'设置版本'}}</button><button class="localonly mini" :disabled="v.Offline||v.Missing" @click="launch(v,'play')">播放</button><button class="localonly mini" :disabled="v.Offline||v.Missing" @click="launch(v,'locate')">所在目录</button></div>
 <h3 v-if="incoming.some(x=>x.Role==='文件资源')">文件资源</h3>
 <button class="credit" v-for="l in incoming.filter(x=>x.Role==='文件资源')" @click="view(l.Target)">{{l.Title}} <small>· #{{l.Target}}</small></button>
 <h3 v-if="incoming.some(x=>x.Role!=='文件资源')">{{isPerson(detail)?'关联作品':'关联到此条目'}} · {{incoming.filter(x=>x.Role!=='文件资源').length}}</h3>

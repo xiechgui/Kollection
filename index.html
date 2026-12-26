@@ -14,7 +14,7 @@
 <div class="heading">收藏库</div>
 <button :class="{selected:!bin&&!tag&&!actor&&!criteria.Favorite&&!faces}" @click="home()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z"/></svg> 全部收藏</button>
 <button :class="{selected:criteria.Favorite&&!bin}" @click="home(true)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 3 2.9 5.9 6.5.9-4.7 4.6 1.1 6.5-5.8-3-5.8 3 1.1-6.5-4.7-4.6 6.5-.9z"/></svg> 星标收藏</button>
-<button v-if="token&&paths.includes('人物/演员')" :class="{selected:faces}" @click="actorsView();menu=false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 21v-2a6 5 0 0 0-13 0v2M12.5 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0M16 4q6 3 0 7m1 4q5 1 5 6"/></svg> {{faces?'返回收藏':'演员头像墙'}}</button>
+<button v-if="mediaEnabled&&paths.includes('人物/演员')" :class="{selected:faces}" @click="actorsView();menu=false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 21v-2a6 5 0 0 0-13 0v2M12.5 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0M16 4q6 3 0 7m1 4q5 1 5 6"/></svg> {{faces?'返回收藏':'演员头像墙'}}</button>
 <button :class="{selected:bin}" @click="toggleBin();menu=false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M9 6V3h6v3m4 0-1 14a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1L5 6m5 4v7m4-7v7"/></svg> {{bin?'退出回收站':'回收站'}}</button>
 <button v-if="undo" @click="revert();menu=false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 4 3 9l5 5M3 9h11a6 5 0 1 1 0 10h-2"/></svg> 撤销上一步</button>
 <div class="heading">智能收藏夹</div>
@@ -28,13 +28,13 @@
 <input v-if="paths.length>8" class="refine" placeholder="查找标签" v-model="tagQuery" autocomplete="off">
 <small v-if="!paths.length" class="hint">添加收藏后可用标签分类</small>
 <button v-for="p in visibleTags" :key="p" :title="p" :class="{selected:!faces&&tag===p}" :style="{paddingLeft:12+12*Math.min(7,p.split('/').length-1)+'px'}" @click="byTag(p)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4a1 1 0 0 1 1-1h8l9 9-9 9-9-9zM8 8h.1"/></svg> <span>{{p.split('/').pop()}}</span></button>
-<details v-if="token&&actors.length" class="people"><summary>演员库 · {{actors.length}}</summary>
+<details v-if="mediaEnabled&&actors.length" class="people"><summary>演员库 · {{actors.length}}</summary>
 <input class="refine" placeholder="筛选演员" autocomplete="off" v-model="personSearch"><button v-for="a in actors.filter(a=>a.Name.includes(personSearch))" :class="{selected:actor===a.ID}" @click="selectActor(a.ID);menu=false">{{a.Name}} · {{a.Count}}</button></details>
 </div>
 <div class="tools">
-<small v-if="token&&!remote" class="hint">本地影片工具</small>
-<button v-if="token" class="localonly" :class="{selected:panel}" @click="utility('scan')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4h18v16H3zM7 4v16M17 4v16M3 9h4m-4 6h4m10-6h4m-4 6h4"/></svg> 索引影片</button>
-<button v-if="token" class="localonly" :class="{selected:hub}" @click="utility('jobs')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m2 6 2 2 4-5m-6 14 2 2 4-5M12 6h9m-9 11h9"/></svg> 任务中心</button>
+<small v-if="mediaEnabled&&!remote" class="hint">本地影片工具</small>
+<button v-if="mediaEnabled" class="localonly" :class="{selected:panel}" @click="utility('scan')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4h18v16H3zM7 4v16M17 4v16M3 9h4m-4 6h4m10-6h4m-4 6h4"/></svg> 索引影片</button>
+<button v-if="mediaEnabled" class="localonly" :class="{selected:hub}" @click="utility('jobs')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m2 6 2 2 4-5m-6 14 2 2 4-5M12 6h9m-9 11h9"/></svg> 任务中心</button>
 <button v-if="token" :class="{selected:!!stats}" @click="utility('stats')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20V11m8 9V4m8 16v-6"/></svg> 统计</button>
 <button class="localonly" :class="{selected:showSources}" @click="utility('plugins')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 14V9h5q-2-6 3-6t3 6h5v5q-6-2-6 3t6 3H4v-1q6 1 6-2t-6-3z"/></svg> 插件</button>
 <button class="localonly" :class="{selected:backupPanel}" @click="utility('backup')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4h18v5H3zM5 9v11h14V9m-9 4h4"/></svg> 备份</button>
@@ -60,7 +60,7 @@
 <button @click="mode('cards')" :aria-pressed="!grid&&!wall&&!tiles"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h2m4 0h10M4 12h2m4 0h10M4 19h2m4 0h10"/></svg> <span>{{wall?'列表视图':'卡片'}}</span></button>
 <button @click="mode('grid')" :aria-pressed="grid"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4h18v16H3zM3 9h18m-18 5h18M10 9v11"/></svg> <span>表格</span></button>
 <button v-if="!bin" @click="chooseGallery" :aria-pressed="tiles"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true"><path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z"/></svg>画廊</button>
-<button v-if="token&&!bin&&roots.length" @click="mode('wall')" :aria-pressed="wall"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4h8v10H3zM15 4h6v6h-6zM3 18h8v2H3zM15 14h6v6h-6z"/></svg> <span>海报墙</span></button></div>
+<button v-if="mediaEnabled&&!bin&&roots.length" @click="mode('wall')" :aria-pressed="wall"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4h8v10H3zM15 4h6v6h-6zM3 18h8v2H3zM15 14h6v6h-6z"/></svg> <span>海报墙</span></button></div>
 <div class="toolbar">
 <button v-if="!grid&&!faces&&!wall&&!tiles" class="icon density" :aria-pressed="dense" :title="dense?'舒展布局':'紧凑布局'" aria-label="切换紧凑布局" @click="density"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 5h18M3 10h18M3 15h18M3 20h18"/></svg></button>
 <div class="sort"><select aria-label="排序方式" :value="sort" @change="order(Number($event.target.value))"><option v-for="(name,k) in cols" :value="k">{{k===0?'添加顺序':name}}</option></select><button @click="order(sort)" :aria-label="asc?'改为降序':'改为升序'" :title="asc?'当前升序':'当前降序'"><template v-if="asc"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 20V4m-4 4 4-4 4 4m2-3h3m-3 6h6m-6 6h9"/></svg></template><template v-else><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 4v16m-4-4 4 4 4-4m2-11h9m-9 6h6m-6 6h3"/></svg></template></button></div>
@@ -77,17 +77,17 @@
 <div class="filters">
 <label>属性名称<input v-model.trim="pending.FieldName" placeholder="如 平台"></label><label>属性内容<input v-model.trim="pending.FieldValue" placeholder="如 Pixiv"></label><label>关联角色<input v-model.trim="pending.Role" placeholder="如 画师"></label><label><input type="checkbox" v-model="pending.Exact">属性值完全匹配</label><label>关系属性<input v-model.trim="pending.EdgeName" placeholder="如 饰演角色"></label><label>关系属性值<input v-model.trim="pending.EdgeValue" placeholder="如 主角"></label>
 <label>最低评分<select v-model="pending.Rating"><option :value="0">不限</option><option v-for="n in 5" :value="n">{{n}} 星</option></select></label>
-<label v-if="token||paths.includes('视频')">观看状态<select v-model="pending.State"><option value="">不限</option><option>待看</option><option>在看</option><option>已看</option></select></label><label><input type="checkbox" v-model="pending.Favorite" style="display:inline;width:auto"> 仅看星标</label><label>包含标签<select v-model="pending.Tag"><option value="">不限</option><option v-for="p in paths">{{p}}</option></select></label>
+<label v-if="mediaEnabled||paths.includes('视频')">观看状态<select v-model="pending.State"><option value="">不限</option><option>待看</option><option>在看</option><option>已看</option></select></label><label><input type="checkbox" v-model="pending.Favorite" style="display:inline;width:auto"> 仅看星标</label><label>包含标签<select v-model="pending.Tag"><option value="">不限</option><option v-for="p in paths">{{p}}</option></select></label>
 <label>排除标签<select v-model="pending.Exclude"><option value="">不限</option><option v-for="p in paths">{{p}}</option></select></label>
-<label v-if="token&&actors.length">演员<select v-model="pending.Actor"><option :value="0">不限</option><option v-for="a in actors" :value="a.ID">{{a.Name}}</option></select></label>
-<label v-if="token&&roots.length">片商<input placeholder="片商关键词" v-model.trim="pending.Studio" autocomplete="off"></label>
+<label v-if="mediaEnabled&&actors.length">演员<select v-model="pending.Actor"><option :value="0">不限</option><option v-for="a in actors" :value="a.ID">{{a.Name}}</option></select></label>
+<label v-if="mediaEnabled&&roots.length">片商<input placeholder="片商关键词" v-model.trim="pending.Studio" autocomplete="off"></label>
 <label>发行年份起<input type="number" min="1" max="9999" v-model="pending.From"></label>
 <label>发行年份止<input type="number" min="1" max="9999" v-model="pending.To"></label>
 <label>封面<select v-model="pending.Cover"><option value="">不限</option><option value="yes">已有封面</option><option value="no">缺少封面</option></select></label>
-<label v-if="token&&roots.length">编码<select v-model="pending.Codec"><option value="">不限</option><option value="hevc">H.265</option><option value="h264">H.264</option><option value="av1">AV1</option><option value="vp9">VP9</option></select></label>
-<label v-if="token&&roots.length">最低像素宽度<input type="number" min="0" placeholder="例如 7680" v-model="pending.Width"></label>
-<label v-if="token&&roots.length">最低帧率<input type="number" min="0" step="any" placeholder="例如 59.94" v-model="pending.FPS"></label>
-<label v-if="token&&roots.length">文件状态<select v-model="pending.Status"><option value="">不限</option><option value="online">上次扫描存在</option><option value="missing">文件缺失</option><option value="offline">目录离线</option><option value="todo">未分析</option></select></label>
+<label v-if="mediaEnabled&&roots.length">编码<select v-model="pending.Codec"><option value="">不限</option><option value="hevc">H.265</option><option value="h264">H.264</option><option value="av1">AV1</option><option value="vp9">VP9</option></select></label>
+<label v-if="mediaEnabled&&roots.length">最低像素宽度<input type="number" min="0" placeholder="例如 7680" v-model="pending.Width"></label>
+<label v-if="mediaEnabled&&roots.length">最低帧率<input type="number" min="0" step="any" placeholder="例如 59.94" v-model="pending.FPS"></label>
+<label v-if="mediaEnabled&&roots.length">文件状态<select v-model="pending.Status"><option value="">不限</option><option value="online">上次扫描存在</option><option value="missing">文件缺失</option><option value="offline">目录离线</option><option value="todo">未分析</option></select></label>
 </div>
 <div class="logicBox">
 <div class="line"><b class="grow">条件组</b><button type="button" v-if="!pending.Tree" @click="pending.Tree=newClause('group')">＋ 添加条件组</button><button type="button" v-else @click="pending.Tree=null">清除条件组</button></div>
@@ -147,31 +147,31 @@
 <small v-if="x.engine==='python'" class="error">本机脚本拥有当前用户权限，仅启用可信代码。</small>
 </template></div></div>
 <p v-if="pluginMsg" role="status">{{pluginMsg}}</p>
-<template v-if="token"><h3>影片元数据源</h3>
+<template v-if="mediaEnabled"><h3>影片元数据源</h3>
 <small>旧版 JSON 与 py: 插件继续用于影片索引和批量刮削。</small>
 <div v-for="p in sources" class="line filebox"><b>{{p.Name}}</b><small class="grow">{{p.Ready?p.Host:'缺少凭据或配置无效'}}</small><button @click="plugins(p)">{{p.Disabled?'启用':'停用'}}</button><button class="localonly" :disabled="p.Disabled||!p.Ready" @click="source=provider=p.Name;bulk=true;showSources=false">选用</button></div></template>
 </section>
-<section v-if="token&&stats"><h3>{{bookName}} · 统计</h3><div class="filters"><b>{{stats.Items}} 条收藏</b><b>{{stats.Movies}} 部影片</b><b>{{stats.Files}} 个文件</b><b>{{size(stats.Bytes)}}</b><b>{{stats.Rated}} 条评分</b><b>{{stats.Watched}} 次观看</b></div>
-<p v-for="d in stats.Drives"><b>{{d.Letter}}</b> · {{size(d.Bytes)}} · {{d.Files}} 个文件 · {{d.Unavailable}} 个不可用<progress style="display:block;width:100%;accent-color:#176350" :max="stats.Bytes||1" :value="d.Bytes"></progress></p>
-<small>以最后一次扫描记录为准，含已离线和缺失的文件。重新打开刷新。</small></section>
-<section v-if="token&&hub"><h3>后台任务</h3>
-<div class="line"><select v-model="jobRoot" style="max-width:100%"><option v-for="r in roots">{{r}}</option></select><select v-model="jobKind"><option>参数分析</option><option>重复检测</option></select><button :disabled="!jobRoot||job.State==='运行中'" @click="work('jobStart')">开始任务</button></div>
-<p v-if="job.State" style="overflow-wrap:anywhere">{{job.Root}} · {{job.Kind}} · {{job.State}} · 已处理 {{job.Done}} · 失败 {{job.Failed}}</p>
-<button v-if="job.State==='运行中'" @click="work('jobPause')">暂停</button><button v-if="job.State==='已暂停'" @click="work('jobResume')">继续任务</button><small>{{tip}} 锁定后暂停，解锁后可续跑。</small>
-<div><button @click="getDup">查看重复文件</button><small v-if="checked"> 已核实 {{dup.length}} 个文件 · 各目录需分别检测</small></div><p v-for="v in dup" style="overflow-wrap:anywhere"><button class="chip" @click="view(v.Item)">#{{v.Item}}</button> {{v.Hash.slice(0,12)}} · {{size(v.Bytes)}} · {{v.Path}}</p></section>
+<section v-if="token&&stats"><h3>{{bookName}} · 统计</h3><div class="filters"><b>{{stats.Items}} 条收藏</b><template v-if="mediaEnabled"><b>{{stats.Movies}} 部影片</b><b>{{stats.Files}} 个文件</b><b>{{size(stats.Bytes)}}</b></template><b>{{stats.Rated}} 条评分</b><b v-if="mediaEnabled">{{stats.Watched}} 次观看</b></div>
+<template v-if="mediaEnabled"><p v-for="d in stats.Drives"><b>{{d.Letter}}</b> · {{size(d.Bytes)}} · {{d.Files}} 个文件 · {{d.Unavailable}} 个不可用<progress style="display:block;width:100%;accent-color:#176350" :max="stats.Bytes||1" :value="d.Bytes"></progress></p>
+<small>以最后一次扫描记录为准，含已离线和缺失的文件。重新打开刷新。</small></template></section>
+<media-tools></media-tools>
+
+
+
+
 <library-backup></library-backup>
-<section v-if="token&&panel" class="scanner">
-<h3>本地影片 · {{bookName}}</h3><button @click="drives">重新检测盘符</button>
-<p class="muted">输入存放影片的文件夹完整路径。递归读取视频文件信息，不修改原文件。相同番号归为一条收藏。</p>
-<form @submit.prevent="scan" autocomplete="off"><div class="line"><input required placeholder="文件夹路径" list="recent" v-model="root" :disabled="busy"><datalist id="recent"><option v-for="p in roots" :value="p"></option></datalist><button class="primary" :disabled="busy">{{busy?'正在扫描…':'扫描到'+bookName}}</button></div></form>
-<button class="mini" style="overflow-wrap:anywhere" v-for="p in roots" :disabled="busy" @click="root=p">{{p}}</button>
-<p role="status">{{report}}</p>
-<div class="line"><button class="localonly" @click="analyze(0)" :disabled="busy||!roots.includes(root)">分析此目录待处理视频</button><button v-if="analyzing" @click="stop=true">本文件结束后停止</button></div>
-<small>批量分析使用已索引目录，跳过已有参数的文件。请先重扫更新过的目录。</small>
-</section>
-<p role="status" v-if="token&&progress">{{progress}}</p>
+
+
+
+
+
+
+
+
+
+
 <section v-if="token&&bulk"><div class="line"><label><input type="checkbox" v-model="allMode">全部筛选结果（跨页）</label><button :disabled="allMode" @click="selectPage">本页全选</button><button @click="picked=[]">取消选择</button><small>{{allMode?'按全部匹配项执行':'已选 '+picked.length+' 条'}}</small></div>
-<div class="line"><input placeholder="按优先级输入，如 local > javbus" v-model="source" autocomplete="off"><button @click="scrape(false)" :disabled="busy||(!allMode&&!picked.length)">批量刮削</button><button v-if="busy" @click="cancelled=true">停止队列</button><button v-if="failed.length" @click="scrape(true)">重试失败项</button></div>
+<div v-if="mediaEnabled" class="line"><input placeholder="按优先级输入，如 local > javbus" v-model="source" autocomplete="off"><button @click="scrape(false)" :disabled="busy||(!allMode&&!picked.length)">批量刮削</button><button v-if="busy" @click="cancelled=true">停止队列</button><button v-if="failed.length" @click="scrape(true)">重试失败项</button></div>
 <details><summary>批量编辑与标签</summary><form autocomplete="off" @submit.prevent="batch">
 <div class="line"><input v-model="patch.AddTags" placeholder="添加标签"><input v-model="patch.RemoveTags" placeholder="移除精确标签"></div>
 <div class="line"><input v-model="patch.Key" placeholder="文本属性名"><input v-model="patch.Value" placeholder="批量属性值"><label><input type="checkbox" v-model="patch.Replace">覆盖同名文本</label></div>
@@ -214,7 +214,7 @@
 <button class="plain" v-if="i.Assets?.length" @click="openItem(i)">附件 {{i.Assets.length}} · {{size(storedBytes(i))}}</button>
 <div class="meta" v-if="extraFields(i).length"><span v-for="a in extraFields(i)">{{a.Name}} · {{a.Value}}</span></div>
 <div class="credits" v-if="i.Links.length"><template v-for="l in i.Links"><button class="plain" @click="view(l.Target,false)">{{l.Role}} · {{l.Title}}</button></template></div>
-<details v-if="i.Videos?.length" style="margin-top:12px">
+<details v-if="mediaEnabled&&i.Videos?.length" style="margin-top:12px">
 <summary style="cursor:pointer">视频文件 · {{i.Videos.length}} 个 · {{size(i.Videos.reduce((n,v)=>n+v.Bytes,0))}} <span v-if="i.Videos.some(v=>v.Missing||v.Offline)" class="chip private">存在离线或缺失文件</span></summary>
 <div v-for="v in i.Videos" style="margin:12px 0;border-top:1px solid #dae1db;padding-top:10px"><small>{{v.Offline?'目录离线':v.Missing?'文件缺失':'扫描时存在'}} · {{size(v.Bytes)}}</small><br>{{v.Path}}<div class="line" style="margin-top:6px"><span class="chip" v-if="v.Info">{{describe(v.Info)}}</span><button class="localonly mini" @click="variant(v)">{{v.Label||'设置版本'}}</button><button class="localonly mini" :disabled="v.Offline||v.Missing" @click="launch(v,'play')">播放</button><button class="localonly mini" :disabled="v.Offline||v.Missing" @click="launch(v,'locate')">所在目录</button><button class="localonly mini" :disabled="busy||v.Offline||v.Missing" @click="analyze(v.ID)">{{v.Info?'重新分析':'读取视频参数'}}</button></div></div>
 </details></template></div></article></div>

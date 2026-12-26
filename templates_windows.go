@@ -119,6 +119,7 @@ const setupMarker = "@setup-complete"
 type TemplateState struct {
  Enabled []string
  Custom []Blueprint
+ Media bool
  First bool
  DataDir,BackupDir string
 }
@@ -128,6 +129,9 @@ type TemplateState struct {
 func templateState(db *sql.DB,r Request)(TemplateState,error){
  s:=TemplateState{Enabled:[]string{},First:true}
  switch r.Op{
+ case "setModule":
+  if r.Key!="media"{return s,invalid}
+  if _,e:=db.Exec("INSERT OR REPLACE INTO library_modules VALUES(?,?)",r.Key,r.Replace);e!=nil{return s,e}
  case "setPreset":
   switch r.Key{
   case "网页","图片","插画","网络视频","影片","画师","作者","演员","创作者","游戏","小说","书籍","音乐","写作","笔记":
@@ -141,6 +145,7 @@ func templateState(db *sql.DB,r Request)(TemplateState,error){
  case "templateState":
  default:return s,invalid
  }
+ s.Media=mediaActive(db)
  list,e:=templateAction(db,Request{Op:"templates"});if e!=nil{return s,e}
  s.Custom=list.([]Blueprint)
  rows,e:=db.Query("SELECT name FROM template_choices ORDER BY name");if e!=nil{return s,e}

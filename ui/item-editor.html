@@ -4,6 +4,7 @@
 <div class="line">
 <div class="grow"><small>{{firstSetup?'欢迎使用 Kollection':bookName}} · 模板管理</small>
 <h2>{{firstSetup?'从空白收藏库开始':'模板管理'}}</h2></div>
+<button type="button" :disabled="designBusy" @click="toggleMedia" :class="{on:mediaEnabled}" title="本库的目录扫描、影片信息和媒体分析，与模板分别设置">{{mediaEnabled?'停用影片工具':'启用影片工具'}}</button>
 <button class="primary" :disabled="designBusy" @click="manageDesign()">＋ 创建模板</button>
 </div>
 <p v-if="firstSetup" class="setupLocation">数据默认保存在程序旁的 data 文件夹。旧版收藏不会自动迁移，沿用方法见 README.md。</p>
@@ -85,8 +86,8 @@
 </details>
 <div class="suggest" v-if="draft.Display"><span class="chip">{{draft.Display.Name}}</span><small>{{draft.Display.Layout}} · 空白模板属性可不填</small><button type="button" class="plain" @click="switchType('通用')">取消套用</button></div>
 <small v-else>{{enabledTypes.length||designs.length?'模板提供标签和常用属性。':'当前没有模板，可以直接填写内容，或打开「管理模板」。'}}空格分隔多个标签，用 / 表示层级。</small>
-<div v-if="!draft.Storage&&draft.Videos?.length" class="line"><input v-model="cast" placeholder="追加演员，用逗号分隔"><button type="button" @click="cast=suggest(draft.Title).join('、')">提取候选演员</button></div>
-<div v-if="!draft.Storage&&draft.Videos?.length"><div class="line"><input v-model="provider" placeholder="按优先级输入，如 local > javbus"><button type="button" @click="provider='fanza'">FANZA</button><button type="button" @click="provider='javbus'">JavBus</button><button type="button" @click="metadata">读取元数据</button><button v-if="!['fanza','javbus'].includes(provider)&&!/[>,，]/.test(provider)" type="button" @click="cover(draft,true)">缓存封面</button></div><small>{{feedback}}</small> <small role="status" class="coverStatus">{{coverMessage}}</small></div>
+<div v-if="mediaEnabled&&!draft.Storage&&draft.Videos?.length" class="line"><input v-model="cast" placeholder="追加演员，用逗号分隔"><button type="button" @click="cast=suggest(draft.Title).join('、')">提取候选演员</button></div>
+<div v-if="mediaEnabled&&!draft.Storage&&draft.Videos?.length"><div class="line"><input v-model="provider" placeholder="按优先级输入，如 local > javbus"><button type="button" @click="provider='fanza'">FANZA</button><button type="button" @click="provider='javbus'">JavBus</button><button type="button" @click="metadata">读取元数据</button><button v-if="!['fanza','javbus'].includes(provider)&&!/[>,，]/.test(provider)" type="button" @click="cover(draft,true)">缓存封面</button></div><small>{{feedback}}</small> <small role="status" class="coverStatus">{{coverMessage}}</small></div>
 <div class="noteTitle"><label for="bodyText">{{asText?'正文':'内容与备注'}}</label><small>{{(draft.Note||'').length.toLocaleString()}} 字符</small></div>
 <textarea id="bodyText" :class="{writing:asText}" :placeholder="asText?'在这里写作或记录想法…':'备注'" v-model="draft.Note"></textarea>
 <template v-if="!draft.Storage"><div class="pictureDrop" @dragover.prevent @drop.prevent="$event.dataTransfer.files.length===1&&$event.dataTransfer.files[0].type.startsWith('image/')?loadFile($event.dataTransfer.files[0]):appendFiles($event.dataTransfer.files)">
@@ -131,7 +132,18 @@
 <div class="targets" v-if="targetQuery">
 <button type="button" v-for="c in targetList" :key="c.ID" @click="linkTo(c)"><span>{{c.Title}}</span><small>{{c.Tags}} · #{{c.ID}}</small></button>
 <small v-if="!targetList.length">只匹配当前库中的其他收藏</small>
+<div class="line" v-if="role.trim()">
+<input placeholder="新条目的标签" list="knownPaths" v-model.trim="relatedTag" :disabled="!!schemaRoles(draft.Tags).find(x=>x.Role===role.trim())?.TargetTag">
+<button type="button" @click="stageRelated">新建并关联</button></div>
+<small v-if="role.trim()">保存时创建目标，已有同标签同名条目会优先复用。{{schemaRoles(draft.Tags).find(x=>x.Role===role.trim())?.TargetTag||''}}</small>
 </div></div>
+<div class="edgeCard" v-for="(l,n) in draft.RelatedItems">
+<div class="line"><b class="grow">{{l.Role}} · {{l.Title}}</b><small>{{l.Tag}} · 待保存</small><button type="button" @click="draft.RelatedItems.splice(n,1);scheduleDraft()">移除</button></div>
+<div class="suggest" v-if="l.Role&&availableFields(l).length"><small>关系属性</small><button type="button" class="chip" v-for="x in availableFields(l)" @click="addDefined(x,l)">＋ {{x.Caption||x.Name}}{{x.Required?' *':''}}</button></div>
+<div class="line" v-for="(a,j) in l.Fields"><small>{{a.Name}}</small>
+<select v-if="a.Kind==='布尔'||a.Kind==='枚举'" required v-model="a.Value"><option v-for="v in a.Kind==='布尔'?['是','否']:definition(a,l.Role)?.Choices.split('\n')||[a.Value]">{{v}}</option></select>
+<input v-else required :placeholder="a.Name" :type="a.Kind==='日期'?'date':a.Kind==='数字'?'number':'text'" step="any" :value="a.Value" @input="a.Value=$event.target.value">
+<button type="button" @click="l.Fields.splice(j,1)">移除</button></div></div>
 <div class="edgeCard" v-for="(l,n) in draft.Links">
 <small v-if="l.Role==='所属收藏'&&draft.Storage">所属收藏 · {{l.Title}}（由文件管理维护）</small><template v-else>
 <div class="line"><input required placeholder="关系名，如 作者" v-model="l.Role" @change="l.Fields=[]"><input type="number" min="1" required placeholder="同库收藏编号" v-model.number="l.Target" @input="l.Title=''"><small>{{l.Title}}</small><button type="button" @click="draft.Links.splice(n,1)">移除</button></div>
