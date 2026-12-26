@@ -29,5 +29,4 @@ __pycache__/
 *.key
 /.vscode/
 
-/ui.generated.html
-/ui/client.generated.js
+/webdist/

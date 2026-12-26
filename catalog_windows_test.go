@@ -1,49 +1,124 @@
 package main
 
 import (
- "testing"
- "database/sql"
+    "database/sql"
+    "errors"
+    "encoding/json"
+    "path/filepath"
+    "testing"
+
+    c "github.com/xiechgui/Kollection/internal/catalog"
 )
 
-func TestDefinitionsAndEdges(t *testing.T){
- l,e:=newLibrary(t.TempDir());if e!=nil{t.Fatal(e)}
- db:=l.public;defer db.Close()
- must:=func(e error){t.Helper();if e!=nil{t.Fatal(e)}}
- def:=Rule{Path:"作品",Name:"题材",Mode:"集合",Kind:"枚举",Choices:"科幻\n喜剧"}
- must(changeRule(db,"defineProperty",def))
- def.Path="共享";must(changeRule(db,"defineProperty",def))
- must(changeRule(db,"defineProperty",Rule{Path:"作品",Name:"排序",Kind:"数字",Initial:"1",Required:true}))
- must(changeRule(db,"defineProperty",Rule{Path:"共享",Name:"顺序",Kind:"文本",Mode:"列表"}))
- must(save(db,Item{Title:"甲",Tags:"人物/演员"}))
- if save(db,Item{Title:"Orphan",Fields:[]Field{{"无标签","文本","x"}}})==nil{t.Fatal("orphan")}
- f:=Field{"题材","枚举","科幻"}
- i:=Item{Title:"电影 A",Tags:"作品/电影 共享",Fields:[]Field{f,f},Links:[]Link{
-  {Role:"演员",Target:1,Fields:[]Field{{"饰演角色","文本","哥哥"}}},
-  {Role:"演员",Target:1,Fields:[]Field{{"饰演角色","文本","弟弟"}}},
- }}
- if save(db,i)==nil{t.Fatal("duplicate in set")}
- i.Fields[1].Value="无效";if save(db,i)==nil{t.Fatal("enum")}
- i.Fields[1].Value="喜剧"
- i.Fields=append(i.Fields,Field{"顺序","文本","a"},Field{"顺序","文本","a"})
- must(save(db,i))
- get:=func(db *sql.DB,r Request)Item{
-  t.Helper();var o Result;must(collect(db,false,r,&o));if o.Total!=1{t.Fatal(o.Total)};return o.Items[0]
- }
- i=get(db,Request{Criteria:Criteria{Exact:true,FieldName:"题材",FieldValue:"喜剧",Role:"演员",EdgeName:"饰演角色",EdgeValue:"弟弟"}})
- if len(i.Fields)!=5||len(i.Links)!=2||i.Links[0].ID==i.Links[1].ID||i.Links[0].Fields[0].Value!="哥哥"{t.Fatal(i)}
- id:=i.Links[1].ID
- i.Links=i.Links[1:];must(save(db,i))
- copy,e:=newLibrary(t.TempDir());must(e);defer copy.public.Close();must(copyLibrary(db,copy.public))
- i=get(copy.public,Request{Focus:i.ID});if i.Links[0].ID!=id||i.Links[0].Fields[0].Value!="弟弟"{t.Fatal(i)}
- i.Tags="共享";must(save(db,i))
- i=get(db,Request{Focus:i.ID});if len(i.Fields)!=4||len(i.Links)!=0{t.Fatal("cascade",i)}
- must(batch(db,Request{Selected:[]Selection{{i.ID,i.Rev}},RemoveTags:"共享"}))
- i=get(db,Request{Focus:i.ID});if len(i.Fields)!=0{t.Fatal("batch prune")}
- var n int;must(db.QueryRow("SELECT count(*) FROM edge_values").Scan(&n));if n!=0{t.Fatal("dangling edge values")}
- must(changeRule(db,"dropTag",Rule{Path:"共享"}))
- must(save(db,Item{Title:"temporary",Tags:"样例/删除",Fields:[]Field{{"测试专属","文本","test-only"}}}))
- must(changeRule(db,"dropTag",Rule{Path:"样例/删除"}))
- must(db.QueryRow("SELECT count(*) FROM fields WHERE name='测试专属'").Scan(&n));if n!=0{t.Fatal("tag definition cascade")}
- must(db.QueryRow("SELECT count(*) FROM items WHERE title='temporary' AND tags=''").Scan(&n));if n!=1{t.Fatal("item should survive definition removal")}
- if changeRule(db,"dropTag",Rule{Path:"人物"})==nil{t.Fatal("parent deletion")}
+type fixture struct{
+    t *testing.T
+    db *sql.DB
+    *c.State
+}
+func start(t *testing.T)*fixture{
+    db,e:=open(filepath.Join(t.TempDir(),"sample.db"),"")
+    if e!=nil{t.Fatal(e)}
+    t.Cleanup(func(){db.Close()})
+    if e=schema(db);e!=nil{t.Fatal(e)}
+    f:=&fixture{t,db,&c.State{}}
+    f.do(c.Command{Op:"read"})
+    return f
+}
+func(f *fixture) do(cmd c.Command){
+    f.t.Helper()
+    cmd.Revision=f.Revision
+    next,e:=c.Apply(f.db,cmd)
+    if e!=nil{f.t.Fatal(cmd.Op,e)}
+    f.State=next
+}
+func(f *fixture) fail(cmd c.Command,want error){
+    f.t.Helper()
+    cmd.Revision=f.Revision
+    before,_:=json.Marshal(f.State)
+    if _,e:=c.Apply(f.db,cmd);!errors.Is(e,want){f.t.Fatalf("got %v want %v",e,want)}
+    f.do(c.Command{Op:"read"})
+    after,_:=json.Marshal(f.State)
+    if string(before)!=string(after){f.t.Fatal("partial write")}
+}
+func(f *fixture) tag(name,parent string)string{
+    f.do(c.Command{Op:"tag",Tag:c.Tag{Name:name,Parent:parent}})
+    return f.Tags[len(f.Tags)-1].ID
+}
+func(f *fixture) prop(p c.Property)string{
+    f.do(c.Command{Op:"property",Property:p})
+    return f.Properties[len(f.Properties)-1].ID
+}
+func(f *fixture) save(name string,tags []string,v map[string][]c.Value)string{
+    f.do(c.Command{Op:"save",Item:c.Item{Name:name,Tags:tags,Values:v}})
+    return f.Items[0].ID
+}
+func TestBlankAndName(t *testing.T){
+    f:=start(t)
+    if len(f.Tags)+len(f.Properties)+len(f.Items)!=0{t.Fatal("seeded automatically")}
+    f.save("  海风  ",nil,nil)
+    if f.Items[0].Name!="海风"{t.Fatal("name")}
+    if strictJSON([]byte(`{"op":"save","item":{"title":"old"}}`),new(c.Command))==nil{t.Fatal("old key accepted")}
+    f.do(c.Command{Op:"starter"})
+    if len(f.Properties)!=6||len(f.Items)!=1{t.Fatal("starter")}
+    f.fail(c.Command{Op:"starter"},c.Conflict)
+}
+func TestIndependentOwnership(t *testing.T){
+    f:=start(t)
+    a,b:=f.tag("作品",""),f.tag("笔记","")
+    x:=f.prop(c.Property{Owner:a,Name:"评分",Kind:"integer",Mode:"single"})
+    y:=f.prop(c.Property{Owner:b,Name:"评分",Kind:"enum",Mode:"set",Options:[]string{"好","差"}})
+    v:=map[string][]c.Value{x:{{Text:"10"}},y:{{Text:"好"}}}
+    f.fail(c.Command{Op:"save",Item:c.Item{Name:"A",Tags:[]string{b},Values:v}},c.Invalid)
+    f.save("A",[]string{b,a},v)
+    f.do(c.Command{Op:"tag",Tag:c.Tag{ID:a,Name:"其他"}})
+    f.do(c.Command{Op:"deleteTag",ID:a})
+    if len(f.Items[0].Values)!=1||f.Items[0].Values[y][0].Text!="好"{t.Fatal("cross-tag loss")}
+}
+func TestBranchRemoval(t *testing.T){
+    f:=start(t)
+    a:=f.tag("作品","")
+    b,d:=f.tag("图书",a),f.tag("游戏",a)
+    p:=f.prop(c.Property{Owner:a,Name:"说明",Kind:"text",Mode:"single"})
+    f.save("A",[]string{b,d},map[string][]c.Value{p:{{Text:"keep"}}})
+    f.fail(c.Command{Op:"deleteTag",ID:a},c.InUse)
+    f.do(c.Command{Op:"deleteTag",ID:b})
+    if len(f.Items[0].Values)!=1{t.Fatal("lost inherited value")}
+    f.do(c.Command{Op:"deleteTag",ID:d})
+    if len(f.Items[0].Values)!=0{t.Fatal("orphan value")}
+}
+func TestReferenceConstraints(t *testing.T){
+    f:=start(t)
+    author:=f.tag("人物","")
+    writer:=f.tag("作家",author)
+    work:=f.tag("作品","")
+    p:=f.prop(c.Property{Owner:work,Name:"作者",Kind:"reference",Mode:"list",Target:author,Extras:[]string{"角色"}})
+    id:=f.save("A",[]string{writer},nil)
+    target:=*f.Items[0]
+    target.Tags=nil
+    f.save("B",[]string{work},map[string][]c.Value{p:{{Target:id,Extras:[]string{"一"}},{Target:id,Extras:[]string{"二"}}}})
+    if f.Items[0].Values[p][1].Extras[0]!="二"{t.Fatal("order")}
+    f.fail(c.Command{Op:"save",Item:target},c.InUse)
+    f.fail(c.Command{Op:"deleteTag",ID:writer},c.InUse)
+    f.fail(c.Command{Op:"deleteItem",ID:id},c.InUse)
+    f.fail(c.Command{Op:"save",Item:c.Item{Name:"bad",Tags:[]string{work},Values:map[string][]c.Value{p:{{Target:"unknown"}}}}},c.Invalid)
+    f.do(c.Command{Op:"deleteProperty",ID:p})
+    f.do(c.Command{Op:"deleteItem",ID:id})
+}
+func TestValueRules(t *testing.T){
+    f:=start(t)
+    a:=f.tag("A","")
+    for _,pair:=range [][2]string{{"integer","0.5"},{"decimal","NaN"},{"date","2026-02-29"},{"url","file:///test"},{"boolean","0"}}{
+        p:=f.prop(c.Property{Owner:a,Name:pair[0],Kind:pair[0],Mode:"single"})
+        f.fail(c.Command{Op:"save",Item:c.Item{Name:"invalid",Tags:[]string{a},Values:map[string][]c.Value{p:{{Text:pair[1]}}}}},c.Invalid)
+    }
+    p:=f.prop(c.Property{Owner:a,Name:"评分",Kind:"decimal",Mode:"set"})
+    f.fail(c.Command{Op:"save",Item:c.Item{Name:"invalid",Tags:[]string{a},Values:map[string][]c.Value{p:{{Text:"1"},{Text:"1.0"}}}}},c.Duplicate)
+}
+func TestConflict(t *testing.T){
+    f:=start(t)
+    f.save("A",nil,nil)
+    if _,e:=c.Apply(f.db,c.Command{Op:"save",Item:c.Item{Name:"B"}});e!=c.Conflict{t.Fatal(e)}
+    stale:=*f.Items[0]
+    f.do(c.Command{Op:"save",Item:stale})
+    f.fail(c.Command{Op:"save",Item:stale},c.Conflict)
 }
