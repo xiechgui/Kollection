@@ -1,8 +1,9 @@
-name: Windows storage probe
+name: Kollection Windows x64
 on:
   push:
-    branches: [rewrite/go-storage-probe]
-    paths: ['rewrite/**', '.github/workflows/go-probe.yml']
+    branches: [main]
+  pull_request:
+    branches: [main]
   workflow_dispatch:
 permissions:
   contents: read
@@ -17,7 +18,7 @@ jobs:
           persist-credentials: false
       - id: ver
         run: |
-          v=$(cat rewrite/VERSION)
+          v=$(tr -d '\r' < VERSION)
           [[ "$v" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[a-z0-9.]+)?$ ]]
           echo "tag=v$v-r$GITHUB_RUN_NUMBER.$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
   tools:
@@ -36,7 +37,7 @@ jobs:
       - run: |
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends gcc-mingw-w64-x86-64-win32 ffmpeg
-          bash rewrite/ffprobe.sh
+          bash ffprobe.sh
       - uses: actions/upload-artifact@v4
         with:
           name: FFprobe-8.0.4-${{ needs.version.outputs.tag }}
@@ -46,7 +47,7 @@ jobs:
           name: FFprobe-8.0.4-source-${{ needs.version.outputs.tag }}
           path: |
             ffmpeg-source.tar.gz
-            rewrite/ffprobe.sh
+            ffprobe.sh
   source:
     needs: version
     runs-on: ubuntu-latest
@@ -67,13 +68,12 @@ jobs:
             sqlite3.c
             sqlite3.h
             LICENSE.md
-  probe:
+  build:
     needs: [source, version]
     runs-on: windows-2022
     timeout-minutes: 15
     defaults:
       run:
-        working-directory: rewrite
         shell: pwsh
     env:
       CGO_ENABLED: '1'
@@ -90,7 +90,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: amalgamation-${{ needs.version.outputs.tag }}
-          path: rewrite/native
+          path: native
       - uses: msys2/setup-msys2@v2
         with:
           msystem: UCRT64
@@ -162,16 +162,16 @@ jobs:
         with:
           name: core-${{ env.BUILD_TAG }}-win-x64
           path: |
-            rewrite/Kollection-*-win-x64.exe
-            rewrite/README.md
-            rewrite/example.py
-            rewrite/go.sum
-            rewrite/native/LICENSE.md
-            rewrite/node_modules/vue/LICENSE
-            rewrite/vendor/github.com/mattn/go-sqlite3/LICENSE
+            Kollection-*-win-x64.exe
+            README.md
+            example.py
+            go.sum
+            native/LICENSE.md
+            node_modules/vue/LICENSE
+            vendor/github.com/mattn/go-sqlite3/LICENSE
           retention-days: 14
   package:
-    needs: [version, tools, probe]
+    needs: [version, tools, build, layout]
     runs-on: windows-2022
     timeout-minutes: 8
     env:
@@ -197,7 +197,7 @@ jobs:
           Copy-Item tools/sample.mp4 .
           npm install --no-save --ignore-scripts playwright-core@1.55.0
           ./dist/ffprobe.exe -version
-          node rewrite/smoke.cjs
+          node smoke.cjs
           Set-Location dist
           Get-FileHash *.exe | ForEach-Object { "$($_.Hash)  $(Split-Path $_.Path -Leaf)" } | Set-Content SHA256SUMS.txt
       - uses: actions/upload-artifact@v4
@@ -209,9 +209,6 @@ jobs:
     needs: version
     runs-on: ubuntu-24.04
     timeout-minutes: 8
-    defaults:
-      run:
-        working-directory: rewrite
     steps:
       - uses: actions/checkout@v4
         with:
@@ -226,6 +223,6 @@ jobs:
         if: always()
         with:
           name: UI-check-${{ needs.version.outputs.tag }}
-          path: rewrite/ui-check/*.png
+          path: ui-check/*.png
           if-no-files-found: ignore
           retention-days: 3

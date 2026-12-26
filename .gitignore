@@ -1,9 +1,29 @@
-**/bin/
-**/obj/
-artifacts/
+# Generated build and test files
+/node_modules/
+/vendor/
+/native/
+/ffmpeg/
+/ffmpeg-source.tar.gz
+/bundle/
+/dist/
+/tools/
+/ui-check/
+/sample.mp4
+/vue.global.prod.js
+/version.rc
+/*.syso
+/*.exe
+/*.test
+__pycache__/
+*.pyc
+
+# Local configuration and collection data
+/.env
+/plugins/
 *.db
-*.db-shm
-*.db-wal
-.test-data/
-**/node_modules/
-**/__pycache__/
+*.db-*
+*.sqlite
+*.sqlite-*
+*.pem
+*.key
+/.vscode/

@@ -1,4 +1,4 @@
-module github.com/xiechgui/Kollection/rewrite
+module github.com/xiechgui/Kollection
 
 go 1.24.0
 

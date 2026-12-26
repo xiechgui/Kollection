@@ -12,5 +12,5 @@ git archive --prefix=ffmpeg-8.0.4/ HEAD | gzip -1 > ../ffmpeg-source.tar.gz
 make -j"$(nproc)" ffprobe.exe ffmpeg.exe
 mkdir -p ../bundle
 cp ffmpeg.exe ffprobe.exe COPYING.LGPLv2.1 ../bundle/
-cp ../rewrite/ffprobe.sh ../bundle/
+cp ../ffprobe.sh ../bundle/
 ffmpeg -loglevel error -f lavfi -i color=size=320x180:rate=25 -t 2 -c:v libx264 -pix_fmt yuv420p ../bundle/sample.mp4
