@@ -72,18 +72,12 @@ func snapshot(db *sql.DB,dir,prefix,key string)(string,error){
  return id,os.Rename(name,filepath.Join(dir,id))
 }
 func(l *Library) backups(t string,r Request)([]string,error){
- dir:=filepath.Join(l.folder,"backups")
- prefix,key,db:="public","",l.public
- if t!=""{prefix,key,db="store",r.Password,l.sessions[t].db}
- pathDB:=filepath.Join(l.folder,"store.db")
- if l.book!=nil{
-  pathDB=l.book.file
-  dir=l.book.backups
-  if !l.book.Encrypted{prefix="public";key=""}
- }
+ dir,pathDB:=l.book.backups,l.book.file
+ prefix,key,db:="public","",l.sessions[t].db
+ if l.book.Encrypted{prefix,key="store",r.Password}
  // Resolve both historical snapshot prefixes within this library only.
  location:=func(name string)string{
-  if l.book==nil||strings.HasPrefix(name,prefix+"-"){return dir}
+  if strings.HasPrefix(name,prefix+"-"){return dir}
   previous:=*l.book;previous.Encrypted=!previous.Encrypted;previous.paths()
   return previous.backups
  }
@@ -94,7 +88,7 @@ func(l *Library) backups(t string,r Request)([]string,error){
    test,e:=open(pathDB,key);if e!=nil{return nil,e};test.Close()
   }
   if r.Op=="restore"{
-   if !snapshotName.MatchString(r.Snapshot)||l.book==nil&&!strings.HasPrefix(r.Snapshot,prefix+"-"){return nil,invalid}
+   if !snapshotName.MatchString(r.Snapshot){return nil,invalid}
    path:=filepath.Join(location(r.Snapshot),r.Snapshot)
    if st,e:=os.Lstat(path);e!=nil||!st.Mode().IsRegular(){return nil,invalid}
    oldKey:=key
@@ -102,7 +96,7 @@ func(l *Library) backups(t string,r Request)([]string,error){
    if oldKey==""&&strings.HasPrefix(r.Snapshot,"store-"){return nil,invalid}
    src,e:=open(path,oldKey);if e!=nil{return nil,e};defer src.Close()
    if _,e=snapshot(db,dir,prefix,key);e!=nil{return nil,e}
-   l.stopHarvest(db,0,"");if db==l.public||l.book!=nil{l.bridge=pairing{}}
+   l.stopHarvest(db,0,"");l.bridge=pairing{}
    if e=copyLibrary(src,db);e!=nil{return nil,e}
    if t!=""{for token:=range l.sessions{l.lock(token)}}
    return []string{},nil
@@ -111,7 +105,6 @@ func(l *Library) backups(t string,r Request)([]string,error){
  }
  out:=[]string{}
  for _,p:=range []string{"public","store"}{
-  if l.book==nil&&p!=prefix{continue}
   list,e:=os.ReadDir(location(p+"-"));if e!=nil&&!os.IsNotExist(e){return nil,e}
   for _,x:=range list{if x.Type().IsRegular()&&snapshotName.MatchString(x.Name())&&strings.HasPrefix(x.Name(),p+"-"){out=append(out,x.Name())}}
  }

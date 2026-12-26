@@ -1,0 +1,45 @@
+<div class="shade center" v-if="intake"><section class="editor intakePanel" role="dialog" aria-modal="true" aria-label="批量导入">
+<div class="line"><h3 class="grow">批量导入</h3><span class="chip">{{bookName}}</span><button v-if="protectedBook" @click="lock">{{currentBook.Encrypted?'锁定':'退出隐藏库'}}</button><button :disabled="importing" @click="closeIntake">完成</button></div>
+<div class="segments"><button v-for="s in ['网页与路径','文件夹索引','复制文件']" :aria-pressed="intakeTab===s" :disabled="importing" @click="intakeTab=s">{{s}}</button></div>
+<div class="intakeSource" v-if="intakeTab==='网页与路径'">
+<textarea v-model="pasted" autocomplete="off" placeholder="每行一条网页链接或 Windows 文件路径" rows="3" :disabled="importing"></textarea>
+<div class="line"><small class="grow">本地识别平台与编号，路径仅建立引用。</small><button @click="readLines" :disabled="importing||!pasted.trim()">添加到预览</button></div></div>
+<div class="intakeSource" v-else-if="intakeTab==='文件夹索引'">
+<label>本机文件夹路径<input placeholder="例如 D:&#92;收藏" autocomplete="off" v-model.trim="folderPath" :disabled="importing"></label>
+<div class="line"><small class="grow">包含下级文件夹，最多预览 5000 个文件。仅记录路径，不复制原件。</small><button @click="readFolder" :disabled="importing||!folderPath">扫描预览</button></div></div>
+<div class="intakeSource" v-else @dragover.prevent @drop.prevent="readFiles($event.dataTransfer.files)">
+<p>拖入或选择文件，每个文件建立一条收藏并复制为库内附件。</p>
+<input type="file" multiple aria-label="选择入库文件" :disabled="importing" @change="readFiles($event.target.files);$event.target.value=''">
+<p><small>图片最大 12 MiB，其他支持的文件最大 32 MiB。大文件可用文件夹索引。</small></p></div>
+<details class="extWidget localonly" v-if="connected.length&&intakeRows.length">
+<summary>插件建议 <small>{{connected.length}} 个可用</small></summary>
+<div class="line"><select aria-label="处理插件" class="grow" v-model="extChoice" :disabled="extBusy" @change="dropPreview">
+<option v-for="x in connected" :value="x.id">{{x.name}} · {{x.version}}</option></select>
+<button v-if="extBusy" type="button" @click="dropPreview">取消运行</button>
+<button v-else type="button" :disabled="saving||importing||intake&&!selectedIntake.length" @click="previewPlugin">{{intake?'预览所选条目':'运行预览'}}</button></div>
+<small v-if="chosenExtension">读取 {{describePermissions(chosenExtension)}} · {{chosenExtension.engine==='python'?'本机 Python，需信任脚本':'本地规则'}}{{intake?' · 每次最多 50 条':''}}</small>
+<div class="suggestions" v-if="extChanges.length">
+<label v-for="row in extChanges" class="extChange"><input type="checkbox" v-model="row.take">
+<div><b v-if="intake">{{row.item.Title}}</b>
+<span v-if="row.data.Title">标题 · {{row.data.Title}}</span>
+<span v-for="t in row.data.Tags">＋ 标签 · {{t}}</span>
+<span v-for="f in row.data.Fields">＋ {{f.Name}} · {{f.Value}} <small>{{f.Kind}}</small></span>
+<span v-for="l in row.data.Links">＋ {{l.Role}} · {{l.Title}} {{describeEdge(l)}}</span>
+</div></label></div>
+<p v-if="extStatus" role="status">{{extStatus}}</p>
+<div v-if="extChanges.length&&!extBusy" class="line"><button class="primary" type="button" :disabled="saving||importing||!extChanges.some(x=>x.take)" @click="acceptPreview">应用到草稿</button><button type="button" @click="dropPreview">放弃建议</button></div>
+</details>
+<div class="line"><b class="grow">预览 · {{intakeRows.length}} 条</b><button v-if="intakeRows.length" :disabled="importing" @click="pickIntake(true)">全选</button><button v-if="intakeRows.length" :disabled="importing" @click="pickIntake(false)">全不选</button><button v-if="intakeRows.length" class="plain" :disabled="importing" @click="clearIntake">清空</button></div>
+<p v-if="!intakeRows.length" class="ruleEmpty">先添加来源，再核对标题、标签和映射属性。</p>
+<div v-else class="intakeList">
+<div class="intakeRow" v-for="x in visibleIntake">
+<input type="checkbox" v-model="x.selected" :disabled="importing||x.done" :aria-label="'选择 '+x.Title">
+<div><div class="line"><input aria-label="导入标题" v-model.trim="x.Title" :disabled="importing||x.done"><input aria-label="导入标签" v-model.trim="x.Tags" :disabled="importing||x.done"></div>
+<details><summary>{{x.mode}} · {{x.Fields.length}} 个属性 <span v-if="x.status">{{x.status}}</span></summary>
+<small>{{x.source}}</small>
+<div class="line" v-for="f in x.Fields"><input aria-label="映射到属性" v-model.trim="f.Name" :disabled="importing||x.done||f.fixed"><span class="grow">{{f.Value}}</span></div>
+</details></div></div></div>
+<div class="line" v-if="intakeRows.length>30"><button :disabled="!intakePage" @click="intakePage--">上一页</button><span>{{intakePage+1}} / {{Math.ceil(intakeRows.length/30)}}</span><button :disabled="(intakePage+1)*30>=intakeRows.length" @click="intakePage++">下一页</button></div>
+<p class="intakeMsg" role="status">{{intakeMsg}}</p>
+<footer><small class="grow">已选 {{selectedIntake.length}} 条 · 同库重复来源自动跳过</small><button v-if="importing" @click="stopIntake=true">停止</button><button v-else class="primary" :disabled="extBusy||!selectedIntake.length" @click="runIntake">确认导入</button></footer>
+</section></div>

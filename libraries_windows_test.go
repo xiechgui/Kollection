@@ -50,8 +50,8 @@ func TestLibraryMatrix(t *testing.T){
   if hidden{shelfCall(t,s,bookRequest{Op:"open",ID:b.ID,Password:pw},409)}
   if encrypted{shelfCall(t,s,bookRequest{Op:"open",ID:b.ID,Reveal:true,Password:"wrong-password"},409)}
   token:=shelfOpen(t,s,b.ID,pw);sessions[name]=token
-  shelfAPI(t,s,token,Request{Op:"add",Item:Item{Title:"sample-"+name,Private:true}},204)
-  shelfAPI(t,s,token,Request{Op:"add",Item:Item{Title:"wrong"}},403)
+  shelfAPI(t,s,token,Request{Op:"add",Item:Item{Title:"sample-"+name}},204)
+  shelfAPI(t,s,"",Request{Op:"add",Item:Item{Title:"wrong"}},403)
   shelfAPI(t,s,token,Request{Op:"backup",Password:pw},200)
   data:=shelfAPI(t,s,token,Request{Op:"backups"},200)
   var backups []string

@@ -30,17 +30,17 @@ func TestExtensionFlow(t *testing.T){
  token,e:=l.unlock("sample-credential-14",true);if e!=nil{t.Fatal(e)};defer l.lock(token)
  x:=loadExtension("builtin-labels")
  if x.Problem!=""||x.Digest==""{t.Fatal(x.Problem)}
- enable:=Request{Public:true,Op:"extensionEnable",Replace:true,Provider:x.ID,Key:x.Digest}
- r:=Request{Public:true,Op:"extensionRun",Provider:x.ID,Key:x.Digest,Kind:"item.enrich",Item:Item{Title:"[音乐] 夜空"}}
- extCall(t,l,"",r,409)
- extCall(t,l,"",enable,200)
+ enable:=Request{Op:"extensionEnable",Replace:true,Provider:x.ID,Key:x.Digest}
+ r:=Request{Op:"extensionRun",Provider:x.ID,Key:x.Digest,Kind:"item.enrich",Item:Item{Title:"[音乐] 夜空"}}
+ extCall(t,l,"plain",r,409)
+ extCall(t,l,"plain",enable,200)
  var p Preview
- if json.Unmarshal(extCall(t,l,"",r,200),&p)!=nil||len(p.Tags)!=1||p.Tags[0]!="主题/音乐"||len(p.Fields)!=1{t.Fatal(p)}
+ if json.Unmarshal(extCall(t,l,"plain",r,200),&p)!=nil||len(p.Tags)!=1||p.Tags[0]!="主题/音乐"||len(p.Fields)!=1{t.Fatal(p)}
  var n int
  if l.public.QueryRow("SELECT count(*) FROM items").Scan(&n)!=nil||n!=0{t.Fatal("wrote before approval")}
- r.Public=false;r.Item.Private=true
+ 
  extCall(t,l,"",r,403);extCall(t,l,token,r,409)
- enable.Public=false;extCall(t,l,token,enable,200)
+ extCall(t,l,token,enable,200)
  r.Kind="import.inspect";extCall(t,l,token,r,200)
  other,e:=l.unlock("sample-credential-14",false);if e!=nil{t.Fatal(e)};defer l.lock(other)
  watching:=func(session string)context.Context{
@@ -49,7 +49,10 @@ func TestExtensionFlow(t *testing.T){
   l.extensionJobs[&extensionJob{session,x.ID,db,cancel}]=true
   return ctx
  }
- private,public:=watching(other),watching("")
+ private:=watching(other)
+ isolated,e:=newLibrary(t.TempDir());if e!=nil{t.Fatal(e)};defer isolated.public.Close()
+ public,cancel:=context.WithCancel(context.Background());defer cancel()
+ isolated.extensionJobs=map[*extensionJob]bool{&extensionJob{"plain",x.ID,isolated.public,cancel}:true}
  enable.Replace=false;extCall(t,l,token,enable,200);extCall(t,l,token,r,409)
  if private.Err()==nil||public.Err()!=nil{t.Fatal("revoke must stop only jobs in the same library")}
  current,another:=watching(token),watching(other)

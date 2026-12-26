@@ -21,15 +21,15 @@ func TestIsolation(t *testing.T){
  }
  var token string
  empty:=Item{}
- call("add","",Item{Title:"common"},204)
- json.Unmarshal([]byte(call("create","",empty,200)),&token)
- private:=Item{Title:marker,Private:true}
+ call("add","plain",Item{Title:"common"},204)
+ token,e=l.unlock("demo-only-for-tests",true);if e!=nil{t.Fatal(e)}
+ private:=Item{Title:marker}
  call("add","",private,403)
  call("add",token,private,204)
- if !strings.Contains(call("list",token,empty,200),marker)||strings.Contains(call("list","",empty,200),marker){t.Fatal("isolation")}
+ if !strings.Contains(call("list",token,empty,200),marker)||strings.Contains(call("list","plain",empty,200),marker){t.Fatal("isolation")}
  call("lock",token,empty,204)
  call("list",token,empty,403)
- json.Unmarshal([]byte(call("unlock","",empty,200)),&token)
+ token,e=l.unlock("demo-only-for-tests",false);if e!=nil{t.Fatal(e)}
  if !strings.Contains(call("list",token,empty,200),marker){t.Fatal("reopen")}
  s:=l.sessions[token];s.until=time.Now().Add(-time.Second);l.sessions[token]=s
  l.expire();call("list",token,empty,403)

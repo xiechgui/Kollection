@@ -1,0 +1,5 @@
+<section v-if="backupPanel"><h3>{{bookName}} · {{currentBook?.Encrypted?'加密备份':'本机备份'}}</h3><small>位置 {{dataDir||'当前库的 backups 目录'}} · 包含库内资料与封面，原视频须另行备份。</small>
+<div class="line"><input v-if="currentBook?.Encrypted" v-model="secret" type="password" autocomplete="off" placeholder="再次输入当前库密码"><button @click="backups('backup')">立即备份</button></div>
+<p v-if="currentBook?.Encrypted&&backupList.some(n=>n.startsWith('public-'))" class="error">发现历史明文备份。请将它们移到安全位置。</p>
+<div class="line" v-if="snapshot?.startsWith('store-')"><input v-model="backupKey" type="password" autocomplete="off" placeholder="原备份密码（与当前相同可留空）"></div>
+<div class="line"><select v-model="snapshot"><option v-for="n in backupList" :value="n">{{n.startsWith('public-')?'明文':'加密'}} · {{n}}</option></select><button :disabled="!snapshot" @click="backups('restore')">恢复选中备份</button></div><p>{{backupMsg}}</p></section>

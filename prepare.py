@@ -1,3 +1,5 @@
+import subprocess
+subprocess.run(["node", "ui/build.cjs"], check=True)
 """Use the official SQLCipher amalgamation in the vendored Go driver."""
 from pathlib import Path
 from shutil import copyfile

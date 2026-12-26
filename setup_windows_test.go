@@ -21,7 +21,7 @@ func TestBlankTemplateSetup(t *testing.T){
  s,e:=templateState(db,Request{Op:"templateState"})
  if e!=nil||!s.First||len(s.Enabled)+len(s.Custom)!=0{t.Fatal(s,e)}
  extCall(t,l,"",Request{Op:"templateState"},403)
- extCall(t,l,"",Request{Op:"setPreset",Public:true,Key:"unknown",Replace:true},409)
+ extCall(t,l,"plain",Request{Op:"setPreset",Key:"unknown",Replace:true},409)
  if _,e=templateState(db,Request{Op:"finishSetup"});e!=nil{t.Fatal(e)}
  db.Close()
  l,e=newLibrary(dir);if e!=nil{t.Fatal(e)}

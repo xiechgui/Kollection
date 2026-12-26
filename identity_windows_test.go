@@ -17,5 +17,5 @@ func TestWebIdentity(t *testing.T){
  if e=collect(l.public,false,Request{Focus:1},&out);e!=nil||len(out.Items)!=1||len(out.Items[0].External)!=2{t.Fatal(e)}
  if h,e:=lookupID(l.public,work);e!=nil||h.ID!=1{t.Fatal(h,e)}
  extCall(t,l,"",Request{Op:"lookupWeb",Value:"https://example.org/42"},403)
- extCall(t,l,"",Request{Op:"lookupWeb",Public:true,Provider:"sample",Kind:"work",Code:"42"},200)
+ extCall(t,l,"plain",Request{Op:"lookupWeb",Provider:"sample",Kind:"work",Code:"42"},200)
 }

@@ -2,7 +2,7 @@
 const {chromium}=require('playwright-core')
 const {readFileSync}=require('node:fs')
 const assert=require('node:assert/strict')
-const html=readFileSync('index.html','utf8').replaceAll('__VERSION__','v'+readFileSync('VERSION','utf8').trim())
+const html=require('./ui/build.cjs')().replaceAll('__VERSION__','v'+readFileSync('VERSION','utf8').trim())
 const mock=[
  ['雨后的京都 · 色彩练习','图片/插画 城市','收集雨后街道的色彩，作为下次绘画的参考。',[['来源链接','https://www.pixiv.net/artworks/123456'],['平台','Pixiv'],['画师','青川'],['系列','雨与街道']]],
  ['设计中的设计','书籍 设计/灵感','',[['作者','原研哉'],['出版社','山东人民出版社']]],
@@ -11,7 +11,7 @@ const mock=[
  ['第二章 · 沿海列车','写作 笔记','列车穿过隧道时，窗外的海面忽然亮了起来。',[]],
  ['Untitled '.repeat(45)+'word'.repeat(65),'摄影 旅行 设计 书籍 资料 参考 灵感','',[]]
 ].map(([Title,Tags,Note,pairs],i)=>({
- ID:i+1,Rev:1,Title,Tags,Note,Private:i===2,Fields:pairs.map(([Name,Value])=>({Name,Value,Kind:'文本'})),
+ ID:i+1,Rev:1,Title,Tags,Note,Fields:pairs.map(([Name,Value])=>({Name,Value,Kind:'文本'})),
  Videos:i===2?[{ID:1,Path:'X:\\Demo\\polar.mp4',Bytes:1280000000,Second:-1}]:[],Links:[],
  Profile:{Favorite:i===2,Rating:i===2?4:0,State:i===2?'在看':''}
 }))
@@ -44,7 +44,7 @@ const mock=[
   if(d.Op==='catalog')return route.fulfill({json:{Paths:['人物','作品','作品/电影','作品/小说','图片','图片/插画','文件','游戏','音乐'],Props:[{Path:'作品/电影',Name:'电影类型',Kind:'枚举',Choices:'科幻\n喜剧',Mode:'集合',Role:''}],Relations:[{Path:'作品/电影',Role:'出演',TargetTag:'人物',Multiple:true}]}})
   if(d.Op==='detail')return route.fulfill({json:{Entry:mock[2],Incoming:[],Aliases:[]}})
   if(d.Op!=='list')return route.fulfill({status:204})
-  const rows=empty?[]:mock.filter(i=>(!i.Private||req.headers()['x-session']==='fixture')&&i.Title.includes(d.Query)&&(!d.Tag||i.Tags.includes(d.Tag))&&(!d.Criteria.Favorite||i.Profile.Favorite))
+  const rows=empty?[]:mock.filter(i=>(i.ID!==3||req.headers()['x-session']==='fixture')&&i.Title.includes(d.Query)&&(!d.Tag||i.Tags.includes(d.Tag))&&(!d.Criteria.Favorite||i.Profile.Favorite))
   return route.fulfill({json:{Items:rows,Total:rows.length,Tags:empty?[]:['图片','图片/插画','书籍','视频','视频/网络','音乐','人物','写作','笔记','设计','设计/灵感'],Roots:empty?[]:['X'],Rules:empty?{}:{'每周精选':'{}'},Actors:[]}})
  })
  const capture=async name=>p.screenshot({path:'ui-check/'+name+'.png',animations:'disabled'})

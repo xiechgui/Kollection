@@ -23,6 +23,8 @@ func TestPrivateRoundTrip(t *testing.T){
  if e=os.WriteFile(path,[]byte("12345"),0600);e!=nil{t.Fatal(e)}
  if _,e=targetFile(db,1);e==nil{t.Fatal("changed video")}
  if _,e=db.Exec("INSERT INTO artwork VALUES(1,?)",[]byte(marker));e!=nil{t.Fatal(e)}
+ l.book=&Book{bookLabel:bookLabel{ID:"store"},file:filepath.Join(l.folder,"store.db"),Encrypted:true};l.book.paths()
+ delete(l.sessions,"plain")
  list,e:=l.backups(token,Request{Op:"backup",Password:key});if e!=nil||len(list)!=1{t.Fatal(e)}
  raw,e:=os.ReadFile(filepath.Join(l.folder,"backups",list[0]));if e!=nil||bytes.Contains(raw,[]byte(marker)){t.Fatal("backup leak")}
  if _,e=db.Exec("UPDATE items SET note='changed'");e!=nil{t.Fatal(e)}

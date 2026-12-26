@@ -1,11 +1,9 @@
 package main
 
 import (
- "crypto/rand"
  "context"
  "database/sql"
  _ "embed"
- "encoding/hex"
  "encoding/json"
  "errors"
  "fmt"
@@ -18,7 +16,7 @@ import (
  "strings"
 )
 
-//go:embed index.html
+//go:embed ui.generated.html
 var page string
 //go:embed vue.global.prod.js
 var vue string
@@ -30,7 +28,7 @@ type Library struct{
  book *Book
  bridge pairing
  running *flight
- privateFirst bool
+ sessionFirst bool
  sync.Mutex
  cancel context.CancelFunc
  selections map[string][]Selection
@@ -60,7 +58,6 @@ type Item struct{
  Related int64
  PictureBytes int64
  HasCover bool
- Private bool
 }
 type Request struct{
  View *TagView
@@ -68,9 +65,7 @@ type Request struct{
  Rule Rule
  Template *Blueprint
  Files []Asset
- Public bool // explicit public scope for reads, navigation and preferences
  Bin bool
- PrivateOnly bool
  Image []byte
  Sort int
  Asc bool
@@ -102,12 +97,6 @@ func schema(db *sql.DB) error{
  INSERT INTO idx(rowid,title,tags,note) VALUES(new.id,new.title,new.tags,new.note); END;`)
  if err!=nil{return err};if err=upgrade(db);err!=nil{return err};_,err=db.Exec(mediaDDL+"\n"+extensionDDL+";"+harvestDDL+";"+templateChoiceDDL+";"+draftDDL);if err!=nil{return err};return setupWeb(db)
 }
-func newLibrary(folder string)(*Library,error){
- db,e:=open(filepath.Join(folder,"public.db"),"")
- if e!=nil{return nil,e}
- if e=schema(db);e!=nil{db.Close();return nil,e}
- return &Library{folder:folder,public:db,sessions:map[string]Session{}},nil
-}
 func(l *Library) lock(token string){
  if j:=l.running;j!=nil&&j.token==token&&token!=""{l.stopHarvest(j.db,j.id,"")}
  for j:=range l.extensionJobs{if j.token==token&&token!=""{j.cancel()}}
@@ -119,26 +108,6 @@ func(l *Library) lock(token string){
 func(l *Library) expire(){
  l.Lock();defer l.Unlock()
  for k,s:=range l.sessions{if !time.Now().Before(s.until){l.lock(k)}}
-}
-func(l *Library) unlock(password string,create bool)(string,error){
- if len([]rune(password))<12{return "",errors.New("short")}
- path:=filepath.Join(l.folder,"store.db")
- if create{
-  f,e:=os.OpenFile(path,os.O_CREATE|os.O_EXCL|os.O_WRONLY,0600)
-  if e!=nil{return "",e};f.Close()
- }else if st,e:=os.Stat(path);e!=nil||st.Size()==0{return "",errors.New("unavailable")}
- db,e:=open(path,password)
- if e!=nil{return "",e}
- var v string
- if db.QueryRow("PRAGMA cipher_version").Scan(&v)!=nil||!strings.HasPrefix(v,"4.22."){db.Close();return "",errors.New("cipher")}
- if !create{var n int;e=db.QueryRow("SELECT count(*) FROM items").Scan(&n)};if e==nil{e=schema(db)}
- if e!=nil{db.Close();return "",e}
- if l.worker==""&&l.cancel==nil{reconnect(db)}
- var b [32]byte
- if _,e=rand.Read(b[:]);e!=nil{db.Close();return "",e}
- token:=hex.EncodeToString(b[:])
- l.sessions[token]=Session{false,db,time.Now().Add(idle)}
- return token,nil
 }
 func(l *Library) api(w http.ResponseWriter,r *http.Request){
  var req Request
@@ -156,32 +125,20 @@ func(l *Library) api(w http.ResponseWriter,r *http.Request){
  if ok&&!time.Now().Before(s.until){l.lock(t);ok=false}
  fail:=func(){w.WriteHeader(403)}
  if req.Op=="lock"{l.lock(t);w.WriteHeader(204);return}
- if l.book!=nil{
-  // Every managed library requires a scoped session, including unencrypted ones.
-  if !ok||req.Op=="unlock"||req.Op=="create"||req.Public&&req.Op!="pairing"{fail();return}
-  switch req.Op{case "add","edit","discard","recover":if !req.Item.Private{fail();return}}
-  if req.Op=="pairing"&&(l.public==nil||l.book.ID!="public"){fail();return}
- }
- if req.Op=="unlock"||req.Op=="create"{
-  token,e:=l.unlock(req.Password,req.Op=="create")
-  if e!=nil{fail();return}
-  if r.TLS!=nil{remote:=l.sessions[token];remote.lan=true;l.sessions[token]=remote}
-  l.lock(t);json.NewEncoder(w).Encode(token);return
- }
- if t!=""&&!ok{fail();return}
+ if !ok{fail();return}
+ if req.Op=="pairing"&&(l.public==nil||l.book.ID!="public"){fail();return}
  if ok&&req.Op!="jobStatus"{
   s.until=time.Now().Add(idle)
   if l.book!=nil&&!l.book.Encrypted&&!l.book.Hidden{s.until=time.Now().Add(24*time.Hour)}
   l.sessions[t]=s
  }
  if req.Op=="discard"||req.Op=="recover"{
-  db:=l.public
-  if req.Item.Private{if !ok{fail();return};db=s.db}
+  db:=s.db
   if e:=recycle(db,req.Item,req.Op=="discard");e!=nil{w.WriteHeader(409);return}
   w.WriteHeader(204);return
  }
  if req.Op=="saveRule"||req.Op=="removeRule"{
-  db:=l.public;if ok{db=s.db}
+  db:=s.db
   name:=strings.TrimSpace(req.Key);if name==""||len(name)>200{fail();return}
   var err error
   if req.Op=="saveRule"{
@@ -197,9 +154,8 @@ func(l *Library) api(w http.ResponseWriter,r *http.Request){
   pic,e:=thumbnail(req.Image);if e!=nil{fail();return}
   if _,e=s.db.Exec("INSERT OR REPLACE INTO artwork VALUES(?,?)",req.Focus,pic);e!=nil{fail();return};w.WriteHeader(204);return
  }
- // An omitted scope always means private, even when an ID also exists in public.
- var scoped *sql.DB
- if req.Public{scoped=l.public}else if ok{scoped=s.db}
+ // The session supplies the only database for this request.
+ scoped:=s.db
  switch req.Op{
  case "keepAlive":
   if scoped==nil{fail();return};w.WriteHeader(204);return
@@ -215,14 +171,14 @@ func(l *Library) api(w http.ResponseWriter,r *http.Request){
   l.Unlock()
   preview,e:=listReferences(r.Context(),req.Root)
   l.Lock()
-  if !req.Public{
+  {
    current,active:=l.sessions[t]
    if !active||current.db!=scoped||!time.Now().Before(current.until){fail();return}
   }
   if e!=nil{w.WriteHeader(409);return}
   json.NewEncoder(w).Encode(preview);return
  case "pairing":
-  if r.TLS!=nil||!req.Public{fail();return};l.pairingAPI(w,req);return
+  if r.TLS!=nil{fail();return};l.pairingAPI(w,req);return
  case "flows":
   if scoped==nil||r.TLS!=nil{fail();return}
   result,e:=l.flows(scoped,req);if e!=nil{w.WriteHeader(409);return};json.NewEncoder(w).Encode(result);return
@@ -234,7 +190,7 @@ func(l *Library) api(w http.ResponseWriter,r *http.Request){
   }
   hit,e:=findWeb(scoped,req.Value);if e!=nil{w.WriteHeader(400);return};json.NewEncoder(w).Encode(hit);return
  case "importOne":
-  if scoped==nil||req.Item.Private==req.Public{fail();return}
+  if scoped==nil{fail();return}
   dup,e:=importOne(scoped,req);if e!=nil{w.WriteHeader(409);return}
   json.NewEncoder(w).Encode(map[string]bool{"Duplicate":dup});return
  case "saveView":
@@ -265,7 +221,7 @@ func(l *Library) api(w http.ResponseWriter,r *http.Request){
   if r.TLS!=nil||scoped==nil{fail();return}
   state,e:=templateState(scoped,req)
   if e!=nil{w.WriteHeader(409);return}
-  if req.Public||l.book!=nil{state.DataDir=l.folder;if l.book!=nil{state.DataDir=filepath.Dir(l.book.file);state.BackupDir=l.book.backups}}
+  state.DataDir=filepath.Dir(l.book.file);state.BackupDir=l.book.backups
   json.NewEncoder(w).Encode(state);return
  }
  if req.Op=="templates"||req.Op=="saveTemplate"||req.Op=="removeTemplate"{
@@ -280,7 +236,7 @@ func(l *Library) api(w http.ResponseWriter,r *http.Request){
   if e!=nil{fail();return}
   json.NewEncoder(w).Encode(list);return
  }
- if req.Op=="picture"||req.Op=="cover"&&req.Public{
+ if req.Op=="picture"{
   if scoped==nil{fail();return}
   if e:=sendPicture(w,scoped,req);e!=nil{w.WriteHeader(404)}
   return
@@ -328,7 +284,7 @@ func(l *Library) api(w http.ResponseWriter,r *http.Request){
  if req.Op=="detail"{
   if scoped==nil||req.Focus<1{fail();return}
   out:=Result{}
-  if e:=collect(scoped,!req.Public,Request{Focus:req.Focus},&out);e!=nil||len(out.Items)!=1{fail();return}
+  if e:=collect(scoped,true,Request{Focus:req.Focus},&out);e!=nil||len(out.Items)!=1{fail();return}
   var aliases []string
   ar,e:=scoped.Query("SELECT name FROM aliases WHERE item=? ORDER BY name",req.Focus);if e!=nil{fail();return}
   for ar.Next(){var name string;if ar.Scan(&name)==nil{aliases=append(aliases,name)}};ar.Close()
@@ -344,19 +300,17 @@ func(l *Library) api(w http.ResponseWriter,r *http.Request){
  if req.Op=="scan"{if !ok{fail();return};summary,e:=l.scan(t,req.Root);if e!=nil{w.WriteHeader(409);return};json.NewEncoder(w).Encode(summary);return}
  if req.Op=="add"||req.Op=="edit"{
   i:=req.Item
-  db:=l.public
-  if i.Private{if !ok{fail();return};db=s.db}
+  db:=s.db
   if (req.Op=="edit")!=(i.ID>0)||i.ID<0{fail();return}
   if err:=saveBundle(db,i,req.Image,req.Files);err!=nil{w.WriteHeader(409);return}
   w.WriteHeader(204);return
  }
  if req.Op!="list"||req.Offset<0{fail();return}
  out:=Result{Items:[]Item{},Tags:[]string{},Rules:map[string]string{}}
- rulesDB:=l.public;if ok{rulesDB=s.db}
+ rulesDB:=s.db
  ruleRows,err:=rulesDB.Query("SELECT name,rule FROM smart");if err!=nil{fail();return}
  for ruleRows.Next(){var k,v string;if ruleRows.Scan(&k,&v)==nil{out.Rules[k]=v}};ruleRows.Close()
- if ok{if collect(s.db,true,req,&out)!=nil{fail();return}}
- if l.book==nil&&!req.PrivateOnly&&req.Actor==0&&!req.Wall{if collect(l.public,false,req,&out)!=nil{fail();return}}
+ if collect(scoped,true,req,&out)!=nil{fail();return}
  json.NewEncoder(w).Encode(out)
 }
 // Resolve portable storage from the executable, never the shortcut's working directory.

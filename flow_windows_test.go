@@ -24,7 +24,7 @@ func TestBridgePublicOnly(t *testing.T){
   if w.Code!=status{t.Fatalf("capture status %d expected %d",w.Code,status)}
   var out map[string]any;json.Unmarshal(w.Body.Bytes(),&out);return out
  }
- extCall(t,l,"",Request{Op:"pairing",Public:true,Kind:"start"},200)
+ extCall(t,l,"plain",Request{Op:"pairing",Kind:"start"},200)
  data:=`{"Op":"pair","Code":"`+l.bridge.code+`"}`
  origin:="moz-extension://sample"
  send("https://example.org","",data,403)
@@ -33,7 +33,7 @@ func TestBridgePublicOnly(t *testing.T){
  body:=`{"Op":"save","Title":"sample","URL":"https://example.org/demo"}`
  send("chrome-extension://other",token,body,403)
  if send(origin,token,body,200)["saved"]!=true||send(origin,token,body,200)["exists"]!=true{t.Fatal("duplicate")}
- extCall(t,l,"",Request{Op:"pairing",Public:true,Kind:"off"},200)
+ extCall(t,l,"plain",Request{Op:"pairing",Kind:"off"},200)
  send(origin,token,body,403)
  for _,raw:=range []string{"127.0.0.1","::1","169.254.169.254","::ffff:192.168.1.1","100.64.1.1","fc00::1"}{
   if safePublic(netip.MustParseAddr(raw)){t.Fatal(raw)}
@@ -49,13 +49,13 @@ func TestFlowRoundTrip(t *testing.T){
  }
  x:=loadExtension("sample-series");if x.Problem!=""{t.Fatal(x.Problem)}
  l,e:=newLibrary(t.TempDir());if e!=nil{t.Fatal(e)};defer l.public.Close()
- r:=Request{Op:"extensionEnable",Provider:x.ID,Public:true,Key:x.Digest,Replace:true}
- extCall(t,l,"",r,200)
- r.Op="flows";r.Kind="listen";extCall(t,l,"",r,200)
+ r:=Request{Op:"extensionEnable",Provider:x.ID,Key:x.Digest,Replace:true}
+ extCall(t,l,"plain",r,200)
+ r.Op="flows";r.Kind="listen";extCall(t,l,"plain",r,200)
  if e=save(l.public,Item{Title:"demo",Tags:"系列"});e!=nil{t.Fatal(e)}
- r.Kind="pause";r.Focus=1;extCall(t,l,"",r,200)
+ r.Kind="pause";r.Focus=1;extCall(t,l,"plain",r,200)
  l.pollHarvest();if l.running!=nil{t.Fatal("pause")}
- r.Kind="resume";extCall(t,l,"",r,200)
+ r.Kind="resume";extCall(t,l,"plain",r,200)
  drain:=func(){
   limit:=time.Now().Add(20*time.Second)
   for time.Now().Before(limit){
@@ -77,7 +77,7 @@ func TestFlowRoundTrip(t *testing.T){
  }
  var links int
  if e=l.public.QueryRow("SELECT count(*) FROM fields WHERE name='来源链接'").Scan(&links);e!=nil||links!=0{t.Fatal("site-independent sample",links,e)}
- r.Kind="run";r.Item.Rev=2;extCall(t,l,"",r,200);drain()
+ r.Kind="run";r.Item.Rev=2;extCall(t,l,"plain",r,200);drain()
  var n int
  if l.public.QueryRow("SELECT count(*) FROM items").Scan(&n)!=nil||n!=3{t.Fatal("not idempotent",n)}
  x.Permissions=[]string{"items.read"}

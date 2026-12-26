@@ -26,26 +26,26 @@ func TestGeneralCollection(t *testing.T){
  }
  pic,err:=base64.StdEncoding.DecodeString("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=")
  if err!=nil{t.Fatal(err)}
- call(Request{Op:"add",Item:Item{Title:"Example Artist",Tags:"人物/画师"}},"",204)
- call(Request{Op:"add",Item:Item{Title:"Example Secret",Private:true,Tags:"人物/画师"},Image:pic},token,204)
- call(Request{Op:"add",Item:Item{Title:"Example Work",Tags:"图片/插画",Fields:[]Field{{"平台","文本","Demo"},{"系列","文本","Sample"}},Links:[]Link{{Role:"画师",Target:1}}},Image:pic},"",204)
- call(Request{Op:"add",Item:Item{Title:"Bad"},Image:[]byte("not a picture")},"",409)
- call(Request{Op:"add",Item:Item{Title:"Draft",Tags:"写作",Note:strings.Repeat("文",26000)}},"",204)
+ call(Request{Op:"add",Item:Item{Title:"Example Artist",Tags:"人物/画师"}},"plain",204)
+ call(Request{Op:"add",Item:Item{Title:"Example Secret",Tags:"人物/画师"},Image:pic},token,204)
+ call(Request{Op:"add",Item:Item{Title:"Example Work",Tags:"图片/插画",Fields:[]Field{{"平台","文本","Demo"},{"系列","文本","Sample"}},Links:[]Link{{Role:"画师",Target:1}}},Image:pic},"plain",204)
+ call(Request{Op:"add",Item:Item{Title:"Bad"},Image:[]byte("not a picture")},"plain",409)
+ call(Request{Op:"add",Item:Item{Title:"Draft",Tags:"写作",Note:strings.Repeat("文",26000)}},"plain",204)
  call(Request{Op:"picture",Focus:1},"",403)
- call(Request{Op:"picture",Public:true,Focus:1},token,404)
- if !bytes.Equal(call(Request{Op:"picture",Focus:1},token,200),pic)||!bytes.Equal(call(Request{Op:"picture",Public:true,Focus:2},"",200),pic){t.Fatal("lost original")}
- call(Request{Op:"cover",Item:Item{ID:2},Public:true},"",200)
+ call(Request{Op:"picture",Focus:1},"plain",404)
+ if !bytes.Equal(call(Request{Op:"picture",Focus:1},token,200),pic)||!bytes.Equal(call(Request{Op:"picture",Focus:2},"plain",200),pic){t.Fatal("lost original")}
+ call(Request{Op:"cover",Item:Item{ID:2}},"plain",200)
  call(Request{Op:"targets",Query:"Example"},"",403)
- if b:=string(call(Request{Op:"targets",Public:true,Query:"Example",Focus:2},token,200));strings.Contains(b,"Secret")||strings.Contains(b,"Work")||!strings.Contains(b,"Artist"){t.Fatal("target scope")}
+ if b:=string(call(Request{Op:"targets",Query:"Example",Focus:2},"plain",200));strings.Contains(b,"Secret")||strings.Contains(b,"Work")||!strings.Contains(b,"Artist"){t.Fatal("target scope")}
  call(Request{Op:"detail",Focus:1},"",403)
- if b:=string(call(Request{Op:"detail",Public:true,Focus:1},token,200));strings.Contains(b,"Secret")||!strings.Contains(b,"Example Work"){t.Fatal("incoming links")}
+ if b:=string(call(Request{Op:"detail",Focus:1},"plain",200));strings.Contains(b,"Secret")||!strings.Contains(b,"Example Work"){t.Fatal("incoming links")}
  var found Result
- json.Unmarshal(call(Request{Op:"list",Criteria:Criteria{Role:"画师",FieldName:"平台",FieldValue:"dem"}},"",200),&found)
+ json.Unmarshal(call(Request{Op:"list",Criteria:Criteria{Role:"画师",FieldName:"平台",FieldValue:"dem"}},"plain",200),&found)
  if found.Total!=1||found.Items[0].PictureBytes!=int64(len(pic))||!found.Items[0].HasCover{t.Fatal("archive or filters")}
  var wrong Result
- json.Unmarshal(call(Request{Op:"list",Criteria:Criteria{FieldName:"平台",FieldValue:"Sample"}},"",200),&wrong)
+ json.Unmarshal(call(Request{Op:"list",Criteria:Criteria{FieldName:"平台",FieldValue:"Sample"}},"plain",200),&wrong)
  if wrong.Total!=0{t.Fatal("cross-field matches")}
- call(Request{Op:"personal",Public:true,Focus:1,Item:Item{Profile:Personal{Favorite:true}}},"",204)
+ call(Request{Op:"personal",Focus:1,Item:Item{Profile:Personal{Favorite:true}}},"plain",204)
  clone,err:=newLibrary(t.TempDir());if err!=nil{t.Fatal(err)};defer clone.public.Close()
  if err=copyLibrary(l.public,clone.public);err!=nil{t.Fatal(err)}
  var raw []byte

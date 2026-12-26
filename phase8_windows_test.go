@@ -16,7 +16,9 @@ func TestLANAndTrash(t *testing.T){
   return w.Body.String()
  }
  call("list","wrong","",401);call("list",pass,local,403);call("scan",pass,"",403)
- var mobile string;json.Unmarshal([]byte(call("unlock",pass,"",200)),&mobile)
+ mobile,e:=l.unlock("secret-demo-vault",false);if e!=nil{t.Fatal(e)}
+ session:=l.sessions[mobile];session.lan=true;l.sessions[mobile]=session
+ call("list",pass,"plain",403)
  if mobile==""||mobile==local{t.Fatal("session separation")}
  call("list",pass,mobile,200);call("edit",pass,mobile,403);call("lock",pass,mobile,204)
  if _,ok:=l.sessions[local];!ok{t.Fatal("local logout")}

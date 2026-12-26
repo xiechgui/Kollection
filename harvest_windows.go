@@ -142,7 +142,7 @@ func harvestList(db *sql.DB)([]HarvestLine,error){
  return result,rows.Err()
 }
 func(l *Library) stopHarvest(db *sql.DB,id int64,plugin string){
- if j:=l.running;j!=nil&&(l.book!=nil||(j.db==l.public)==(db==l.public))&&(id==0||j.id==id)&&(plugin==""||j.plugin==plugin){
+ if j:=l.running;j!=nil&&(id==0||j.id==id)&&(plugin==""||j.plugin==plugin){
   j.cancel();l.running=nil
   j.db.Exec("UPDATE harvest SET state='已暂停' WHERE id=?",j.id)
  }
@@ -150,11 +150,11 @@ func(l *Library) stopHarvest(db *sql.DB,id int64,plugin string){
 func(l *Library) pollHarvest(){
  l.Lock();defer l.Unlock()
  if l.running!=nil{return}
- if l.privateFirst&&l.startPrivate(){l.privateFirst=false;return}
- if l.public!=nil&&l.startHarvest(l.public,""){l.privateFirst=true;return}
- l.startPrivate()
+ if l.sessionFirst&&l.startSessionJob(){l.sessionFirst=false;return}
+ if l.public!=nil&&l.startHarvest(l.public,""){l.sessionFirst=true;return}
+ l.startSessionJob()
 }
-func(l *Library) startPrivate()bool{
+func(l *Library) startSessionJob()bool{
  for token,s:=range l.sessions{if !s.lan&&time.Now().Before(s.until){return l.startHarvest(s.db,token)}}
  return false
 }
@@ -239,7 +239,7 @@ func (l *Library) flows(db *sql.DB,r Request)(map[string]any,error){
   if r.Focus<1{return nil,invalid}
   state:=map[string]string{"pause":"已暂停","resume":"待执行","cancel":"已取消"}[r.Kind]
   id:=r.Focus
-  if j:=l.running;j!=nil&&(l.book!=nil||(j.db==l.public)==(db==l.public)){
+  if j:=l.running;j!=nil{
    var batch int64
    if db.QueryRow("SELECT batch FROM harvest WHERE id=?",j.id).Scan(&batch)==nil&&(j.id==id||batch==id){l.stopHarvest(db,j.id,"")}
   }
@@ -250,7 +250,7 @@ func (l *Library) flows(db *sql.DB,r Request)(map[string]any,error){
  default:return nil,invalid
  }
  data,e:=harvestList(db);if e!=nil{return nil,e}
- if j:=l.running;j!=nil&&(l.book!=nil||(j.db==l.public)==(db==l.public)){
+ if j:=l.running;j!=nil{
   for n:=range data{if data[n].ID==j.id{data[n].State="执行中"}}
  }
  rows,e:=db.Query("SELECT plugin FROM listeners");if e!=nil{return nil,e};defer rows.Close()

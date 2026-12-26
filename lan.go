@@ -35,7 +35,7 @@ func serveLAN(handler http.Handler){
 }
 func readOnly(r Request)bool{
  switch r.Op{
- case "list","detail","cover","picture","asset","stats","lock","unlock":return true
+ case "list","detail","cover","picture","asset","stats","lock":return true
  case "frame":return r.Kind=="read"
  }
  return false

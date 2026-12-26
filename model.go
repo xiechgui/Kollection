@@ -124,8 +124,8 @@ func commitBundle(db *sql.DB,i Item,raw []byte,files []Asset,notify bool)error{
  if created&&notify{if e=createdEvents(tx,i);e!=nil{return e}}
  return tx.Commit()
 }
-func collect(db *sql.DB,private bool,r Request,out *Result)error{
- if private{
+func collect(db *sql.DB,includeMedia bool,r Request,out *Result)error{
+ if includeMedia{
   actors,e:=db.Query("SELECT t.id,t.title,count(DISTINCT l.item) FROM links l JOIN items t ON t.id=l.target WHERE l.role='演员' AND l.item NOT IN(SELECT item FROM trash) AND t.id NOT IN(SELECT item FROM trash) GROUP BY t.id ORDER BY 3 DESC,t.title");if e!=nil{return e}
   for actors.Next(){var a Actor;if e=actors.Scan(&a.ID,&a.Name,&a.Count);e!=nil{actors.Close();return e};out.Actors=append(out.Actors,a)}
   actors.Close();if e=actors.Err();e!=nil{return e}
@@ -208,7 +208,7 @@ func collect(db *sql.DB,private bool,r Request,out *Result)error{
  (SELECT json_group_array(json_object('ID',edge_id,'Role',role,'Target',target,'Title',title,'Fields',json((SELECT json_group_array(json_object('Name',name,'Kind',kind,'Value',value)) FROM edge_values WHERE edge=edge_id)))) FROM (SELECT l.id AS edge_id,l.role,l.target,t.title FROM links l JOIN items t ON t.id=l.target WHERE l.item=i.id ORDER BY l.rowid))`+filter+" ORDER BY "+order+",i.id DESC LIMIT ? OFFSET ?",append(args,30-len(out.Items),offset)...)
  if e!=nil{return e};defer rows.Close()
  for rows.Next(){
-  i:=Item{Private:private};var a,b,v,hist,display,assets string
+  i:=Item{};var a,b,v,hist,display,assets string
   var derived,prefs,external string
   if e=rows.Scan(&i.ID,&i.Rev,&i.Title,&i.Tags,&i.Note,&prefs,&i.Storage,&display,&assets,&i.Profile.Rating,&i.Profile.State,&i.Profile.Favorite,&hist,&i.HasCover,&i.PictureBytes,&v,&external,&a,&derived,&b);e!=nil{return e}
   if json.Unmarshal([]byte(external),&i.External)!=nil||json.Unmarshal([]byte(prefs),&i.View)!=nil||json.Unmarshal([]byte(derived),&i.Derived)!=nil||json.Unmarshal([]byte(assets),&i.Assets)!=nil||json.Unmarshal([]byte(display),&i.Display)!=nil||json.Unmarshal([]byte(hist),&i.Profile.History)!=nil||json.Unmarshal([]byte(v),&i.Videos)!=nil||json.Unmarshal([]byte(a),&i.Fields)!=nil||json.Unmarshal([]byte(b),&i.Links)!=nil{return invalid}

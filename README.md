@@ -25,6 +25,12 @@
 - 启动时自动打开可见且未加密的默认库，否则显示选库界面。Alt+K 或 Ctrl+Shift+L 在普通库中打开含隐藏库的本机列表，在隐藏或加密库中退出当前库。隐藏或加密库闲置约 10 分钟自动退出。
 - 首次启动仅创建普通库 `public.db`。沿用 v0.16 的 data 时会登记已有的 `store.db` 为隐藏加密库，继续使用原密码。新增库位于 `data/libraries/<ID>/library.db`。请整体保存 data，包括清单。浏览器助手只支持可见且未加密的默认库。远程仅可打开可见库进行只读浏览。
 
+## 组件与会话（v0.19）
+
+每个页面会话只对应一个库，条目不再有公私标记。调用 /api 需要先通过 /libraries 打开目标库并提供 X-Session。浏览器助手仍单独配对。
+
+前端源文件位于 ui 目录。先 npm install，再用 npm run build 编译 TypeScript 客户端和离线页面。prepare.py 也会自动调用此步骤。布局测试和可执行文件共用同一组 Vue 组件和构建入口，无需运行时 Node.js。
+
 ## 源码与开发
 
 Go 模块、前端和测试都位于仓库根目录。[Windows 构建流程](https://github.com/xiechgui/Kollection/blob/main/.github/workflows/go-probe.yml) 负责生成 SQLCipher 源码、准备离线 Vue 前端、运行 Go 与浏览器测试、打包和校验版本。向 main 推送、提交到 main 的拉取请求以及手动运行都会触发该流程。

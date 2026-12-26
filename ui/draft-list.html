@@ -1,0 +1,1 @@
+<section v-if="draftList.length&&!remote" class="line"><b>未完成的草稿</b><select v-model="draftID" class="grow" aria-label="选择草稿"><option v-for="d in draftList" :value="d.ID">{{d.Title||'未命名'}} · {{new Date(d.Stamp).toLocaleString()}}</option></select><button @click="recoverDraft">继续编辑</button><button @click="removeDraft">删除草稿</button></section>
