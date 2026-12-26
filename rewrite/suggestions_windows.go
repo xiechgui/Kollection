@@ -91,6 +91,8 @@ func(l *Library) extensionAPI(w http.ResponseWriter,ctx context.Context,token st
  if !extensionID.MatchString(r.Provider){fail("bad_id");return}
  if r.Op=="extensionEnable"&&!r.Replace{
   if _,e:=db.Exec("DELETE FROM extension_grants WHERE id=?",r.Provider);e!=nil{fail("storage");return}
+  l.stopHarvest(db,0,r.Provider)
+  db.Exec("DELETE FROM listeners WHERE plugin=?",r.Provider)
   // Each unlocked session has a different handle to the same private store.
   for j:=range l.extensionJobs{if j.id==r.Provider&&(j.db==l.public)==(db==l.public){j.cancel()}}
   reply(extensions(db));return
@@ -101,7 +103,7 @@ func(l *Library) extensionAPI(w http.ResponseWriter,ctx context.Context,token st
   if _,e:=db.Exec("INSERT OR REPLACE INTO extension_grants VALUES(?,?)",x.ID,x.Digest);e!=nil{fail("storage");return}
   reply(extensions(db));return
  }
- if !granted(db,x)||r.Item.Private==r.Public{fail("not_enabled");return}
+ if x.API!=1||!granted(db,x)||r.Item.Private==r.Public{fail("not_enabled");return}
  in,e:=project(x.Manifest,r.Kind,r.Item,r.Value);if e!=nil{fail("bad_input");return}
  if len(l.extensionJobs)>=2{fail("busy");return}
  ms:=x.TimeoutMS;if ms==0{ms=5000}

@@ -31,6 +31,9 @@ const extensionDDL = `CREATE TABLE IF NOT EXISTS extension_grants(
  id TEXT PRIMARY KEY,digest TEXT NOT NULL)`
 
 type Manifest struct {
+ Permissions []string `json:"permissions,omitempty"`
+ Menu string `json:"menu,omitempty"`
+ MatchTag string `json:"matchTag,omitempty"`
  API int `json:"apiVersion"`
  ID string `json:"id"`
  Name string `json:"name"`
@@ -115,12 +118,20 @@ func extensionFile(name string,limit int64)([]byte,error){
 }
 
 func validManifest(m Manifest)bool{
- if m.Read==nil||m.API!=1||!extensionID.MatchString(m.ID)||!extensionVersion.MatchString(m.Version)||len(m.Version)>64||
+ if m.API==2{
+  if m.Engine!="python"||len(m.Actions)!=1||m.Actions[0]!="collection.run"||len(m.Permissions)==0||len(m.Menu)>120||m.MatchTag!=""&&!validPath(m.MatchTag){return false}
+  seen:=map[string]bool{}
+  for _,k:=range m.Permissions{
+   if seen[k]||!slices.Contains([]string{"items.read","items.create","items.update","relations.write","downloads.create","network.request","events.subscribe"},k){return false}
+   seen[k]=true
+  }
+ }else if m.API!=1||len(m.Permissions)!=0||m.Menu!=""||m.MatchTag!=""{return false}
+ if m.Read==nil||!extensionID.MatchString(m.ID)||!extensionVersion.MatchString(m.Version)||len(m.Version)>64||
   strings.TrimSpace(m.Name)==""||len(m.Name)>120||len(m.Description)>900||len(m.Actions)==0||len(m.Actions)>2||
   len(m.Read)>32||m.TimeoutMS<0||m.TimeoutMS>15000{return false}
  seen:=map[string]bool{}
  for _,a:=range m.Actions{
-  if seen[a]||(a!="item.enrich"&&a!="import.inspect"){return false}
+  if seen[a]||m.API==1&&(a!="item.enrich"&&a!="import.inspect"){return false}
   seen[a]=true
  }
  for _,k:=range m.Read{
@@ -198,7 +209,7 @@ func extensions(db *sql.DB)[]ExtensionInfo{
 
 // Never marshal Item directly. A plugin receives only its declared inputs.
 func project(m Manifest,action string,item Item,source string)(ExtensionRequest,error){
- in:=ExtensionRequest{1,action,map[string]any{}}
+ in:=ExtensionRequest{m.API,action,map[string]any{}}
  if !slices.Contains(m.Actions,action){return in,invalid}
  selected:=map[string][]string{}
  for _,key:=range m.Read{

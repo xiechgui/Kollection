@@ -65,6 +65,10 @@ func upgrade(db *sql.DB)error{
 }
 func save(db *sql.DB,i Item)error{return saveBundle(db,i,nil,nil)}
 func saveBundle(db *sql.DB,i Item,raw []byte,files []Asset)error{
+ return commitBundle(db,i,raw,files,true)
+}
+func commitBundle(db *sql.DB,i Item,raw []byte,files []Asset,notify bool)error{
+ created:=i.ID==0
  var preview []byte
  var mime string
  if len(raw)>0{
@@ -102,6 +106,7 @@ func saveBundle(db *sql.DB,i Item,raw []byte,files []Asset)error{
    if e=addWebID(tx,i.ID,f.Value,false);e!=nil{return e}
   }
  }
+ if e=attachIDs(tx,i.ID,i.External);e!=nil{return e}
  if len(i.Cast)>64{return invalid}
  for _,name:=range i.Cast{
   name=strings.TrimSpace(name);if name==""||len(name)>256{return invalid}
@@ -116,6 +121,7 @@ func saveBundle(db *sql.DB,i Item,raw []byte,files []Asset)error{
   if !found{i.Links=append(i.Links,Link{Role:"演员",Target:target})}
  }
  if e=writeLinks(tx,i,paths,old);e!=nil{return e}
+ if created&&notify{if e=createdEvents(tx,i);e!=nil{return e}}
  return tx.Commit()
 }
 func collect(db *sql.DB,private bool,r Request,out *Result)error{
@@ -196,15 +202,16 @@ func collect(db *sql.DB,private bool,r Request,out *Result)error{
  coalesce((SELECT CAST(value AS INTEGER) FROM fields WHERE item=i.id AND name='个人评分'),0),coalesce((SELECT value FROM fields WHERE item=i.id AND name='观看状态'),''),EXISTS(SELECT 1 FROM fields WHERE item=i.id AND name='星标' AND value='是'),
  (SELECT json_group_array(stamp) FROM (SELECT value AS stamp FROM fields WHERE item=i.id AND name='观看记录' ORDER BY rowid DESC LIMIT 50)),EXISTS(SELECT 1 FROM artwork WHERE item=i.id),coalesce((SELECT length(original) FROM pictures WHERE item=coalesce((SELECT source FROM file_nodes WHERE file=i.id AND kind='原图'),i.id)),0),
  (SELECT json_group_array(json_object('Second',coalesce((SELECT second FROM frames WHERE video=v.rowid AND stamp=v.mtime AND bytes=v.bytes),-1),'Label',coalesce((SELECT label FROM variants WHERE video=v.rowid),''),'ID',v.rowid,'Info',json(t.info),'Path',v.path,'Bytes',v.bytes,'Missing',json(CASE WHEN v.missing THEN 'true' ELSE 'false' END),'Offline',json(CASE WHEN r.offline THEN 'true' ELSE 'false' END))) FROM videos v JOIN roots r ON r.path=v.root LEFT JOIN technical t ON t.path=v.path AND t.bytes=v.bytes AND t.stamp=v.mtime WHERE v.item=i.id OR v.rowid=(SELECT source FROM file_nodes WHERE file=i.id AND kind='视频')),
+ (SELECT json_group_array(json_object('Site',site,'Kind',kind,'Key',code)) FROM web_ids WHERE item=i.id AND href=''),
  (SELECT json_group_array(json_object('Name',name,'Kind',kind,'Value',value)) FROM (SELECT * FROM fields WHERE item=i.id AND name<>'观看记录' ORDER BY rowid)),
  (SELECT json_group_array(json_object('Name',name,'Kind',kind,'Value',value)) FROM file_properties WHERE item=i.id),
  (SELECT json_group_array(json_object('ID',edge_id,'Role',role,'Target',target,'Title',title,'Fields',json((SELECT json_group_array(json_object('Name',name,'Kind',kind,'Value',value)) FROM edge_values WHERE edge=edge_id)))) FROM (SELECT l.id AS edge_id,l.role,l.target,t.title FROM links l JOIN items t ON t.id=l.target WHERE l.item=i.id ORDER BY l.rowid))`+filter+" ORDER BY "+order+",i.id DESC LIMIT ? OFFSET ?",append(args,30-len(out.Items),offset)...)
  if e!=nil{return e};defer rows.Close()
  for rows.Next(){
   i:=Item{Private:private};var a,b,v,hist,display,assets string
-  var derived,prefs string
-  if e=rows.Scan(&i.ID,&i.Rev,&i.Title,&i.Tags,&i.Note,&prefs,&i.Storage,&display,&assets,&i.Profile.Rating,&i.Profile.State,&i.Profile.Favorite,&hist,&i.HasCover,&i.PictureBytes,&v,&a,&derived,&b);e!=nil{return e}
-  if json.Unmarshal([]byte(prefs),&i.View)!=nil||json.Unmarshal([]byte(derived),&i.Derived)!=nil||json.Unmarshal([]byte(assets),&i.Assets)!=nil||json.Unmarshal([]byte(display),&i.Display)!=nil||json.Unmarshal([]byte(hist),&i.Profile.History)!=nil||json.Unmarshal([]byte(v),&i.Videos)!=nil||json.Unmarshal([]byte(a),&i.Fields)!=nil||json.Unmarshal([]byte(b),&i.Links)!=nil{return invalid}
+  var derived,prefs,external string
+  if e=rows.Scan(&i.ID,&i.Rev,&i.Title,&i.Tags,&i.Note,&prefs,&i.Storage,&display,&assets,&i.Profile.Rating,&i.Profile.State,&i.Profile.Favorite,&hist,&i.HasCover,&i.PictureBytes,&v,&external,&a,&derived,&b);e!=nil{return e}
+  if json.Unmarshal([]byte(external),&i.External)!=nil||json.Unmarshal([]byte(prefs),&i.View)!=nil||json.Unmarshal([]byte(derived),&i.Derived)!=nil||json.Unmarshal([]byte(assets),&i.Assets)!=nil||json.Unmarshal([]byte(display),&i.Display)!=nil||json.Unmarshal([]byte(hist),&i.Profile.History)!=nil||json.Unmarshal([]byte(v),&i.Videos)!=nil||json.Unmarshal([]byte(a),&i.Fields)!=nil||json.Unmarshal([]byte(b),&i.Links)!=nil{return invalid}
   out.Items=append(out.Items,i)
  }
  return rows.Err()

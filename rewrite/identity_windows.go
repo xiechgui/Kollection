@@ -20,42 +20,24 @@ CREATE TRIGGER IF NOT EXISTS remove_item_ids AFTER DELETE ON items
 func webID(raw string)(WebID,error){
  u,e:=url.Parse(raw)
  if e!=nil||u.Hostname()==""||u.User!=nil||(u.Scheme!="https"&&u.Scheme!="http")||len(raw)>8192||strings.ContainsAny(raw," \t\r\n\\"){return WebID{},invalid}
- h:=strings.ToLower(u.Hostname())
  u.Host=strings.ToLower(u.Host)
  if u.Scheme=="https"&&u.Port()=="443"||u.Scheme=="http"&&u.Port()=="80"{u.Host=strings.TrimSuffix(u.Host,":"+u.Port())}
  if u.Path==""{u.Path="/"}
  fallback:=WebID{"url","page",u.String()}
- if u.Host!=h{return fallback,nil}
- domain:=func(s string)bool{return h==s||strings.HasSuffix(h,"."+s)}
- a:=strings.Split(strings.Trim(u.Path,"/"),"/")
- first:=a[0];second:=""
- if len(a)>1{second=a[1]}
- var id WebID
- switch{
- case domain("youtube.com")||h=="youtu.be":
-  switch{
-  case h=="youtu.be":id=WebID{"youtube","video",first}
-  case first=="watch":id=WebID{"youtube","video",u.Query().Get("v")}
-  case first=="embed"||first=="shorts"||first=="live":id=WebID{"youtube","video",second}
-  case first=="channel"||first=="user"||first=="c":id=WebID{"youtube",first,second}
-  case strings.HasPrefix(first,"@"):id=WebID{"youtube","handle",first}
-  case first=="playlist":id=WebID{"youtube","playlist",u.Query().Get("list")}
-  }
- case domain("bilibili.com"):
-  if h=="space.bilibili.com"{id=WebID{"bilibili","user",first}}else if first=="video"{id=WebID{"bilibili","video",second}}
- case domain("pixiv.net"):
-  if len(a)>2&&a[0]=="en"{first,second=a[1],a[2]}
-  switch first{
-  case "artworks":id=WebID{"pixiv","art",second}
-  case "users":id=WebID{"pixiv","user",second}
-  case "novel":id=WebID{"pixiv","novel",u.Query().Get("id")}
-  case "member_illust.php":id=WebID{"pixiv","art",u.Query().Get("illust_id")}
-  }
- case h=="www.artstation.com"||h=="artstation.com":
-  if first=="artwork"||first=="projects"{id=WebID{"artstation","art",second}}else if len(a)==1&&u.RawQuery==""{id=WebID{"artstation","user",first}}
+ return fallback,nil
+}
+
+func (id WebID) valid()bool{
+ return id.Site!="url"&&extensionID.MatchString(id.Site)&&extensionID.MatchString(id.Kind)&&
+  id.Key!=""&&len(id.Key)<=512&&strings.TrimSpace(id.Key)==id.Key&&!strings.ContainsAny(id.Key,"\x00\r\n")
+}
+func attachIDs(tx *sql.Tx,item int64,ids []WebID)error{
+ if len(ids)>32{return invalid}
+ for _,id:=range ids{
+  if !id.valid()||exists(tx,"SELECT 1 FROM web_ids WHERE site=? AND kind=? AND code=? AND item<>?",id.Site,id.Kind,id.Key,item){return invalid}
+  if _,e:=tx.Exec("INSERT OR IGNORE INTO web_ids VALUES(?,?,?,?, '')",id.Site,id.Kind,id.Key,item);e!=nil{return e}
  }
- if id.Key==""||len(id.Key)>256||strings.ContainsAny(id.Key,"/ \r\n\t"){return fallback,nil}
- return id,nil
+ return nil
 }
 
 func addWebID(tx *sql.Tx,item int64,href string,legacy bool)error{
@@ -81,10 +63,14 @@ func setupWeb(db *sql.DB)error{
  if fresh{if e=seedWeb(tx);e!=nil{return e}}
  return tx.Commit()
 }
-func findWeb(db *sql.DB,href string)(WebHit,error){
- var out WebHit
- id,e:=webID(href);if e!=nil{return out,e};out.WebID=id
- e=db.QueryRow("SELECT item,item IN (SELECT item FROM trash) FROM web_ids WHERE site=? AND kind=? AND code=?",id.Site,id.Kind,id.Key).Scan(&out.ID,&out.Trashed)
+
+func lookupID(db *sql.DB,id WebID)(WebHit,error){
+ out:=WebHit{WebID:id}
+ e:=db.QueryRow("SELECT item,item IN (SELECT item FROM trash) FROM web_ids WHERE site=? AND kind=? AND code=?",id.Site,id.Kind,id.Key).Scan(&out.ID,&out.Trashed)
  if e==sql.ErrNoRows{e=nil}
  return out,e
+}
+func findWeb(db *sql.DB,href string)(WebHit,error){
+ id,e:=webID(href);if e!=nil{return WebHit{},e}
+ return lookupID(db,id)
 }

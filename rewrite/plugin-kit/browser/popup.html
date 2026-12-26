@@ -1,0 +1,15 @@
+<!doctype html><html lang="zh"><meta charset="utf-8"><title>Kollection</title>
+<style>
+body{width:310px;margin:0;padding:18px;background:#f6f8f5;color:#183e35;font:14px/1.6 system-ui}
+h2{margin:0;font-size:18px}small{color:#51766c}input,button{font:inherit;border:1px solid #cfddd7;padding:8px;border-radius:8px;background:white;color:inherit}
+input{width:100%;box-sizing:border-box;margin:5px 0}button{cursor:pointer}button:first-of-type{background:#156353;color:white}button:disabled{opacity:.45}section,details{margin-top:12px}#state{font-size:13px;overflow-wrap:anywhere}
+</style>
+<h2>Kollection <small>普通库</small></h2>
+<section><label>当前页面<input id="title" maxlength="240"></label><p id="state" role="status">正在查重…</p>
+<button id="save" disabled>收藏网页</button> <button id="download" disabled>下载直链并收藏</button>
+</section>
+<details id="setup"><summary>连接本机</summary><small>在插件管理页生成配对码。仅连接本机，凭据在服务重启或 24 小时后失效。</small>
+<label>端口<input id="port" type="number" value="5279" min="1" max="65535"></label>
+<input id="code" placeholder="一次性配对码" autocomplete="off">
+<button id="pair">配对</button> <button id="clear">清除本地凭据</button></details>
+<script src="popup.js"></script></html>

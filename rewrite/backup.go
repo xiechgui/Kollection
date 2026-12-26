@@ -11,7 +11,7 @@ import(
 )
 
 // Use a fresh SQLCipher connection for private snapshots. Do not export plaintext.
-var tables=[]string{"tag_defs","prop_defs","role_defs","bindings","tag_roles","items","membership","fields","links","edge_values","aliases","roots","videos","groups_media","technical","artwork","volumes","variants","fingerprints","disabled","frames","smart","trash","pictures","templates","presentation","assets","file_nodes","tag_views"}
+var tables=[]string{"tag_defs","prop_defs","role_defs","bindings","tag_roles","items","membership","fields","links","edge_values","aliases","roots","videos","groups_media","technical","artwork","volumes","variants","fingerprints","disabled","frames","smart","trash","pictures","templates","presentation","assets","file_nodes","tag_views","web_ids"}
 func copyLibrary(src,dst *sql.DB)error{
  from,e:=src.Begin();if e!=nil{return e};defer from.Rollback()
  var check string
@@ -19,10 +19,10 @@ func copyLibrary(src,dst *sql.DB)error{
  var version int
  if e=from.QueryRow("PRAGMA user_version").Scan(&version);e!=nil||version!=3{return invalid}
  tx,e:=dst.Begin();if e!=nil{return e};defer tx.Rollback()
- if _,e=tx.Exec("PRAGMA defer_foreign_keys=ON; DELETE FROM web_ids; DELETE FROM extension_grants; DELETE FROM jobs; DELETE FROM idx");e!=nil{return e}
+ if _,e=tx.Exec("PRAGMA defer_foreign_keys=ON; DELETE FROM listeners; DELETE FROM harvest; DELETE FROM web_ids; DELETE FROM extension_grants; DELETE FROM jobs; DELETE FROM idx");e!=nil{return e}
  for n:=len(tables)-1;n>=0;n--{if _,e=tx.Exec("DELETE FROM "+tables[n]);e!=nil{return e}}
  for _,name:=range tables{
-  if name=="tag_views"||name=="volumes"||name=="variants"||name=="fingerprints"||name=="disabled"||name=="frames"||name=="smart"||name=="trash"||name=="pictures"||name=="templates"||name=="presentation"||name=="assets"{var n int;if e=from.QueryRow("SELECT count(*) FROM sqlite_master WHERE name=?",name).Scan(&n);e!=nil{return e};if n==0{continue}}
+  if name=="web_ids"||name=="tag_views"||name=="volumes"||name=="variants"||name=="fingerprints"||name=="disabled"||name=="frames"||name=="smart"||name=="trash"||name=="pictures"||name=="templates"||name=="presentation"||name=="assets"{var n int;if e=from.QueryRow("SELECT count(*) FROM sqlite_master WHERE name=?",name).Scan(&n);e!=nil{return e};if n==0{continue}}
   cols:="rowid,*";if name=="items"{cols="*"}
   rows,err:=from.Query("SELECT "+cols+" FROM "+name+" ORDER BY rowid");if err!=nil{return err}
   columns,err:=rows.Columns();if err!=nil{rows.Close();return err}
@@ -74,6 +74,7 @@ func(l *Library) backups(t string,r Request)([]string,error){
    if st,e:=os.Lstat(path);e!=nil||!st.Mode().IsRegular(){return nil,invalid}
    src,e:=open(path,key);if e!=nil{return nil,e};defer src.Close()
    if _,e=snapshot(db,dir,prefix,key);e!=nil{return nil,e}
+   l.stopHarvest(db,0,"");if db==l.public{l.bridge=pairing{}}
    if e=copyLibrary(src,db);e!=nil{return nil,e}
    if t!=""{for token:=range l.sessions{l.lock(token)}}
    return []string{},nil

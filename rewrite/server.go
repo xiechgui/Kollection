@@ -27,6 +27,9 @@ var version="dev"
 const idle=10*time.Minute
 type Session struct{ lan bool; db *sql.DB; until time.Time }
 type Library struct{
+ bridge pairing
+ running *flight
+ privateFirst bool
  sync.Mutex
  cancel context.CancelFunc
  selections map[string][]Selection
@@ -39,6 +42,7 @@ type Library struct{
 }
 type Personal struct{Rating int;Favorite bool;State string;History []string}
 type Item struct{
+ External []WebID
  View *TagView
  Derived []Field
  Storage string
@@ -95,7 +99,7 @@ func schema(db *sql.DB) error{
  CREATE VIRTUAL TABLE IF NOT EXISTS idx USING fts5(title,tags,note);
  CREATE TRIGGER IF NOT EXISTS insert_idx AFTER INSERT ON items BEGIN
  INSERT INTO idx(rowid,title,tags,note) VALUES(new.id,new.title,new.tags,new.note); END;`)
- if err!=nil{return err};if err=upgrade(db);err!=nil{return err};_,err=db.Exec(mediaDDL+"\n"+extensionDDL);if err!=nil{return err};return setupWeb(db)
+ if err!=nil{return err};if err=upgrade(db);err!=nil{return err};_,err=db.Exec(mediaDDL+"\n"+extensionDDL+";"+harvestDDL);if err!=nil{return err};return setupWeb(db)
 }
 func newLibrary(folder string)(*Library,error){
  db,e:=open(filepath.Join(folder,"public.db"),"")
@@ -104,6 +108,7 @@ func newLibrary(folder string)(*Library,error){
  return &Library{folder:folder,public:db,sessions:map[string]Session{}},nil
 }
 func(l *Library) lock(token string){
+ if j:=l.running;j!=nil&&j.token==token&&token!=""{l.stopHarvest(j.db,j.id,"")}
  for j:=range l.extensionJobs{if j.token==token&&token!=""{j.cancel()}}
  delete(l.selections,token)
  if l.worker==token{l.worker=""}
@@ -199,8 +204,17 @@ func(l *Library) api(w http.ResponseWriter,r *http.Request){
   }
   if e!=nil{w.WriteHeader(409);return}
   json.NewEncoder(w).Encode(preview);return
+ case "pairing":
+  if r.TLS!=nil||!req.Public{fail();return};l.pairingAPI(w,req);return
+ case "flows":
+  if scoped==nil||r.TLS!=nil{fail();return}
+  result,e:=l.flows(scoped,req);if e!=nil{w.WriteHeader(409);return};json.NewEncoder(w).Encode(result);return
  case "lookupWeb":
   if scoped==nil||r.TLS!=nil{fail();return}
+  if req.Provider!=""{
+   id:=WebID{req.Provider,req.Kind,req.Code};if !id.valid(){w.WriteHeader(400);return}
+   hit,e:=lookupID(scoped,id);if e!=nil{w.WriteHeader(409);return};json.NewEncoder(w).Encode(hit);return
+  }
   hit,e:=findWeb(scoped,req.Value);if e!=nil{w.WriteHeader(400);return};json.NewEncoder(w).Encode(hit);return
  case "importOne":
   if scoped==nil||req.Item.Private==req.Public{fail();return}
@@ -331,13 +345,15 @@ func main(){
  ln,e:=net.Listen("tcp4","127.0.0.1:5279");if e!=nil{ln,e=net.Listen("tcp4","127.0.0.1:0")};if e!=nil{panic("cannot listen")}
  host:=ln.Addr().String()
  fmt.Println("Kollection "+version+"   http://"+host)
- go func(){for range time.Tick(time.Second){l.expire()}}()
+ go func(){for range time.Tick(time.Second){l.expire();l.pollHarvest()}}()
  server:=http.Server{ReadTimeout:10*time.Second,WriteTimeout:10*time.Minute,Handler:http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){
   w.Header().Set("Cache-Control","no-store")
   w.Header().Set("Content-Security-Policy","default-src 'self'; img-src 'self' blob:; media-src 'self' blob:; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'")
   if r.TLS==nil&&r.Host!=host{w.WriteHeader(403);return}
   switch r.URL.Path{
   case "/":w.Header().Set("Content-Type","text/html; charset=utf-8");fmt.Fprint(w,strings.ReplaceAll(page,"__VERSION__",version))
+  case "/capture":l.capture(w,r)
+  case "/browser.zip":if r.TLS!=nil||r.Method!="GET"{http.NotFound(w,r);return};browserZip(w)
   case "/plugin-kit.zip":if r.TLS!=nil||r.Method!="GET"{http.NotFound(w,r);return};sendKit(w)
   case "/vue.js":w.Header().Set("Content-Type","text/javascript");fmt.Fprint(w,vue)
   case "/api":w.Header().Set("Content-Type","application/json");l.api(w,r)
