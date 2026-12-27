@@ -81,8 +81,9 @@ func main(){
  exe,e:=os.Executable();if e!=nil{panic(e)}
  dir,e:=dataFolder(exe,os.Getenv("KOLLECTION_DATA_DIR"));if e!=nil{panic(e)}
  dir=filepath.Join(dir,"v1")
- assets,e:=fs.Sub(web,"webdist");if e!=nil{panic(e)}
- ui:=http.FileServerFS(assets)
+ defaults,e:=fs.Sub(web,"webdist");if e!=nil{panic(e)}
+ ui,e:=openWeb(exe,defaults);if e!=nil{panic(fmt.Errorf("无法打开程序目录下的 web 文件夹: %w",e))}
+ defer ui.Close()
  if e=os.MkdirAll(dir,0700);e!=nil{panic(fmt.Errorf("无法创建数据目录 %q，请将程序放到可写位置或指定 KOLLECTION_DATA_DIR: %w",dir,e))}
  shelf,e:=openShelf(dir);if e!=nil{panic(fmt.Errorf("无法打开收藏库目录 %q，请检查是否重复启动、目录权限和可用空间: %w",dir,e))}
  defer shelf.close()

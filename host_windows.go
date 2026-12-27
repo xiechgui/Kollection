@@ -149,8 +149,7 @@ func(l *Library) startPlugin(owner,api string,p *candidate,permissions []string,
     l.record(id,"info","已启动 · "+p.Version)
     config:=map[string]any{"mapping":runtimeMapping(p.Bindings,m),"api":api,"token":key,"id":id,"permissions":permissions}
     if inputData!=nil{
-        exe,_:=os.Executable()
-        config["tools"]=filepath.Dir(exe)
+        config["tools"]=p.directory
         config["scan"]=inputData
     }
     go func(){

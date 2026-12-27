@@ -3,7 +3,7 @@ package main
 import (
     "crypto/sha256"
     "database/sql"
-    "embed"
+    "io"
     "encoding/hex"
     "encoding/json"
     "errors"
@@ -20,9 +20,6 @@ import (
     c "github.com/xiechgui/Kollection/internal/catalog"
 )
 
-//go:embed examples/library-count/* examples/field-check/* examples/image-import/* examples/video-import/* sdk/file_import.py
-var bundled embed.FS
-
 const pluginDDL=`CREATE TABLE IF NOT EXISTS installed_plugins (
     id TEXT PRIMARY KEY NOT NULL,
     manifest TEXT NOT NULL,
@@ -34,7 +31,21 @@ CREATE TABLE IF NOT EXISTS plugin_mappings (
     data TEXT NOT NULL
 );`
 
+// Scan and reference defaults are declared by the external package. IDs
+// identify installations only and do not enable built-in implementations.
+type referenceDefault struct{
+    Name string `json:"name"`
+    Mode string `json:"mode"`
+    Cover bool `json:"cover"`
+    Extras []string `json:"extras"`
+}
+type importSpec struct{
+    Hash bool `json:"hash"`
+    References []referenceDefault `json:"references"`
+}
 type manifest struct{
+    FileImport *importSpec `json:"fileImport,omitempty"`
+    Tools []string `json:"tools,omitempty"`
     Bindings []bindingSpec `json:"bindings,omitempty"`
     ID string `json:"id"`
     Name string `json:"name"`
@@ -46,6 +57,7 @@ type candidate struct{
     manifest
     Fingerprint string `json:"fingerprint"`
     script []byte
+    directory string
 }
 type installation struct{
     Mapping mapping `json:"mapping,omitempty"`
@@ -58,7 +70,6 @@ type pluginView struct{
     Available *candidate `json:"available,omitempty"`
     Installed *installation `json:"installed,omitempty"`
     Running bool `json:"running"`
-    Builtin bool `json:"builtin"`
 }
 type inventory struct{
     Packages []pluginView `json:"packages"`
@@ -80,23 +91,34 @@ var errPython=errors.New("python")
 var errStartup=errors.New("plugin launch")
 var errReview=errors.New("review required")
 
-func importer(id string)bool{return id=="image-import"||id=="video-import"}
-func isBuiltin(id string)bool{return importer(id)||id=="library-count"||id=="field-check"}
+func validImport(m manifest)bool{
+    if m.FileImport==nil{return true}
+    if len(m.Bindings)!=2||m.Bindings[0].Key!="file"||m.Bindings[1].Key!="media"||
+        len(m.FileImport.References)>16{return false}
+    for _,r:=range m.FileImport.References{
+        if strings.TrimSpace(r.Name)==""||len([]rune(r.Name))>128||
+            !slices.Contains([]string{"single","list","set"},r.Mode)||len(r.Extras)>16{return false}
+    }
+    return true
+}
+var toolName=regexp.MustCompile("^[a-z0-9][a-z0-9_-]{0,47}[.]exe$")
 
 func readPackage(dir,id string)(*candidate,error){
     if !packageID.MatchString(id){return nil,invalid}
-    read:=func(name string,n int64)([]byte,error){
-        if isBuiltin(id){return bundled.ReadFile("examples/"+id+"/"+name)}
+    root,e:=os.OpenRoot(dir)
+    if e!=nil{return nil,e}
+    defer root.Close()
+    st,e:=root.Lstat(id)
+    if e!=nil||!st.IsDir(){return nil,invalid}
+    open:=func(name string,n int64)(*os.File,error){
         if !fs.ValidPath(id+"/"+name){return nil,invalid}
-        root,e:=os.OpenRoot(dir)
-        if e!=nil{return nil,e}
-        defer root.Close()
-        st,e:=root.Lstat(id)
-        if e!=nil||!st.IsDir(){return nil,invalid}
         path:=filepath.Join(id,name)
-        st,e=root.Lstat(path)
+        st,e:=root.Lstat(path)
         if e!=nil||!st.Mode().IsRegular()||st.Size()>n{return nil,invalid}
-        file,e:=root.Open(path)
+        return root.Open(path)
+    }
+    read:=func(name string,n int64)([]byte,error){
+        file,e:=open(name,n)
         if e!=nil{return nil,e}
         defer file.Close()
         return limited(file,n)
@@ -104,21 +126,28 @@ func readPackage(dir,id string)(*candidate,error){
     raw,e:=read("plugin.json",16<<10)
     if e!=nil{return nil,e}
     var m manifest
-    if strictJSON(raw,&m)!=nil||m.ID!=id||!validSpecs(m.Bindings)||!validScopes(m.Permissions,scopes)||
+    if strictJSON(raw,&m)!=nil||m.ID!=id||!validImport(m)||len(m.Tools)>8||!validSpecs(m.Bindings)||!validScopes(m.Permissions,scopes)||
         strings.TrimSpace(m.Name)==""||len([]rune(m.Name))>64||strings.ContainsAny(m.Name+m.Version,"\x00\r\n")||
         strings.TrimSpace(m.Version)==""||len(m.Version)>40||len([]rune(m.Description))>400{return nil,invalid}
     script,e:=read("main.py",512<<10)
     if e!=nil||len(script)==0||!utf8.Valid(script){return nil,invalid}
-    if importer(id){
-        common,err:=bundled.ReadFile("sdk/file_import.py")
-        if err!=nil{return nil,err}
-        script=append(append(common,'\n'),script...)
-    }
     h:=sha256.New()
     h.Write(raw)
     h.Write([]byte{0})
     h.Write(script)
-    return &candidate{m,hex.EncodeToString(h.Sum(nil)),script},nil
+    for i,name:=range m.Tools{
+        if !toolName.MatchString(name)||slices.Contains(m.Tools[:i],name){return nil,invalid}
+        tool,e:=open(name,128<<20)
+        if e!=nil{return nil,e}
+        digest:=sha256.New()
+        _,e=io.Copy(digest,tool)
+        tool.Close()
+        if e!=nil{return nil,e}
+        h.Write(digest.Sum(nil))
+    }
+    location,e:=filepath.Abs(filepath.Join(dir,id))
+    if e!=nil{return nil,e}
+    return &candidate{manifest:m,Fingerprint:hex.EncodeToString(h.Sum(nil)),script:script,directory:location},nil
 }
 
 func installed(db *sql.DB)(map[string]*installation,error){
@@ -143,7 +172,7 @@ func(l *Library) catalogPlugins(db *sql.DB,dir string)(inventory,error){
     out:=inventory{Packages:[]pluginView{},Issues:[]string{},Directory:dir,Python:pythonPath()!=""}
     active,e:=installed(db)
     if e!=nil{return out,e}
-    ids:=map[string]bool{"library-count":true,"field-check":true,"image-import":true,"video-import":true}
+    ids:=map[string]bool{}
     schema,e:=c.Definitions(db)
     if e!=nil{return out,e}
     for _,plugin:=range active{
@@ -154,17 +183,17 @@ func(l *Library) catalogPlugins(db *sql.DB,dir string)(inventory,error){
     if e!=nil&&!os.IsNotExist(e){return out,e}
     for _,d:=range files{
         if !d.IsDir(){continue}
-        if !packageID.MatchString(d.Name())||isBuiltin(d.Name()){
-            out.Issues=append(out.Issues,d.Name()+" · 目录名无效或保留")
+        if !packageID.MatchString(d.Name()){
+            out.Issues=append(out.Issues,d.Name()+" · 目录名无效")
             continue
         }
         ids[d.Name()]=true
     }
     for id:=range ids{
         p,e:=readPackage(dir,id)
-        if e!=nil{out.Issues=append(out.Issues,id+" · 缺少文件或清单无效")}
+        if e!=nil{out.Issues=append(out.Issues,id+" · 缺少脚本、依赖工具或清单无效")}
         if p==nil&&active[id]==nil{continue}
-        out.Packages=append(out.Packages,pluginView{id,p,active[id],l.running[id]!=nil,isBuiltin(id)})
+        out.Packages=append(out.Packages,pluginView{id,p,active[id],l.running[id]!=nil})
     }
     slices.SortFunc(out.Packages,func(a,b pluginView)int{return strings.Compare(a.ID,b.ID)})
     return out,nil
@@ -207,7 +236,7 @@ func(l *Library) changePlugin(db *sql.DB,dir,api,owner,id,op string,a pluginActi
     schema,e:=c.Definitions(db)
     if e!=nil{return e}
     if e=checkMapping(schema,p.Bindings,a.Mapping);e!=nil{return e}
-    if importer(id){
+    if p.FileImport!=nil{
         file,media:=a.Mapping["file"],a.Mapping["media"]
         if media.Tag==file.Tag||len(a.Permissions)!=len(p.Permissions){return invalid}
         parent:=map[string]string{}
@@ -221,7 +250,7 @@ func(l *Library) changePlugin(db *sql.DB,dir,api,owner,id,op string,a pluginActi
             }
         }
         for _,other:=range all{
-            if other.ID!=id&&importer(other.ID)&&(!sameMapping(mapping{"file":other.Mapping["file"]},mapping{"file":file})||other.Mapping["media"].Tag==media.Tag){return errMapping}
+            if other.ID!=id&&other.FileImport!=nil&&(!sameMapping(mapping{"file":other.Mapping["file"]},mapping{"file":file})||other.Mapping["media"].Tag==media.Tag){return errMapping}
         }
     }
     switch op{
@@ -235,7 +264,7 @@ func(l *Library) changePlugin(db *sql.DB,dir,api,owner,id,op string,a pluginActi
     case "start","reload":
         if old==nil||p.Fingerprint!=old.Fingerprint||!sameMapping(a.Mapping,old.Mapping)||!slices.Equal(a.Permissions,old.Approved){return errReview}
         if l.running[id]!=nil&&op=="start"{return errInUse}
-        if importer(id){
+        if p.FileImport!=nil{
             if a.Scan==nil||!validLocator("local",a.Scan.Path){return invalid}
         }else if a.Scan!=nil{return invalid}
         if pythonPath()==""{return errPython}

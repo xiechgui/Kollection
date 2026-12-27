@@ -7,8 +7,9 @@ interface Requirement {key:string;label:string;kind:Field['kind'];mode:Field['mo
 interface Role {key:string;label:string;fields:Requirement[]}
 type Mapping=Record<string,{tag:string;fields:Record<string,string>}>
 
-interface Package {bindings?:Role[];id:string;name:string;version:string;description:string;permissions:string[];fingerprint:string}
-interface Entry {id:string;available?:Package;installed?:Package&{approved:string[];mapping?:Mapping;needsMapping?:boolean};running:boolean;builtin:boolean}
+interface FileImport {hash:boolean;references:{name:string;mode:'single'|'list'|'set';cover:boolean;extras:string[]}[]}
+interface Package {fileImport?:FileImport;tools?:string[];bindings?:Role[];id:string;name:string;version:string;description:string;permissions:string[];fingerprint:string}
+interface Entry {id:string;available?:Package;installed?:Package&{approved:string[];mapping?:Mapping;needsMapping?:boolean};running:boolean}
 interface Inventory {directory:string;python:boolean;packages:Entry[];issues:string[]}
 interface Credential {id:string;name:string;permissions:string[];created:string}
 interface Log {at:string;level:string;text:string}
@@ -21,8 +22,7 @@ const s=useStore()
 const locationOrigin=location.origin
 const tab=ref<'local'|'keys'>('local'),data=ref<Inventory>(),keys=ref<Credential[]>([])
 const selected=ref<Entry>(),dialog=ref(''),grants=ref<string[]>([]),name=ref(''),secret=ref(''),copied=ref(false)
-const isImporter=(id?:string)=>id==='image-import'||id==='video-import'
-const importing=computed(()=>isImporter(selected.value?.id))
+const importing=computed(()=>selected.value?.available?.fileImport)
 const scan=ref({path:'',recursive:true,watch:false,hash:false}),workFields=ref(true)
 const logID=ref(''),logs=ref<Log[]>([]),loading=ref(false)
 const requested=computed(()=>selected.value?.available?.permissions||Object.keys(labels))
@@ -56,7 +56,7 @@ function initMapping(p?:Entry){
 }
 function suggest(){
   const map=mapping.value
-  const shared=data.value?.packages.find(q=>isImporter(q.id)&&q.installed?.mapping?.file)?.installed?.mapping?.file
+  const shared=data.value?.packages.find(q=>q.installed?.fileImport&&q.installed?.mapping?.file)?.installed?.mapping?.file
   for(const r of roles.value){
     const m=map[r.key]
     const old=r.key==='file'?shared:undefined
@@ -92,11 +92,10 @@ async function bootstrap(){
   }
   if(workFields.value){
     const work=tag('work','作品','')
-    const image=selected.value?.id==='image-import'
-    for(const field of image?[{name:'封面',mode:'single',cover:true},{name:'收录图片',mode:'list',cover:false}]:[{name:'视频文件',mode:'list',cover:true}]){
+    for(const field of importing.value?.references||[]){
       if(s.state.properties.some(p=>p.owner===work&&p.name===field.name))continue
       plan.push('作品 · '+field.name)
-      ops.push({op:'property.create',property:{owner:work,kind:'reference',...field,target:ids.media,reverse:'所属作品',extras:field.mode==='single'?[]:image?['页码','用途']:['版本','分段','备注']}})
+      ops.push({op:'property.create',property:{owner:work,kind:'reference',...field,target:ids.media,reverse:'所属作品'}})
     }
   }
   if(ops.length){
@@ -156,7 +155,7 @@ async function act(fn:()=>Promise<void>){
 }
 async function perform(p:Entry,action:string,rights=p.installed?.approved||[]){
   await s.request('plugins/'+p.id+'/'+action,'POST',{
-    scan:isImporter(p.id)&&['start','reload'].includes(action)?scan.value:undefined,
+    scan:p.available?.fileImport&&['start','reload'].includes(action)?scan.value:undefined,
     fingerprint:p.available?.fingerprint,previous:p.installed?.fingerprint,permissions:rights,
     mapping:action==='approve'||action==='install'?cleanMapping():p.installed?.mapping
   })
@@ -181,7 +180,7 @@ function save(){
 function change(p:Entry,action:string){
   if(action==='uninstall'&&!confirm('卸载插件并撤销授权？文件及已创建的收藏将保留。'))return
   if(action==='start'||action==='reload'){
-    scan.value={path:'',recursive:true,watch:false,hash:p.id==='image-import'}
+    scan.value={path:'',recursive:true,watch:false,hash:!!p.available?.fileImport?.hash}
     selected.value=p;dialog.value=action;return
   }
   void act(async()=>{await perform(p,action);if(action==='uninstall')logID.value=''})
@@ -189,7 +188,7 @@ function change(p:Entry,action:string){
 function launch(){
   const p=selected.value!
   const op=dialog.value
-  void act(async()=>{await perform(p,op);close();logs.value=[];logID.value=p.id;if(isImporter(p.id))s.page="tasks"})
+  void act(async()=>{await perform(p,op);close();logs.value=[];logID.value=p.id;if(p.available?.fileImport)s.page="tasks"})
 }
 function toggle(id:string){logID.value=logID.value===id?'':id;logs.value=[];void refresh()}
 function revoke(k:Credential){
@@ -220,16 +219,17 @@ onUnmounted(()=>{sequence++;window.clearInterval(timer);close()})
   <template v-if="tab==='local'&&data">
     <section class="path">
       <FolderOpen/><div><b>插件目录</b><code>{{data.directory}}</code>
-        <p>每个子目录放入 plugin.json 和 main.py，重新扫描后即可安装。</p></div>
+        <p>将插件压缩包解压到此目录，保留插件名子文件夹，再点击「重新扫描」。</p></div>
       <span class="badge" :class="{warn:!data.python}">{{data.python?'已找到 Python':'未找到 Python'}}</span>
     </section>
-    <p class="warn" v-if="!data.python">运行插件需要 Python 3。请将 python.exe 加入 PATH，或设置 KOLLECTION_PYTHON 指向解释器完整路径后重启。</p>
+    <section class="panel package" v-if="!data.packages.length&&!data.issues.length"><h2>尚未添加插件</h2><p>插件单独下载。每个子文件夹应直接包含 plugin.json 和 main.py。</p></section>
+    <p class="warn" v-if="!data.python&&data.packages.length">运行插件需要 Python 3。请将 python.exe 加入 PATH，或设置 KOLLECTION_PYTHON 指向解释器完整路径后重启。</p>
     <p v-for="issue in data.issues" class="warn">{{issue}}</p>
     <section v-for="p in data.packages" class="panel package" :data-plugin="p.id" :key="p.id">
       <div class="line wrap">
         <i><Puzzle/></i>
         <div class="grow"><b>{{(p.installed||p.available)?.name}}</b>
-          <small>{{p.id}} · v{{(p.installed||p.available)?.version}} {{p.builtin?'· 内置':''}}</small>
+          <small>{{p.id}} · v{{(p.installed||p.available)?.version}}</small>
         </div>
         <span class="badge" :class="{idle:!p.running}">{{status(p)}}</span>
       </div>
@@ -287,6 +287,7 @@ onUnmounted(()=>{sequence++;window.clearInterval(timer);close()})
         <template v-if="selected">
           <b>{{selected.available?.name}} · v{{selected.available?.version}}</b>
           <p>{{selected.available?.description}}</p>
+          <p v-if="selected.available?.tools?.length">随插件提供的工具 · {{selected.available.tools.join('、')}}</p>
           <small>SHA-256</small><code>{{selected.available?.fingerprint}}</code>
         </template>
         <label v-else>客户端名称<input required maxlength="64" v-model.trim="name"></label>

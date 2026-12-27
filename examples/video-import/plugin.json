@@ -1,7 +1,7 @@
 {
   "id": "video-import",
   "name": "视频文件导入",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "索引视频文件并生成缩略图。每个文件创建一个独立对象，原件留在磁盘，不创建目录标签。",
   "permissions": [
     "item.read",
@@ -176,5 +176,24 @@
         }
       ]
     }
-  ]
+  ],
+  "tools": [
+    "ffmpeg.exe",
+    "ffprobe.exe"
+  ],
+  "fileImport": {
+    "hash": false,
+    "references": [
+      {
+        "name": "视频文件",
+        "mode": "list",
+        "cover": true,
+        "extras": [
+          "版本",
+          "分段",
+          "备注"
+        ]
+      }
+    ]
+  }
 }

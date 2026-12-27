@@ -11,6 +11,40 @@ import (
     "time"
 )
 
+func unpackSample(t *testing.T,s *Shelf,id string){
+    t.Helper()
+    if e:=os.CopyFS(filepath.Join(s.root,"plugins",id),os.DirFS(filepath.Join("examples",id)));e!=nil{t.Fatal(e)}
+}
+func TestExternalOnly(t *testing.T){
+    s,key:=apiTest(t)
+    list:=func()inventory{
+        var v inventory
+        if e:=json.Unmarshal([]byte(call(t,s,key,"GET","plugins","",200)),&v);e!=nil{t.Fatal(e)}
+        return v
+    }
+    if v:=list();len(v.Packages)!=0||len(v.Issues)!=0{t.Fatal("unexpected default package")}
+    // An old sample ID conveys no privileges, required fields or scan behavior.
+    id:="image-import"
+    dir:=filepath.Join(s.root,"plugins",id)
+    if e:=os.Mkdir(dir,0700);e!=nil{t.Fatal(e)}
+    write:=func(name,data string){
+        if e:=os.WriteFile(filepath.Join(dir,name),[]byte(data),0600);e!=nil{t.Fatal(e)}
+    }
+    write("plugin.json",`{"id":"image-import","name":"Other","version":"1","permissions":["item.read"],"tools":["helper.exe"]}`)
+    write("main.py","print('example')")
+    if len(list().Packages)!=0{t.Fatal("missing tool accepted")}
+    write("helper.exe","test data")
+    p:=candidateFor(t,s,key,id)
+    if p.Available.Name!="Other"||p.Available.FileImport!=nil{t.Fatal("reserved name")}
+    a:=actionFor(p,"item.read")
+    call(t,s,key,"POST","plugins/"+id+"/install",a,200)
+    write("helper.exe","changed")
+    call(t,s,key,"POST","plugins/"+id+"/start",a,409)
+    if e:=os.Remove(filepath.Join(dir,"main.py"));e!=nil{t.Fatal(e)}
+    v:=candidateFor(t,s,key,id)
+    if v.Available!=nil||v.Installed==nil{t.Fatal("missing plugin silently replaced")}
+    call(t,s,key,"POST","plugins/"+id+"/uninstall",actionFor(v),200)
+}
 func pluginFixture(t *testing.T,s *Shelf,key string)string{
     t.Helper()
     dir:=filepath.Join(s.root,"plugins","sample")
@@ -124,6 +158,7 @@ time.sleep(60)
 
 func TestPluginRecordEncryption(t *testing.T){
     s,key:=apiTest(t)
+    unpackSample(t,s,"library-count")
     p:=candidateFor(t,s,key,"library-count")
     call(t,s,key,"POST","plugins/library-count/install",actionFor(p,"item.read"),200)
     call(t,s,"","PUT","libraries/public/encryption",`{"password":"sample-passphrase-1234","encrypted":true}`,200)

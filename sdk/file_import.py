@@ -1,4 +1,4 @@
-"""Shared by the two reviewed, built-in entry points. No file writes."""
+"""Shared by the external importer packages. No file writes."""
 import hashlib
 import json
 import os

@@ -1,7 +1,7 @@
 {
   "id": "image-import",
   "name": "图片文件导入",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "索引图片文件并生成缩略图。每个文件创建一个独立对象，原件留在磁盘，不创建目录标签。",
   "permissions": [
     "item.read",
@@ -141,5 +141,29 @@
         }
       ]
     }
-  ]
+  ],
+  "tools": [
+    "ffmpeg.exe",
+    "ffprobe.exe"
+  ],
+  "fileImport": {
+    "hash": true,
+    "references": [
+      {
+        "name": "封面",
+        "mode": "single",
+        "cover": true,
+        "extras": []
+      },
+      {
+        "name": "收录图片",
+        "mode": "list",
+        "cover": false,
+        "extras": [
+          "页码",
+          "用途"
+        ]
+      }
+    ]
+  }
 }

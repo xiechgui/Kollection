@@ -1,4 +1,4 @@
-# Kollection 本机 API · 1.0.0-alpha.10
+# Kollection 本机 API · 1.0.0-alpha.11
 
 管理页「插件管理 → 访问凭证」显示当前服务地址。以下路径均相对于 /api/v1。[OpenAPI 3.1](openapi.json) 也可通过 GET /openapi.json 获取。
 
@@ -48,7 +48,7 @@ with client.open(Request(root + "/items?limit=5", headers=headers), timeout=10) 
 
 ## 本地 Python 运行器
 
-查看 [plugin.json](examples/library-count/plugin.json) 和 [main.py](examples/library-count/main.py)。自建包请换一个唯一 ID，同名目录放在插件管理页显示的路径下。library-count 和 field-check 是内置保留名。清单和代码使用 UTF-8，分别不超过 16 KiB、512 KiB。仅加载单文件入口。运行器使用 Python 隔离模式，从已审核的内存副本执行。入口可直接访问 kollection 字典的 api、id、token、permissions 字段。
+查看 [plugin.json](examples/library-count/plugin.json) 和 [main.py](examples/library-count/main.py)。自建包请换一个唯一 ID，同名目录放在插件管理页显示的路径下。插件 ID 不保留，候选包完全来自插件目录。清单和代码使用 UTF-8，分别不超过 16 KiB、512 KiB。仅加载单文件入口。运行器使用 Python 隔离模式，从已审核的内存副本执行。入口可直接访问 kollection 字典的 api、id、token、permissions 字段。
 
 GET /plugins 重新扫描目录并返回候选包、安装记录和运行状态。POST /plugins/{id}/install 使用 fingerprint 和 permissions 子集安装。approve 还需携带已安装的 previous 指纹，批准后停用旧进程。start、reload 使用当前指纹和已批准权限。stop 传空对象，uninstall 传 previous。GET /plugins/{id}/logs 返回按时间正序排列的日志。清单或代码内容变化后，启动前需要重新批准。现有进程仅执行启动时读取的版本。
 
@@ -130,6 +130,8 @@ assert client.content(file["resource"]) == b"sample"
 
 ## 文件导入和视图
 
+- 文件导入插件通过清单的 fileImport 字段声明扫描能力和默认引用属性。hash 为是否默认完整校验，references 数组描述要在作品上创建的引用。bindings 按顺序声明 file、media 两组。参考 [图片导入](examples/image-import/plugin.json)。身份与能力分离，包名不会自动开启扫描。
+- 声明 tools 时，最多列出 8 个同目录的 EXE 文件名，每个最多 128 MiB。清单、入口脚本和所列工具的内容共同决定包指纹，工具缺失时包不可用。扫描入口通过 kollection["tools"] 取得插件目录。发布脚本已将 sdk/file_import.py 合入两个导入包的 main.py。
 - image-import、video-import 在 start、reload 时传 scan，例如 `{"path":"D:/资料","recursive":true,"hash":false,"watch":false}`。两个插件分别绑定 file 和 media，media 必须为 file 的后代。两者的 file 映射必须一致。申请 item.read、item.create、item.update 和 resource.write。结构初始化由网页用户确认后通过 /commands 发起，不给导入插件 schema.write。
 - 托管进程可以在 POST /tasks/progress 中提交 review=true，循环等待 paused=false。任务状态 review 时由库会话 POST /tasks/{id}/confirm 确认当前批次，也可以取消。重试沿用原路径与选项，再次扫描和确认。
 - 属性定义的 readOnly 控制网页编辑，API 权限仍由凭证决定。datetime 属性使用带时区的 RFC 3339 字符串，写入时统一到 UTC。引用属性的 cover=true 允许来源对象取引用目标的缩略图。手动附件封面优先，其次为对象自身缓存，最后为一层引用，按属性创建顺序和引用顺序取第一张可用图。

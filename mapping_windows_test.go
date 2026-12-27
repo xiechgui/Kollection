@@ -47,6 +47,7 @@ func TestManifestRequiresFieldArray(t *testing.T){
 func TestMappingGuardsAndRecovery(t *testing.T){
     s,key:=apiTest(t)
     ids:=mappingFixture(t,s,key,"图书")
+    unpackSample(t,s,"field-check")
     p:=candidateFor(t,s,key,"field-check")
     prefix:="plugins/field-check/"
     fields:=map[string]string{}

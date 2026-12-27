@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Kollection API",
-    "version": "1.0.0-alpha.10",
+    "version": "1.0.0-alpha.11",
     "description": "桌面密钥仅用于库管理。X-Session 管理已打开的库，插件使用单库 Bearer 凭证。"
   },
   "servers": [
@@ -3552,6 +3552,18 @@
           },
           "bindings": {
             "$ref": "#/components/schemas/Bindings"
+          },
+          "fileImport": {
+            "$ref": "#/components/schemas/FileImport"
+          },
+          "tools": {
+            "type": "array",
+            "maxItems": 8,
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9_-]{0,47}[.]exe$"
+            }
           }
         }
       },
@@ -3628,13 +3640,22 @@
               },
               "needsMapping": {
                 "type": "boolean"
+              },
+              "fileImport": {
+                "$ref": "#/components/schemas/FileImport"
+              },
+              "tools": {
+                "type": "array",
+                "maxItems": 8,
+                "uniqueItems": true,
+                "items": {
+                  "type": "string",
+                  "pattern": "^[a-z0-9][a-z0-9_-]{0,47}[.]exe$"
+                }
               }
             }
           },
           "running": {
-            "type": "boolean"
-          },
-          "builtin": {
             "type": "boolean"
           }
         }
@@ -3919,6 +3940,47 @@
           },
           "recursive": {
             "type": "boolean"
+          }
+        }
+      },
+      "FileImport": {
+        "type": "object",
+        "properties": {
+          "hash": {
+            "type": "boolean"
+          },
+          "references": {
+            "type": "array",
+            "maxItems": 16,
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "mode": {
+                  "type": "string",
+                  "enum": [
+                    "single",
+                    "list",
+                    "set"
+                  ]
+                },
+                "cover": {
+                  "type": "boolean"
+                },
+                "extras": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              },
+              "required": [
+                "name",
+                "mode"
+              ]
+            }
           }
         }
       }
