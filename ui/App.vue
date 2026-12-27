@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import {onMounted,onUnmounted} from 'vue'
-import {Puzzle,Boxes,Bookmark,Tags,LockKeyhole,RefreshCw,LibraryBig,X} from 'lucide-vue-next'
+import Tasks from './Tasks.vue'
+import {ListChecks,Puzzle,Boxes,Bookmark,Tags,LockKeyhole,RefreshCw,LibraryBig,X} from 'lucide-vue-next'
 import {useStore} from './store'
 import Plugins from './Plugins.vue'
 import Library from './Library.vue'
@@ -29,6 +30,7 @@ onUnmounted(()=>window.removeEventListener('pagehide',leave))
       <button :class="{active:s.page==='items'}" @click="s.page='items';s.filter='';s.term=''"><Bookmark/>全部收藏 <small>{{s.state.total}}</small></button>
       <button :class="{active:s.page==='tags'}" @click="s.page='tags'"><Tags/>标签管理 <small>{{s.state.tags.length}}</small></button>
       <button :class="{active:s.page==='plugins'}" @click="s.page='plugins'"><Puzzle/>插件管理</button>
+      <button :class="{active:s.page==='tasks'}" @click="s.page='tasks'"><ListChecks/>任务中心</button>
     </nav>
     <div class="asideFoot"><small>v{{version}}</small><button class="plain" aria-label="刷新收藏库" @click="s.run(()=>s.update({op:'read'}))"><RefreshCw/></button></div>
   </aside>
@@ -36,6 +38,7 @@ onUnmounted(()=>window.removeEventListener('pagehide',leave))
     <button v-if="s.stale" class="accent" @click="s.run(()=>s.update({op:'read'}))"><RefreshCw/>库有新变更，点击刷新</button>
     <TagsPage v-if="s.page==='tags'"/>
     <Plugins v-else-if="s.page==='plugins'"/>
+    <Tasks v-else-if="s.page==='tasks'"/>
     <Items v-else/>
   </main>
 </div>
@@ -46,7 +49,7 @@ onUnmounted(()=>window.removeEventListener('pagehide',leave))
 
 <style>
 @media(max-width:800px){
-  .shell nav button{padding:9px 4px;gap:5px;font-size:13px}
+  .shell nav button{padding:8px 1px;gap:4px;font-size:13px;flex-direction:column}
   .shell nav small{display:none}
 }
 </style>

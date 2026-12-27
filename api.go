@@ -110,7 +110,7 @@ func(s *Shelf) v1(w http.ResponseWriter,r *http.Request){
         l.Unlock()
         reply(w,204,nil);return
     }
-    if g==nil&&!(r.Method=="GET"&&strings.HasPrefix(path,"plugins")){
+    if g==nil&&!(r.Method=="GET"&&(strings.HasPrefix(path,"plugins")||path=="tasks")){
         sess.until=time.Now().Add(idle)
         if !b.Encrypted&&!b.Hidden{sess.until=time.Now().Add(24*time.Hour)}
         l.sessions[token]=sess
@@ -118,6 +118,8 @@ func(s *Shelf) v1(w http.ResponseWriter,r *http.Request){
     var result any
     var err error
     switch {
+    case path=="tasks"||strings.HasPrefix(path,"tasks/"):
+        result,err=l.tasks(sess.db,filepath.Join(s.root,"plugins"),token,path,r,g)
     case path=="plugins"||strings.HasPrefix(path,"plugins/"):
         if g!=nil{err=forbidden}else{
             result,err=l.plugins(sess.db,filepath.Join(s.root,"plugins"),token,path,r)

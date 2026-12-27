@@ -67,6 +67,7 @@ type inventory struct{
     Directory string `json:"directory"`
 }
 type pluginAction struct{
+    retryOf string
     Mapping mapping `json:"mapping,omitempty"`
     Fingerprint string `json:"fingerprint"`
     Previous string `json:"previous"`
@@ -212,7 +213,7 @@ func(l *Library) changePlugin(db *sql.DB,dir,api,owner,id,op string,a pluginActi
         if l.running[id]!=nil&&op=="start"{return errInUse}
         if pythonPath()==""{return errPython}
         l.stopPlugin(id)
-        if e=l.startPlugin(owner,api,p,old.Approved,old.Mapping);e!=nil{l.record(id,"error","启动失败，请检查 Python 3 环境")}
+        if e=l.startPlugin(owner,api,p,old.Approved,old.Mapping,a.retryOf);e!=nil{l.record(id,"error","启动失败，请检查 Python 3 环境")}
         return e
     default:return invalid
     }

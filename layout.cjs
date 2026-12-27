@@ -16,6 +16,7 @@ const build=require('./ui/build.cjs')
   await page.route('http://127.0.0.1:5280/**',async route=>{
     const req=route.request(),path=new URL(req.url()).pathname
     if(path.startsWith('/api/v1/libraries'))return route.fulfill({json:req.method()==='GET'?[b]:{Book:b,Token:'test'}})
+    if(path==='/api/v1/tasks')return route.fulfill({json:[{id:"one",plugin:"sample",name:"字段完整度",version:"1.0",done:340,total:500,message:"正在检查字段",status:"running",cooperative:true,started:"2026-12-27T01:00:00Z"}]})
     if(path==='/api/v1/plugins')return route.fulfill({json:{python:true,issues:[],directory:'C:/Kollection/data/v1/plugins',packages:[{id:'library-count',builtin:true,available:{name:'收藏统计',version:'1.0',description:'只读示例',permissions:['item.read'],fingerprint:'a'.repeat(64)}},{id:'field-check',builtin:true,available:{...JSON.parse(fs.readFileSync('examples/field-check/plugin.json','utf8')),fingerprint:'b'.repeat(64)}}]}})
     if(path==='/api/v1/events')return route.fulfill({status:204})
     if(path.startsWith('/api/v1/'))return route.fulfill({json:{...state,counts:{w:3},total:state.items.length}})
@@ -57,6 +58,10 @@ const build=require('./ui/build.cjs')
     await page.getByLabel('统计对象标签',{exact:true}).selectOption('b')
     await page.getByLabel('文本字段',{exact:true}).selectOption('publisher')
     await shot(size+'-mapping')
+    await page.getByRole('button',{name:'取消'}).click()
+    await page.getByRole('button',{name:'任务中心'}).click()
+    await page.getByRole('button',{name:'暂停'}).waitFor()
+    await shot(size+'-tasks')
   }
   assert.deepEqual(errors,[])
  } finally {await browser.close()}

@@ -18,7 +18,7 @@ import (
 //go:embed sdk/kollection.py
 var sdk string
 
-type instance struct{key string; mapping mapping}
+type instance struct{key string; mapping mapping; task *task}
 
 func pythonPath()string{
     if path:=os.Getenv("KOLLECTION_PYTHON");path!=""{
@@ -87,7 +87,7 @@ func(s *logSink)Write(data []byte)(int,error){
     return n,nil
 }
 
-func(l *Library) startPlugin(owner,api string,p *candidate,permissions []string,m mapping)error{
+func(l *Library) startPlugin(owner,api string,p *candidate,permissions []string,m mapping,retry string)error{
     if len(l.running)>=8{return errInUse}
     key,grant,e:=l.issue(owner,p.Name,permissions,true)
     if e!=nil{return e}
@@ -131,11 +131,19 @@ func(l *Library) startPlugin(owner,api string,p *candidate,permissions []string,
         go cmd.Wait()
         return errStartup
     }
+    db:=l.sessions[owner].db
+    run.task,e=l.beginTask(db,p,permissions,m,retry)
+    if e!=nil{
+        cmd.Process.Kill()
+        go cmd.Wait()
+        return e
+    }
     if l.running==nil{l.running=map[string]*instance{}}
     l.running[id]=run
     grant.cancel=func(){
         delete(l.running,id)
         windows.CloseHandle(job)
+        l.finishTask(db,run.task)
     }
     started=true
     l.record(id,"info","已启动 · "+p.Version)
@@ -149,6 +157,8 @@ func(l *Library) startPlugin(owner,api string,p *candidate,permissions []string,
         l.Lock()
         defer l.Unlock()
         if l.running[id]!=run{return}
+        run.task.Status="completed"
+        if err!=nil{run.task.Status="failed";run.task.Message="进程异常退出 · "+cmd.ProcessState.String()}
         l.revoke(key)
         if err!=nil{
             l.record(id,"error","进程异常退出 · "+cmd.ProcessState.String())

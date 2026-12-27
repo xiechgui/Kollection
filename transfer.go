@@ -8,7 +8,7 @@ import (
 )
 
 func schema(db *sql.DB)error{
-    _,err:=db.Exec(catalog.DDL+"\n"+pluginDDL)
+    _,err:=db.Exec(catalog.DDL+"\n"+pluginDDL+"\n"+taskDDL)
     return err
 }
 
@@ -23,7 +23,7 @@ func transferLibrary(src,dst *sql.DB)error{
     if err!=nil{return err}
     defer tx.Rollback()
     if _,err=tx.Exec("PRAGMA defer_foreign_keys=ON; DELETE FROM catalog");err!=nil{return err}
-    for _,name:=range []string{"catalog","tags","properties","items","item_tags","entries","installed_plugins","plugin_mappings"}{
+    for _,name:=range []string{"catalog","tags","properties","items","item_tags","entries","installed_plugins","plugin_mappings","tasks"}{
         if err=copyTable(from,tx,name);err!=nil{return err}
     }
     return tx.Commit()

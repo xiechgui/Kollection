@@ -7,7 +7,7 @@ from urllib.error import HTTPError
 from urllib.parse import quote, urlsplit
 from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_opener
 
-__version__ = "1.0.0-alpha.6"
+__version__ = "1.0.0-alpha.7"
 _host = {}
 
 
@@ -156,6 +156,13 @@ class Client:
                     kind = line[7:].decode().strip()
                 if line.startswith(b"data: ") and kind in ("ready", "commit"):
                     yield kind, json.loads(line[6:])
+
+    def progress(self, done=0, total=0, message=""):
+        """Report a safe checkpoint. Wait here if the owner requested a pause."""
+        import time
+        data = {"done": done, "total": total, "message": message}
+        while self._request("POST", "tasks/progress", data)["paused"]:
+            time.sleep(0.5)
 
     def binding(self, key):
         if key not in self._mapping:

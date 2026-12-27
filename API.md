@@ -1,4 +1,4 @@
-# Kollection 本机 API · 1.0.0-alpha.6
+# Kollection 本机 API · 1.0.0-alpha.7
 
 管理页「插件管理 → 访问凭证」显示当前服务地址。以下路径均相对于 /api/v1。[OpenAPI 3.1](openapi.json) 也可通过 GET /openapi.json 获取。
 
@@ -108,3 +108,9 @@ GET /plugins 重新扫描目录并返回候选包、安装记录和运行状态�
 ## GET /events
 
 使用支持自定义请求头的流式 HTTP 客户端。ready 提供当前 revision。每次事务成功后收到一条 commit，含 revision、source、changes，变更仅给出操作结果，不传属性值。标签级联变化应重新读取相关资源。heartbeat 不延长会话。流关闭后重新连接并对比 revision，有缺口则重新查询。当前无事件持久化和重放。
+
+## 任务中心
+
+每次托管启动生成独立任务。当前库的 X-Session 可 GET /tasks，或 POST /tasks/{id}/pause、resume、cancel、retry。取消会结束进程、撤销凭证，已提交的数据保留。失败、中断或取消后可以从头重试，代码、映射和授权须保持一致。重试使用新 ID 和新凭证，retryOf 指向原任务。插件应自行实现查重或幂等写入。
+
+仅托管进程可以 POST /tasks/progress，上报 done、total（0 为总数未知）与 message（不超过 160 字）。在循环的安全边界调用 `client.progress(done, total, "处理中")`，SDK 收到 paused 后原地等待并每 0.5 秒检查一次。暂停请求尚未到达检查点时显示等待暂停。任务信息会保存在库中，请勿上报密码、令牌或敏感路径。
