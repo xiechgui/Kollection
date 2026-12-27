@@ -120,7 +120,16 @@ func resources(db *sql.DB,path string,r *http.Request,g *lease,file *upload)(any
             out:=map[string][]byte{}
             for _,key:=range input.Items{
                 var data []byte
-                e:=db.QueryRow("SELECT thumb FROM resources WHERE item=? AND cover=1",key).Scan(&data)
+                e:=db.QueryRow(`SELECT thumb FROM resources WHERE item=? AND cover=1
+                  UNION ALL SELECT thumb FROM previews WHERE item=?
+                  UNION ALL SELECT thumb FROM (
+                    SELECT COALESCE(r.thumb,p.thumb) AS thumb FROM entries e
+                    JOIN field_options f ON f.property=e.property AND f.cover=1
+                    LEFT JOIN previews p ON p.item=e.target
+                    LEFT JOIN resources r ON r.item=e.target AND r.cover=1
+                    WHERE e.item=? AND (p.thumb IS NOT NULL OR r.thumb IS NOT NULL)
+                    ORDER BY f.rowid,e.position LIMIT 1
+                  ) LIMIT 1`,key,key,key).Scan(&data)
                 if e==nil{out[key]=data}else if e!=sql.ErrNoRows{return nil,e}
             }
             return out,nil
@@ -142,6 +151,14 @@ func resources(db *sql.DB,path string,r *http.Request,g *lease,file *upload)(any
     var current int64
     if e=tx.QueryRow("SELECT revision FROM items WHERE id=?",item).Scan(&current);e!=nil{return nil,c.Missing}
     if rev!=current{return nil,c.Conflict}
+    if id=="preview"&&(method=="PUT"||method=="DELETE"){
+        if method=="PUT"{
+            if file==nil||len(file.Thumb)==0{return nil,invalid}
+            _,e=tx.Exec("INSERT OR REPLACE INTO previews VALUES(?,?)",item,file.Thumb)
+        }else{_,e=tx.Exec("DELETE FROM previews WHERE item=?",item)}
+        if e!=nil{return nil,e}
+        return map[string]bool{"ok":true},tx.Commit()
+    }
     action:="resource.added"
     switch{
     case id==""&&(method=="POST"||method=="PUT"):

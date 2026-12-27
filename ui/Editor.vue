@@ -43,19 +43,21 @@ function save(){
     </div>
     <div v-for="p in available" :key="p.id" class="row">
       <div class="line"><div class="grow"><b>{{p.name}}</b><small>{{s.path(p.owner)}} · {{kinds[p.kind]}} · {{modes[p.mode]}}</small></div>
-        <button type="button" v-if="p.mode!=='single'||!draft.values[p.id]?.length" @click="add(p)" :aria-label="'添加'+p.name"><Plus/>填写</button>
+        <small v-if="p.readOnly">只读</small>
+        <button type="button" v-else-if="p.mode!=='single'||!draft.values[p.id]?.length" @click="add(p)" :aria-label="'添加'+p.name"><Plus/>填写</button>
       </div>
       <div class="value" v-for="(v,n) in draft.values[p.id]" :key="n">
-        <div class="line">
+        <div v-if="p.readOnly" class="text">{{s.display(v,p)}}</div>
+        <div v-else class="line">
           <Picker v-if="p.kind==='reference'" v-model="v.target" :field="p" :self="draft.id"/>
           <select :aria-label="p.name" v-else-if="p.kind==='enum'" v-model="v.text"><option value="">请选择</option><option v-for="x in p.options">{{x}}</option></select>
           <select :aria-label="p.name" v-else-if="p.kind==='boolean'" v-model="v.text"><option value="">未设置</option><option value="true">是</option><option value="false">否</option></select>
           <textarea :aria-label="p.name" v-else-if="p.kind==='long'" v-model="v.text" rows="5"></textarea>
-          <input :aria-label="p.name" v-else v-model="v.text" :type="p.kind==='date'?'date':p.kind==='url'?'url':'text'" :inputmode="p.kind==='integer'?'numeric':p.kind==='decimal'?'decimal':'text'">
+          <input :aria-label="p.name" v-else :placeholder="p.kind==='datetime'?'2026-12-27T10:00:00+08:00':undefined" v-model="v.text" :type="p.kind==='date'?'date':p.kind==='url'?'url':'text'" :inputmode="p.kind==='integer'?'numeric':p.kind==='decimal'?'decimal':'text'">
           <button class="plain" type="button" v-if="p.mode==='list'&&n" @click="up(draft.values[p.id],n)" aria-label="上移"><ArrowUp/></button>
           <button class="plain" type="button" @click="draft.values[p.id].splice(n,1)" aria-label="移除此值"><X/></button>
         </div>
-        <div class="pair" v-if="v.target"><label v-for="(e,k) in p.extras">{{e}}<input v-model="v.extras[k]"></label></div>
+        <div class="pair" v-if="v.target&&!p.readOnly"><label v-for="(e,k) in p.extras">{{e}}<input v-model="v.extras[k]"></label></div>
       </div>
     </div>
     <footer><button type="button" @click="emit('close')">取消</button><button class="primary" :disabled="s.busy">保存收藏</button></footer>

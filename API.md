@@ -1,4 +1,4 @@
-# Kollection 本机 API · 1.0.0-alpha.8
+# Kollection 本机 API · 1.0.0-alpha.9
 
 管理页「插件管理 → 访问凭证」显示当前服务地址。以下路径均相对于 /api/v1。[OpenAPI 3.1](openapi.json) 也可通过 GET /openapi.json 获取。
 

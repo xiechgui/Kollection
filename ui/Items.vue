@@ -28,9 +28,10 @@ function notes(p:Field,v:Value){return v.extras.map((x,k)=>x?p.extras[k]+' · '+
 <div class="tools" style="flex-wrap:wrap">
   <div class="search" style="min-width:min(260px,100%)"><Search/><input type="search" placeholder="搜索名称、标签或属性值" v-model="s.term"></div>
   <select style="flex:1;min-width:110px" aria-label="排序" v-model="s.sort"><option value="updatedAt">最近更新</option><option value="createdAt">最近创建</option><option value="name">按名称</option></select>
-  <select style="flex:1;min-width:110px" aria-label="按标签筛选" v-model="s.filter"><option value="">全部标签</option><option value="-">无标签</option>
+  <select style="flex:1;min-width:110px" aria-label="按标签筛选" v-model="s.filter"><option value="">全部对象</option><option v-for="v in s.views" :key="v.id" :value="v.id">{{v.name}}</option><option value="-">无标签</option>
     <option v-for="t in s.tree" :value="t.id">{{s.path(t.id)}}</option>
   </select>
+  <button :disabled="s.preferred===s.filter" @click="s.run(s.setDefault)">{{s.preferred===s.filter?'默认视图':'设为默认'}}</button>
 </div>
 <section class="panel list" v-if="filtered.length">
   <button class="record" v-for="i in filtered" :key="i.id" @click="show(i.id)">
@@ -49,6 +50,7 @@ function notes(p:Field,v:Value){return v.extras.map((x,k)=>x?p.extras[k]+' · '+
 <div class="veil" v-else-if="item" @click.self="show('')" @keydown.esc="show('')">
   <section class="sheet wide" role="dialog" aria-label="收藏详情">
     <div class="line"><h2 class="grow">{{item.name}}</h2><button class="plain" aria-label="关闭" @click="show('')"><X/></button></div>
+    <img v-if="filtered.find(i=>i.id===item.id)?.cover" class="detailCover" :src="'data:image/jpeg;base64,'+filtered.find(i=>i.id===item.id)?.cover" alt="收藏封面">
     <div class="chips"><span v-for="t in item.tags" class="badge">{{s.path(t)}}</span></div>
     <template v-for="p in s.fields(item.tags)" :key="p.id">
       <div v-if="item.values[p.id]?.length" class="row">
@@ -73,5 +75,6 @@ function notes(p:Field,v:Value){return v.extras.map((x,k)=>x?p.extras[k]+' · '+
 </template>
 
 <style scoped>
+.detailCover{max-width:192px;border-radius:10px;margin:8px 0}
 .cover{border-radius:7px;width:46px;height:58px;object-fit:cover;flex:none}
 </style>

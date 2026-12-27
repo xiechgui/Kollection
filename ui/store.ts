@@ -2,10 +2,11 @@ import {starter} from './starter'
 import {computed,ref,watch} from 'vue'
 import {defineStore} from 'pinia'
 
-export const kinds = {text:'文本',long:'长文本',integer:'整数',decimal:'数值',date:'日期',boolean:'是非',url:'网址',enum:'枚举',reference:'对象引用'}
+export const kinds = {text:'文本',long:'长文本',integer:'整数',decimal:'数值',date:'日期',datetime:'日期时间',boolean:'是非',url:'网址',enum:'枚举',reference:'对象引用'}
 export const modes = {single:'单值',set:'集合',list:'有序列表'}
 export interface Tag {id:string; name:string; parent:string}
 export interface Field {
+  readOnly?:boolean; cover?:boolean
   id:string; owner:string; name:string; kind:keyof typeof kinds; mode:keyof typeof modes
   options:string[]; target:string; reverse:string; extras:string[]
 }
@@ -30,6 +31,24 @@ export const useStore=defineStore('library',()=>{
   const page=ref<'items'|'tags'|'plugins'|'tasks'>('items'),selected=ref(''),filter=ref(''),term=ref('')
   let token='',timer=0,epoch=0
   const tags=computed(()=>new Map(state.value.tags.map(t=>[t.id,t])))
+  const preferred=ref(''),fileTags=ref<Record<string,string>>({})
+  const views=computed(()=>{
+    const root=fileTags.value.file||state.value.tags.find(t=>t.name==='文件'&&!t.parent)?.id
+    const status=fileTags.value.status||state.value.properties.find(p=>p.owner===root&&p.name==='文件状态')?.id
+    if(!root||!tags.value.has(root))return []
+    const out=[{id:'@free',name:'未被引用的文件',condition:{tag:root,includeChildren:true,extra:{unreferenced:true} as object}}]
+    if(status&&state.value.properties.some(p=>p.id===status)){
+      for(const [id,name,value] of [['@lost','丢失的文件','丢失'],['@duplicates','重复文件','重复']]){
+        out.push({id,name,condition:{tag:root,includeChildren:true,extra:{property:status,op:'eq',value}}})
+      }
+    }
+    return out
+  })
+  async function setDefault(){
+    const key=filter.value
+    await request('preferences/view','POST',{view:key})
+    preferred.value=key
+  }
   const detail=ref<Detail>(),total=ref(0),next=ref(''),stale=ref(false),sort=ref('updatedAt')
   const source='web-'+crypto.randomUUID()
   let stream:AbortController|undefined, serial=0, debounce=0, detailSeq=0
@@ -60,6 +79,7 @@ export const useStore=defineStore('library',()=>{
     epoch++;serial++;detailSeq++
     window.clearTimeout(debounce);stream?.abort()
     total.value=0;next.value='';detail.value=undefined;stale.value=false;sort.value='updatedAt'
+    preferred.value='';fileTags.value={}
     token='';book.value=undefined;state.value=blank();picker.value=true
     page.value='items';selected.value='';filter.value='';term.value='';error.value=''
   }
@@ -137,7 +157,9 @@ export const useStore=defineStore('library',()=>{
   }
   function where(text:string,tag:string){
     const and:object[]=[]
-    if(tag)and.push(tag==='-'?{untagged:true}:{tag,includeChildren:true})
+    const v=views.value.find(x=>x.id===tag)?.condition
+    if(v)and.push({tag:v.tag,includeChildren:true},v.extra)
+    else if(tag)and.push(tag==='-'?{untagged:true}:{tag,includeChildren:true})
     if(text.trim())and.push({search:text.trim()})
     return and.length?{and}:undefined
   }
@@ -175,7 +197,7 @@ export const useStore=defineStore('library',()=>{
     state.value={...meta,items:[]}
     stale.value=false
     if(!tags.value.has(selected.value))selected.value=meta.tags[0]?.id||''
-    if(filter.value!=='-'&&!tags.value.has(filter.value))filter.value=''
+    if(filter.value!=='-'&&!views.value.some(v=>v.id===filter.value)&&!tags.value.has(filter.value))filter.value=''
     window.clearTimeout(timer)
     if(book.value?.Hidden||book.value?.Encrypted)timer=window.setTimeout(lock,600000)
     await browse()
@@ -207,11 +229,16 @@ export const useStore=defineStore('library',()=>{
     const result=await request('libraries/'+b.ID+'/unlock?reveal='+b.Hidden,'POST',{password})
     lock()
     token=result.Token;book.value=result.Book
-    try{await refresh()}catch(e){lock();throw e}
+    try{
+      const pref=await request('preferences/view')
+      preferred.value=pref.view||''
+      filter.value=preferred.value
+      await refresh()
+    }catch(e){lock();throw e}
     picker.value=false
     page.value=state.value.tags.length||state.value.total?'items':'tags'
     stream=new AbortController()
     void subscribe(token,stream.signal)
   }
-  return {state,book,busy,error,picker,page,selected,filter,term,tags,tree,detail,total,next,sort,stale,where,show,browse,save,path,ancestors,display,fields,request,attachment,refresh,run,lock,update,list,enter}
+  return {views,preferred,setDefault,fileTags,state,book,busy,error,picker,page,selected,filter,term,tags,tree,detail,total,next,sort,stale,where,show,browse,save,path,ancestors,display,fields,request,attachment,refresh,run,lock,update,list,enter}
 })

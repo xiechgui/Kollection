@@ -53,7 +53,7 @@ func validSpecs(specs []bindingSpec)bool{
             if !validAlias(f.Key,f.Label)||seen[f.Key]{return false}
             seen[f.Key]=true
             switch f.Kind{
-            case "text","long","integer","decimal","date","boolean","url","enum","reference":
+            case "text","long","integer","decimal","date","datetime","boolean","url","enum","reference":
             default:return false
             }
             if !slices.Contains([]string{"single","list","set"},f.Mode){return false}

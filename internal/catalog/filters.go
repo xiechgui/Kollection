@@ -12,6 +12,7 @@ type Filter struct {
     Not *Filter `json:"not,omitempty"`
     Tag string `json:"tag,omitempty"`
     Children bool `json:"includeChildren,omitempty"`
+    Unreferenced bool `json:"unreferenced,omitempty"`
     Untagged bool `json:"untagged,omitempty"`
     Search string `json:"search,omitempty"`
     References string `json:"references,omitempty"`
@@ -34,7 +35,7 @@ func (b *builder) compile(f Filter,depth int)(string,error){
     b.nodes++
     if depth>8||b.nodes>64{return "",Invalid}
     count:=0
-    for _,yes:=range []bool{f.And!=nil,f.Or!=nil,f.Not!=nil,f.Tag!="",f.Search!="",f.Untagged,
+    for _,yes:=range []bool{f.And!=nil,f.Or!=nil,f.Not!=nil,f.Tag!="",f.Search!="",f.Untagged,f.Unreferenced,
         f.References!="",f.ReferencedBy!="",f.Property!=""}{
         if yes{count++}
     }
@@ -55,6 +56,7 @@ func (b *builder) compile(f Filter,depth int)(string,error){
         q,e:=b.compile(*f.Not,depth+1)
         return "NOT ("+q+")",e
     }
+    if f.Unreferenced{return "NOT EXISTS(SELECT 1 FROM entries WHERE target=i.id)",nil}
     if f.Untagged{return "NOT EXISTS(SELECT 1 FROM item_tags WHERE item=i.id)",nil}
     if f.Tag!=""{
         if !b.schema.hasTag(f.Tag){return "",Invalid}
@@ -133,7 +135,7 @@ func (b *builder) compile(f Filter,depth int)(string,error){
             }
         default:
             if op==""{return "",Invalid}
-            if op!="="&&p.Kind!="integer"&&p.Kind!="decimal"&&p.Kind!="date"{return "",Invalid}
+            if op!="="&&p.Kind!="integer"&&p.Kind!="decimal"&&p.Kind!="date"&&p.Kind!="datetime"{return "",Invalid}
             cond=cast(term,p)+op+cast(b.bind(x),p)
         }
         if f.Op=="between"&&n==1{

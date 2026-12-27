@@ -6,9 +6,11 @@ const s=useStore()
 const current=computed(()=>s.tags.get(s.selected))
 const visible=computed(()=>s.fields([s.selected]))
 const count=computed(()=>s.state.counts[s.selected]||0)
+const readOnly=ref(false),cover=ref(false)
 const mode=ref(''),name=ref(''),parent=ref(''),kind=ref<Field['kind']>('text'),multiple=ref<Field['mode']>('single')
 const options=ref(''),target=ref(''),reverse=ref(''),extras=ref('')
 function open(action:string){
+  readOnly.value=false;cover.value=false
   mode.value=action;name.value=action==='rename'?current.value!.name:''
   parent.value=action==='child'?s.selected:action==='rename'?current.value!.parent:''
   kind.value='text';multiple.value='single';options.value='';target.value='';reverse.value='';extras.value=''
@@ -19,7 +21,7 @@ function submit(){
   s.run(async()=>{
     if(mode.value==='prop'){
       const ref=kind.value==='reference'
-      await s.update({op:'property',property:{owner:s.selected,name:name.value,mode:multiple.value,kind:kind.value,
+      await s.update({op:'property',property:{readOnly:readOnly.value,cover:ref&&cover.value,owner:s.selected,name:name.value,mode:multiple.value,kind:kind.value,
         options:kind.value==='enum'?split(options.value):[],target:ref?target.value:'',reverse:ref?reverse.value:'',extras:ref?split(extras.value):[]}})
     }else{
       const rename=mode.value==='rename'
@@ -63,7 +65,7 @@ function remove(p?:Field){
       <div class="grow"><b>{{p.name}}</b><small v-if="p.owner!==s.selected">继承自 {{s.path(p.owner)}}</small>
       <small v-if="p.kind==='reference'">→ {{s.path(p.target)||'任意收藏'}} {{p.reverse?' · '+p.reverse:''}} {{p.extras.join('、')}}</small>
       <small v-if="p.kind==='enum'">{{p.options.join('、')}}</small></div>
-      <span class="badge">{{kinds[p.kind]}}</span><small>{{modes[p.mode]}}</small>
+      <small v-if="p.readOnly">只读</small><small v-if="p.cover">封面来源</small><span class="badge">{{kinds[p.kind]}}</span><small>{{modes[p.mode]}}</small>
       <button v-if="p.owner===s.selected" class="plain danger" aria-label="删除属性" @click="remove(p)"><Trash2/></button>
     </div>
     <p v-if="!visible.length">这个标签还没有属性，也可以直接用于分类。</p>
@@ -76,8 +78,10 @@ function remove(p?:Field){
     <template v-if="mode==='prop'">
       <div class="pair"><label>数据类型<select v-model="kind"><option v-for="(label,id) in kinds" :value="id">{{label}}</option></select></label>
       <label>数量<select v-model="multiple"><option v-for="(label,id) in modes" :value="id">{{label}}</option></select></label></div>
+      <label class="check"><input type="checkbox" v-model="readOnly">网页只读，由插件维护</label>
       <label v-if="kind==='enum'">选项（逗号分隔）<input v-model="options" required></label>
       <template v-if="kind==='reference'">
+        <label class="check"><input type="checkbox" v-model="cover">使用引用对象的缩略图作为封面</label>
         <label>限定目标标签<select v-model="target"><option value="">任意收藏</option><option v-for="t in s.tree" :value="t.id">{{s.path(t.id)}}</option></select></label>
         <label>反向显示名称<input v-model="reverse" placeholder="例如：创作的作品"></label>
         <label>附加文本字段（逗号分隔）<input v-model="extras" placeholder="例如：署名、分工"></label>

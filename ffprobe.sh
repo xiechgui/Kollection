@@ -6,9 +6,9 @@ git archive --prefix=ffmpeg-8.0.4/ HEAD | gzip -1 > ../ffmpeg-source.tar.gz
  --disable-autodetect --disable-everything --disable-network --disable-doc --disable-debug \
  --disable-x86asm --enable-ffmpeg --disable-ffplay --enable-ffprobe --disable-avdevice \
  --enable-avfilter --enable-swscale --enable-swresample --enable-protocol=file,pipe --enable-filter=scale,format --enable-muxer=image2pipe --enable-encoder=mjpeg \
- --enable-demuxer=mov,matroska,avi,asf,mpegts,mpegps,flv,h264,hevc \
- --enable-parser=h264,hevc,av1,mpeg4video,mpegvideo,vp9,aac \
- --enable-decoder=h264,hevc,mpeg4,mpeg2video,vp9,av1 --extra-ldflags=-static
+ --enable-demuxer=image2,mov,matroska,avi,asf,mpegts,mpegps,flv,h264,hevc \
+ --enable-parser=mjpeg,webp,h264,hevc,av1,mpeg4video,mpegvideo,vp9,aac \
+ --enable-decoder=mjpeg,webp,bmp,gif,h264,hevc,mpeg4,mpeg2video,vp9,av1 --extra-ldflags=-static
 make -j"$(nproc)" ffprobe.exe ffmpeg.exe
 mkdir -p ../bundle
 cp ffmpeg.exe ffprobe.exe COPYING.LGPLv2.1 ../bundle/

@@ -132,6 +132,18 @@ func(s *Shelf) v1(w http.ResponseWriter,r *http.Request){
     var result any
     var err error
     switch {
+    case path=="preferences/view":
+        if g!=nil{err=forbidden;break}
+        var pref struct{View string `json:"view"`}
+        switch r.Method{
+        case "GET":
+            err=sess.db.QueryRow("SELECT COALESCE((SELECT value FROM preferences WHERE key='view'),'')").Scan(&pref.View)
+        case "POST":
+            if body(r,&pref)!=nil||len(pref.View)>100{err=invalid;break}
+            _,err=sess.db.Exec("INSERT OR REPLACE INTO preferences VALUES('view',?)",pref.View)
+        default:err=c.Missing
+        }
+        result=pref
     case strings.HasPrefix(path,"resources/"):
         result,err=resources(sess.db,path,r,g,file)
     case path=="tasks"||strings.HasPrefix(path,"tasks/"):

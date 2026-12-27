@@ -37,12 +37,12 @@ func(s *State) property(tx *sql.Tx,p Property)error{
         if q.Owner==p.Owner&&strings.EqualFold(q.Name,p.Name){return Duplicate}
     }
     switch p.Kind{
-    case "text","long","integer","decimal","date","boolean","url","enum","reference":
+    case "text","long","integer","decimal","date","datetime","boolean","url","enum","reference":
     default:return Invalid
     }
     if p.Mode!="single"&&p.Mode!="set"&&p.Mode!="list"{return Invalid}
     if (p.Kind=="enum")!=(len(p.Options)>0){return Invalid}
-    if p.Kind!="reference"&&(p.Target!=""||p.Reverse!=""||len(p.Extras)>0){return Invalid}
+    if p.Kind!="reference"&&(p.Cover||p.Target!=""||p.Reverse!=""||len(p.Extras)>0){return Invalid}
     if p.Target!=""&&!s.hasTag(p.Target)||p.Reverse!=""&&!valid(p.Reverse){return Invalid}
     if p.Extras==nil{p.Extras=[]string{}}
     if p.Options==nil{p.Options=[]string{}}
@@ -55,8 +55,10 @@ func(s *State) property(tx *sql.Tx,p Property)error{
             group[n]=a
         }
     }
-    _,err:=tx.Exec("INSERT INTO properties VALUES(?,?,?,?,?,?,?,?,?)",uid(),p.Owner,p.Name,p.Kind,
+    id:=uid()
+    _,err:=tx.Exec("INSERT INTO properties VALUES(?,?,?,?,?,?,?,?,?)",id,p.Owner,p.Name,p.Kind,
         p.Mode,encoded(p.Options),optional(p.Target),p.Reverse,encoded(p.Extras))
+    if err==nil&&(p.ReadOnly||p.Cover){_,err=tx.Exec("INSERT INTO field_options VALUES(?,?,?)",id,p.ReadOnly,p.Cover)}
     return err
 }
 
@@ -95,6 +97,10 @@ func normalize(p Property,v *Value)(string,error){
         if e!=nil||math.IsNaN(n)||math.IsInf(n,0)||strings.ContainsAny(x,"_xX"){return "",Invalid}
         if n==0{n=0}
         v.Text=strconv.FormatFloat(n,'g',-1,64)
+    case "datetime":
+        stamp,e:=time.Parse(time.RFC3339Nano,x)
+        if e!=nil{return "",Invalid}
+        v.Text=stamp.UTC().Format("2006-01-02T15:04:05.000000000Z")
     case "date":
         if _,e:=time.Parse(time.DateOnly,x);e!=nil{return "",Invalid}
     case "boolean":

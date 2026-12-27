@@ -1,13 +1,13 @@
 """Kollection Python SDK. Requires Python 3.9+ and only the standard library."""
 import json
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, datetime
 from typing import Tuple
 from urllib.error import HTTPError
 from urllib.parse import quote, urlsplit
 from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_opener
 
-__version__ = "1.0.0-alpha.8"
+__version__ = "1.0.0-alpha.9"
 _host = {}
 
 
@@ -174,6 +174,12 @@ class Client:
         return self._request("PUT", "resources/" + _id(item_id), content, revision,
                              filename=filename)["results"][0]
 
+    def preview(self, item_id, revision, content):
+        path = "resources/" + _id(item_id) + "/preview"
+        if content is None:
+            return self._request("DELETE", path, revision=revision)
+        return self._request("PUT", path, content, revision, filename="preview.jpg")
+
     def content(self, resource_id):
         with self._open("GET", "resources/" + _id(resource_id) + "/content") as r:
             return r.read()
@@ -233,7 +239,7 @@ class Binding:
             else:
                 text = value["text"]
                 decode = {"boolean": lambda x: x == "true", "integer": int,
-                          "decimal": float, "date": date.fromisoformat}.get(kind, str)
+                          "decimal": float, "datetime": lambda x: datetime.fromisoformat(x[:26] + "+00:00"), "date": date.fromisoformat}.get(kind, str)
                 result.append(decode(text))
         if field["mode"] == "single":
             return result[0] if result else None
@@ -251,9 +257,13 @@ class Binding:
             return {"text": str(value)}
         if kind == "decimal" and type(value) in (float, int):
             return {"text": json.dumps(value, allow_nan=False)}
+        if kind == "datetime" and type(value) is datetime:
+            if value.tzinfo is None:
+                raise MappingError("Timezone required")
+            return {"text": value.isoformat()}
         if kind == "date" and type(value) is date:
             return {"text": value.isoformat()}
-        if kind in ("text", "long", "url", "enum", "date") and isinstance(value, str):
+        if kind in ("text", "long", "url", "enum", "date", "datetime") and isinstance(value, str):
             return {"text": value}
         raise MappingError(f"Invalid value for {kind}")
 

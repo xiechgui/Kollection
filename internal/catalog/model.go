@@ -21,6 +21,8 @@ type Tag struct {
     Parent string `json:"parent"`
 }
 type Property struct {
+    ReadOnly bool `json:"readOnly"`
+    Cover bool `json:"cover"`
     ID string `json:"id"`
     Owner string `json:"owner"`
     Name string `json:"name"`
@@ -101,11 +103,11 @@ func schemaState(tx *sql.Tx) (*State,error) {
         return nil
     })
     if err!=nil{return nil,err}
-    err=each(tx,`SELECT id,owner,name,kind,mode,options,IFNULL(target,''),reverse_name,extras
-        FROM properties ORDER BY rowid`,func(r *sql.Rows)error{
+    err=each(tx,`SELECT id,owner,name,kind,mode,options,IFNULL(target,''),reverse_name,extras,IFNULL(read_only,0),IFNULL(cover,0)
+        FROM properties p LEFT JOIN field_options f ON f.property=p.id ORDER BY p.rowid`,func(r *sql.Rows)error{
         var p Property
         var options,extras []byte
-        if e:=r.Scan(&p.ID,&p.Owner,&p.Name,&p.Kind,&p.Mode,&options,&p.Target,&p.Reverse,&extras);e!=nil{return e}
+        if e:=r.Scan(&p.ID,&p.Owner,&p.Name,&p.Kind,&p.Mode,&options,&p.Target,&p.Reverse,&extras,&p.ReadOnly,&p.Cover);e!=nil{return e}
         if json.Unmarshal(options,&p.Options)!=nil||json.Unmarshal(extras,&p.Extras)!=nil{return Invalid}
         s.Properties=append(s.Properties,p)
         return nil

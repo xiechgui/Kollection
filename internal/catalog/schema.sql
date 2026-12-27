@@ -54,3 +54,15 @@ CREATE INDEX IF NOT EXISTS incoming ON entries(target,property) WHERE target IS 
 CREATE INDEX IF NOT EXISTS items_updated ON items(updated_at DESC,id);
 CREATE INDEX IF NOT EXISTS items_name ON items(name COLLATE NOCASE,id);
 CREATE INDEX IF NOT EXISTS entries_by_property ON entries(property,item);
+
+CREATE TABLE IF NOT EXISTS field_options (
+ property TEXT PRIMARY KEY REFERENCES properties(id) ON DELETE CASCADE,
+ read_only INTEGER NOT NULL, cover INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS previews (
+ item TEXT PRIMARY KEY REFERENCES items(id) ON DELETE CASCADE,
+ thumb BLOB NOT NULL
+);
+CREATE TABLE IF NOT EXISTS preferences (
+ key TEXT PRIMARY KEY, value TEXT NOT NULL
+);
