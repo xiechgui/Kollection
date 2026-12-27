@@ -28,6 +28,7 @@ func reply(w http.ResponseWriter,status int,data any){
 func problem(w http.ResponseWriter,e error){
     status,code,msg:=500,"internal","数据库操作失败"
     switch e{
+    case errMapping:status,code,msg=409,"mapping","字段映射缺失或不兼容，请重新选择当前库的标签和属性"
     case errPython:status,code,msg=409,"python","找不到 Python 3，请设置 KOLLECTION_PYTHON 或安装到 PATH"
     case errStartup:status,code,msg=409,"launch","插件进程启动失败，检查 Python 3 路径和系统权限"
     case errReview:status,code,msg=409,"review","插件内容或权限有变化，请重新扫描并确认"
@@ -130,6 +131,7 @@ func(s *Shelf) v1(w http.ResponseWriter,r *http.Request){
         if receipt,ok:=result.(*c.Receipt);ok{
             source:=r.Header.Get("X-Kollection-Client")
             if g!=nil{source="plugin:"+g.ID}
+            l.invalidateBindings(receipt.Results)
             l.publish(receipt,source)
         }
     }

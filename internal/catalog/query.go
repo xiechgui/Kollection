@@ -42,6 +42,14 @@ type Schema struct {
     Total int `json:"total"`
     Counts map[string]int `json:"counts"`
 }
+// Definitions returns only the schema, without scanning item or value counts.
+func Definitions(db *sql.DB)(*State,error){
+    tx,err:=db.Begin()
+    if err!=nil{return nil,err}
+    defer tx.Rollback()
+    return schemaState(tx)
+}
+
 func Describe(db *sql.DB)(*Schema,error){
     tx,e:=db.Begin()
     if e!=nil{return nil,e}

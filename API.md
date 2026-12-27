@@ -1,6 +1,26 @@
-# Kollection 本机 API · 1.0.0-alpha.4
+# Kollection 本机 API · 1.0.0-alpha.6
 
 管理页「插件管理 → 访问凭证」显示当前服务地址。以下路径均相对于 /api/v1。[OpenAPI 3.1](openapi.json) 也可通过 GET /openapi.json 获取。
+
+## Python SDK
+
+[下载源码](sdk/kollection.py) 或从本机 GET /sdk/kollection.py 获取同版本模块。Python 3.9+，仅用标准库。外部脚本与 kollection.py 放在一起，使用 `Client(api, token)`，api 填管理页显示的完整本机 API 根地址。托管脚本直接使用 `Client()`，由运行器注入模块、单库凭证和已确认的字段映射。
+
+- `client.items(**options)` 按 /query 条件翻页，`query` 只获取一页。`get(id)`、`create(name, tags=..., values=...)`、`update(id, revision, ...)`、`delete(id, revision)` 操作条目。`commands(operations, revision=...)` 执行原子批次。`events()` 逐条产生 (事件名, 数据)。发生版本冲突时请先重新读取并确认变更。
+- 需要映射时，在 plugin.json 声明 bindings，参见 [字段完整度清单](examples/field-check/plugin.json) 和 [示例入口](examples/field-check/main.py)。每组包含 key、label、fields，最多 16 组，每组最多 64 个字段。key 使用小写英文字母开头，后接小写字母、数字或下划线，最长 48 个字符。constructor 和 prototype 保留。
+- 每组必选一个标签。字段声明 key、label、kind、mode，required 默认 false。引用可用 target 指向另一组 key。可选择本标签及祖先的属性，类型和单值、列表、集合模式须完全一致。同组不能重复选择同一属性。引用目标组须满足引用的标签限制。
+- 安装和复核时随 permissions 提交 `"mapping":{"record":{"tag":"标签ID","fields":{"description":"属性ID"}}}`。可选字段未选择时省略。启动和重载时提交已保存的配置。改名保留绑定，删除已选属性或标签后需重新配置。插件页的 installed.needsMapping 标记失效配置。
+- 映射不授予或缩减 API 权限。查询需要 item.read，写入需要相应的创建或更新权限。脚本仍以本机用户身份运行。
+
+```python
+from kollection import Client, log
+
+record = Client().binding("record")
+count = sum(record.read(item, "description") is not None for item in record.items())
+log(f"已填文本 {count} 条")
+```
+
+可选字段先用 `record.has("released")` 判断是否已映射。`record.items()` 包含子标签。需要写入时，`record.create("示例", description="文本")` 自动附加映射标签。`record.update(item, description=None)` 清空已选属性。日期使用 datetime.date，引用使用 Reference(目标ID, 附加值列表)，多值传列表。`record.values({...})` 可构造批次需要的 values。
 
 ## 外部脚本
 
@@ -28,7 +48,7 @@ with client.open(Request(root + "/items?limit=5", headers=headers), timeout=10) 
 
 ## 本地 Python 运行器
 
-查看 [plugin.json](examples/library-count/plugin.json) 和 [main.py](examples/library-count/main.py)。自建包请换一个唯一 ID，同名目录放在插件管理页显示的路径下。library-count 是内置保留名。清单和代码使用 UTF-8，分别不超过 16 KiB、512 KiB。仅加载单文件入口。运行器使用 Python 隔离模式，从已审核的内存副本执行。入口可直接访问 kollection 字典的 api、id、token、permissions 字段。
+查看 [plugin.json](examples/library-count/plugin.json) 和 [main.py](examples/library-count/main.py)。自建包请换一个唯一 ID，同名目录放在插件管理页显示的路径下。library-count 和 field-check 是内置保留名。清单和代码使用 UTF-8，分别不超过 16 KiB、512 KiB。仅加载单文件入口。运行器使用 Python 隔离模式，从已审核的内存副本执行。入口可直接访问 kollection 字典的 api、id、token、permissions 字段。
 
 GET /plugins 重新扫描目录并返回候选包、安装记录和运行状态。POST /plugins/{id}/install 使用 fingerprint 和 permissions 子集安装。approve 还需携带已安装的 previous 指纹，批准后停用旧进程。start、reload 使用当前指纹和已批准权限。stop 传空对象，uninstall 传 previous。GET /plugins/{id}/logs 返回按时间正序排列的日志。清单或代码内容变化后，启动前需要重新批准。现有进程仅执行启动时读取的版本。
 

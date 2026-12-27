@@ -16,7 +16,7 @@ const build=require('./ui/build.cjs')
   await page.route('http://127.0.0.1:5280/**',async route=>{
     const req=route.request(),path=new URL(req.url()).pathname
     if(path.startsWith('/api/v1/libraries'))return route.fulfill({json:req.method()==='GET'?[b]:{Book:b,Token:'test'}})
-    if(path==='/api/v1/plugins')return route.fulfill({json:{python:true,issues:[],directory:'C:/Kollection/data/v1/plugins',packages:[{id:'library-count',builtin:true,available:{name:'收藏统计',version:'1.0',description:'只读示例',permissions:['item.read'],fingerprint:'a'.repeat(64)}}]}})
+    if(path==='/api/v1/plugins')return route.fulfill({json:{python:true,issues:[],directory:'C:/Kollection/data/v1/plugins',packages:[{id:'library-count',builtin:true,available:{name:'收藏统计',version:'1.0',description:'只读示例',permissions:['item.read'],fingerprint:'a'.repeat(64)}},{id:'field-check',builtin:true,available:{...JSON.parse(fs.readFileSync('examples/field-check/plugin.json','utf8')),fingerprint:'b'.repeat(64)}}]}})
     if(path==='/api/v1/events')return route.fulfill({status:204})
     if(path.startsWith('/api/v1/'))return route.fulfill({json:{...state,counts:{w:3},total:state.items.length}})
     if(path==='/'||path.startsWith('/assets/'))return route.fulfill({path:'webdist'+(path==='/'?'/index.html':path)})
@@ -34,7 +34,7 @@ const build=require('./ui/build.cjs')
     await page.getByText('从第一个标签开始').waitFor()
     await shot(size+'-welcome')
     state.tags=[{id:'w',name:'作品',parent:''},{id:'a',name:'人物',parent:''},{id:'b',name:'图书',parent:'w'}]
-    state.properties=[{id:'author',owner:'w',name:'作者',kind:'reference',mode:'list',target:'a',reverse:'创作的作品',extras:['署名','分工'],options:[]}]
+    state.properties=[{id:'publisher',owner:'b',name:'出版社',kind:'text',mode:'single',target:'',reverse:'',extras:[],options:[]},{id:'author',owner:'w',name:'作者',kind:'reference',mode:'list',target:'a',reverse:'创作的作品',extras:['署名','分工'],options:[]}]
     state.items=['设计中的设计','A'.repeat(150),'平面设计与日常生活'].map((name,k)=>({id:'item'+k,name,tags:['b'],values:{},updatedAt:'2026-12-26'}))
     await page.getByRole('button',{name:'启用示例标签包'}).click()
     await page.getByText('作者',{exact:true}).waitFor()
@@ -47,11 +47,16 @@ const build=require('./ui/build.cjs')
     await shot(size+'-editor')
     await page.getByRole('button',{name:'取消'}).click()
     await page.getByRole('button',{name:'插件管理'}).click()
-    await page.getByRole('button',{name:'安装',exact:true}).waitFor()
+    await page.locator('[data-plugin="library-count"]').getByRole('button',{name:'安装',exact:true}).waitFor()
     await shot(size+'-plugins')
-    await page.getByRole('button',{name:'安装',exact:true}).click()
+    await page.locator('[data-plugin="library-count"]').getByRole('button',{name:'安装',exact:true}).click()
     await page.getByRole('button',{name:'确认安装'}).waitFor()
     await shot(size+'-grant')
+    await page.getByRole('button',{name:'取消'}).click()
+    await page.locator('[data-plugin="field-check"]').getByRole('button',{name:'安装',exact:true}).click()
+    await page.getByLabel('统计对象标签',{exact:true}).selectOption('b')
+    await page.getByLabel('文本字段',{exact:true}).selectOption('publisher')
+    await shot(size+'-mapping')
   }
   assert.deepEqual(errors,[])
  } finally {await browser.close()}

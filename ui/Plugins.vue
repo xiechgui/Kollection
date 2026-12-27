@@ -1,10 +1,14 @@
 <script setup lang="ts">
 import {ref,onMounted,onUnmounted,computed} from 'vue'
 import {Puzzle,KeyRound,RefreshCw,Play,Square,ScrollText,Plus,Copy,FolderOpen,ShieldCheck,TriangleAlert} from 'lucide-vue-next'
-import {useStore} from './store'
+import {useStore,kinds,modes,type Field} from './store'
 
-interface Package {id:string;name:string;version:string;description:string;permissions:string[];fingerprint:string}
-interface Entry {id:string;available?:Package;installed?:Package&{approved:string[]};running:boolean;builtin:boolean}
+interface Requirement {key:string;label:string;kind:Field['kind'];mode:Field['mode'];required?:boolean;target?:string}
+interface Role {key:string;label:string;fields:Requirement[]}
+type Mapping=Record<string,{tag:string;fields:Record<string,string>}>
+
+interface Package {bindings?:Role[];id:string;name:string;version:string;description:string;permissions:string[];fingerprint:string}
+interface Entry {id:string;available?:Package;installed?:Package&{approved:string[];mapping?:Mapping;needsMapping?:boolean};running:boolean;builtin:boolean}
 interface Inventory {directory:string;python:boolean;packages:Entry[];issues:string[]}
 interface Credential {id:string;name:string;permissions:string[];created:string}
 interface Log {at:string;level:string;text:string}
@@ -18,6 +22,45 @@ const tab=ref<'local'|'keys'>('local'),data=ref<Inventory>(),keys=ref<Credential
 const selected=ref<Entry>(),dialog=ref(''),grants=ref<string[]>([]),name=ref(''),secret=ref(''),copied=ref(false)
 const logID=ref(''),logs=ref<Log[]>([]),loading=ref(false)
 const requested=computed(()=>selected.value?.available?.permissions||Object.keys(labels))
+const roles=computed(()=>selected.value?.available?.bindings||[])
+const mapping=ref<Mapping>({})
+function choices(role:Role,f:Requirement){
+  const tag=mapping.value[role.key].tag
+  if(!tag)return []
+  return s.fields([tag]).filter(p=>p.kind===f.kind&&p.mode===f.mode&&
+    (!f.target||!p.target||s.ancestors([mapping.value[f.target].tag]).has(p.target)))
+}
+function taken(role:Role,f:Requirement,id:string){
+  return role.fields.some(q=>q.key!==f.key&&mapping.value[role.key].fields[q.key]===id)
+}
+function prune(){
+  for(const role of roles.value){
+    const m=mapping.value[role.key]
+    for(const f of role.fields){
+      if(!choices(role,f).some(p=>p.id===m.fields[f.key]))m.fields[f.key]=''
+    }
+  }
+}
+function initMapping(p?:Entry){
+  mapping.value={}
+  for(const r of roles.value){
+    const old=p?.installed?.mapping?.[r.key]
+    const tag=old&&s.tags.has(old.tag)?old.tag:''
+    mapping.value[r.key]={tag,fields:Object.fromEntries(r.fields.map(f=>[f.key,old?.fields[f.key]||'']))}
+  }
+  prune()
+}
+function cleanMapping(){
+  return Object.fromEntries(Object.entries(mapping.value).map(([k,v])=>
+    [k,{tag:v.tag,fields:Object.fromEntries(Object.entries(v.fields).filter(([,id])=>id))}]))
+}
+const ready=computed(()=>roles.value.every(r=>{
+  const m=mapping.value[r.key]
+  return m?.tag&&r.fields.every(f=>{
+    const id=m.fields[f.key]
+    return id?choices(r,f).some(p=>p.id===id)&&!taken(r,f,id):!f.required
+  })
+}))
 let timer=0,sequence=0
 function different(p:Entry){return p.installed&&p.available&&p.installed.fingerprint!==p.available.fingerprint}
 function status(p:Entry){return p.running?'运行中':p.installed?'已停用':'未安装'}
@@ -43,6 +86,7 @@ function switchTab(next:'local'|'keys'){tab.value=next;logID.value='';void refre
 function close(){dialog.value='';secret.value='';copied.value=false;selected.value=undefined}
 function review(p?:Entry){
   selected.value=p
+  initMapping(p)
   dialog.value=p?'grant':'key'
   name.value=''
   grants.value=p?(p.installed?.approved||['item.read','schema.read']).filter(x=>p.available?.permissions.includes(x)):['item.read']
@@ -54,13 +98,15 @@ async function act(fn:()=>Promise<void>){
 }
 async function perform(p:Entry,action:string,rights=p.installed?.approved||[]){
   await s.request('plugins/'+p.id+'/'+action,'POST',{
-    fingerprint:p.available?.fingerprint,previous:p.installed?.fingerprint,permissions:rights
+    fingerprint:p.available?.fingerprint,previous:p.installed?.fingerprint,permissions:rights,
+    mapping:action==='approve'||action==='install'?cleanMapping():p.installed?.mapping
   })
 }
 function save(){
   void act(async()=>{
     const p=selected.value
     if(p){
+      if(!ready.value)throw new Error('请完成必填的字段映射')
       await perform(p,p.installed?'approve':'install',grants.value)
       close()
     }else{
@@ -115,7 +161,7 @@ onUnmounted(()=>{sequence++;window.clearInterval(timer);close()})
     </section>
     <p class="warn" v-if="!data.python">运行插件需要 Python 3。请将 python.exe 加入 PATH，或设置 KOLLECTION_PYTHON 指向解释器完整路径后重启。</p>
     <p v-for="issue in data.issues" class="warn">{{issue}}</p>
-    <section v-for="p in data.packages" class="panel package" :key="p.id">
+    <section v-for="p in data.packages" class="panel package" :data-plugin="p.id" :key="p.id">
       <div class="line wrap">
         <i><Puzzle/></i>
         <div class="grow"><b>{{(p.installed||p.available)?.name}}</b>
@@ -127,16 +173,20 @@ onUnmounted(()=>{sequence++;window.clearInterval(timer);close()})
       <div class="chips"><small>{{p.installed?'已授权':'申请权限'}}</small>
         <span class="badge" v-for="right in p.installed?.approved||p.available?.permissions">{{labels[right]}}</span>
       </div>
+      <div v-if="p.installed?.bindings?.length" class="bound">
+        <span v-for="r in p.installed.bindings" :key="r.key">{{r.label}} → {{s.path(p.installed.mapping?.[r.key]?.tag||'')||'标签已删除'}}</span>
+      </div>
+      <p v-if="p.installed?.needsMapping" class="warn">原映射已失效，请重新选择标签或属性后再启用。</p>
       <p v-if="different(p)" class="warn">检测到文件变更 · v{{p.available?.version}}。请复核代码并重新授权。</p>
       <p v-if="!p.available" class="warn">源文件不可用，可停用或卸载。</p>
       <div class="actions">
         <button v-if="!p.installed" class="primary" @click="review(p)">安装</button>
         <template v-else>
           <button v-if="p.running" @click="change(p,'stop')"><Square/>停用</button>
-          <button v-if="p.available&&!different(p)" :disabled="!data.python||loading" class="primary" @click="change(p,p.running?'reload':'start')">
+          <button v-if="p.available&&!different(p)" :disabled="!data.python||loading||p.installed.needsMapping" class="primary" @click="change(p,p.running?'reload':'start')">
             <RefreshCw v-if="p.running"/><Play v-else/>{{p.running?'重新加载':'启用'}}
           </button>
-          <button v-if="p.available" @click="review(p)"><ShieldCheck/>{{different(p)?'复核更新':'调整权限'}}</button>
+          <button v-if="p.available" @click="review(p)"><ShieldCheck/>{{different(p)?'复核更新':p.available.bindings?.length?'权限与映射':'调整权限'}}</button>
           <button @click="toggle(p.id)"><ScrollText/>{{logID===p.id?'收起日志':'运行日志'}}</button>
           <button class="plain danger" @click="change(p,'uninstall')">卸载</button>
         </template>
@@ -162,7 +212,7 @@ onUnmounted(()=>{sequence++;window.clearInterval(timer);close()})
     </section>
   </template>
   <div class="veil" v-if="dialog" @keydown.esc="!loading&&close()">
-    <section class="sheet" role="dialog">
+    <section class="sheet" :class="{wide:dialog==='grant'&&roles.length}" role="dialog">
       <template v-if="dialog==='secret'">
         <h2>凭证仅显示一次</h2><p>通过 Authorization 请求头发送 Bearer 及下方凭证。请勿写入日志或网址。</p>
         <textarea readonly rows="3" aria-label="新凭证" :value="secret"></textarea>
@@ -181,8 +231,33 @@ onUnmounted(()=>{sequence++;window.clearInterval(timer);close()})
           <label class="check" v-for="p in requested" :key="p"><input v-model="grants" type="checkbox" :value="p">{{labels[p]}}</label>
         </div>
         <p v-if="grants.some(g=>g.endsWith('delete'))" class="warn">删除操作永久生效，删除标签还会清除关联属性值。</p>
+        <template v-if="roles.length">
+          <h3>字段映射</h3>
+          <p>选择当前库中的标签。下拉列表只显示类型和数量匹配的属性，包含从父标签继承的属性。</p>
+          <section class="mapping" v-for="r in roles" :key="r.key">
+            <label>{{r.label}} · 标签
+              <select :aria-label="r.label+'标签'" v-model="mapping[r.key].tag" @change="prune" required>
+                <option value="">请选择标签</option>
+                <option v-for="t in s.tree" :key="t.id" :value="t.id">{{s.path(t.id)}}</option>
+              </select>
+            </label>
+            <template v-if="mapping[r.key].tag">
+              <label v-for="f in r.fields" :key="f.key">
+                <span>{{f.label}} {{f.required?'· 必填':'· 可选'}}<small>{{kinds[f.kind]}} · {{modes[f.mode]}}</small></span>
+                <select :aria-label="f.label" v-model="mapping[r.key].fields[f.key]" :required="!!f.required">
+                  <option value="">{{f.required?'请选择属性':'不绑定'}}</option>
+                  <option v-for="p in choices(r,f)" :key="p.id" :value="p.id" :disabled="taken(r,f,p.id)">
+                    {{s.path(p.owner)}} / {{p.name}}{{p.target?' → '+s.path(p.target):''}}
+                  </option>
+                </select>
+                <small v-if="!choices(r,f).length">无兼容属性{{f.target?'，请同时核对引用目标标签':''}}</small>
+              </label>
+            </template>
+          </section>
+          <p v-if="!ready" class="warn">请完成必填映射。缺少属性时，可先到「标签管理」创建。</p>
+        </template>
         <p v-if="selected?.installed">保存后会停用旧进程并撤销其凭证，请手动重新启用。</p>
-        <footer><button type="button" @click="close" :disabled="loading">取消</button><button class="primary" :disabled="loading||!grants.length">{{selected?(selected.installed?'保存并停用':'确认安装'):'生成凭证'}}</button></footer>
+        <footer><button type="button" @click="close" :disabled="loading">取消</button><button class="primary" :disabled="loading||!grants.length||!ready">{{selected?(selected.installed?'保存并停用':'确认安装'):'生成凭证'}}</button></footer>
       </form>
       <template v-else>
         <h2>{{dialog==='reload'?'重新加载':'启用'}} · {{selected?.installed?.name}}</h2>
@@ -213,4 +288,11 @@ code{display:block;overflow-wrap:anywhere;font-size:13px;padding:5px 0}
 .bad{color:#ffb79d}
 .rights{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));margin:15px 0}
 .rights label{margin:7px 0}
+.mapping{background:#f5f8f7;border:1px solid var(--edge);padding:0 14px;border-radius:12px;margin-top:14px}
+.mapping label{display:grid;grid-template-columns:minmax(120px,1fr) minmax(0,1.6fr);align-items:center}
+.mapping label>small{grid-column:1/-1}
+.mapping select{min-width:0}
+.bound{display:flex;flex-wrap:wrap;gap:10px;color:var(--green);font-size:13px;margin-top:12px}
+.sheet footer{position:sticky;bottom:-28px;background:white;padding-bottom:12px}
+@media(max-width:800px){.mapping label{grid-template-columns:minmax(0,1fr)}.sheet footer{bottom:-17px}}
 </style>

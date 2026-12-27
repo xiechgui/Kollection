@@ -7,7 +7,7 @@ from urllib.error import HTTPError
 from urllib.parse import quote, urlsplit
 from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_opener
 
-__version__ = "1.0.0-alpha.5"
+__version__ = "1.0.0-alpha.6"
 _host = {}
 
 

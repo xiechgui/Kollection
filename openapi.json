@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Kollection API",
-    "version": "1.0.0-alpha.4",
+    "version": "1.0.0-alpha.6",
     "description": "桌面密钥仅用于库管理。X-Session 管理已打开的库，插件使用单库 Bearer 凭证。"
   },
   "servers": [
@@ -1835,6 +1835,24 @@
           }
         }
       }
+    },
+    "/sdk/kollection.py": {
+      "get": {
+        "operationId": "downloadPythonSDK",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Python SDK source",
+            "content": {
+              "text/x-python": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -2695,6 +2713,9 @@
           },
           "fingerprint": {
             "type": "string"
+          },
+          "bindings": {
+            "$ref": "#/components/schemas/Bindings"
           }
         }
       },
@@ -2756,6 +2777,15 @@
                     "events.subscribe"
                   ]
                 }
+              },
+              "bindings": {
+                "$ref": "#/components/schemas/Bindings"
+              },
+              "mapping": {
+                "$ref": "#/components/schemas/Mapping"
+              },
+              "needsMapping": {
+                "type": "boolean"
               }
             }
           },
@@ -2814,6 +2844,9 @@
                 "events.subscribe"
               ]
             }
+          },
+          "mapping": {
+            "$ref": "#/components/schemas/Mapping"
           }
         }
       },
@@ -2828,6 +2861,139 @@
           },
           "text": {
             "type": "string"
+          }
+        }
+      },
+      "Bindings": {
+        "type": "array",
+        "maxItems": 16,
+        "items": {
+          "type": "object",
+          "required": [
+            "key",
+            "label",
+            "fields"
+          ],
+          "properties": {
+            "key": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_]{0,47}$",
+              "not": {
+                "enum": [
+                  "constructor",
+                  "prototype"
+                ]
+              }
+            },
+            "label": {
+              "type": "string",
+              "maxLength": 80
+            },
+            "fields": {
+              "type": "array",
+              "maxItems": 64,
+              "items": {
+                "type": "object",
+                "required": [
+                  "key",
+                  "label",
+                  "kind",
+                  "mode"
+                ],
+                "properties": {
+                  "key": {
+                    "type": "string",
+                    "pattern": "^[a-z][a-z0-9_]{0,47}$",
+                    "not": {
+                      "enum": [
+                        "constructor",
+                        "prototype"
+                      ]
+                    }
+                  },
+                  "label": {
+                    "type": "string",
+                    "maxLength": 80
+                  },
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "text",
+                      "long",
+                      "integer",
+                      "decimal",
+                      "date",
+                      "boolean",
+                      "url",
+                      "enum",
+                      "reference"
+                    ]
+                  },
+                  "mode": {
+                    "type": "string",
+                    "enum": [
+                      "single",
+                      "list",
+                      "set"
+                    ]
+                  },
+                  "required": {
+                    "type": "boolean",
+                    "default": false
+                  },
+                  "target": {
+                    "type": "string",
+                    "pattern": "^[a-z][a-z0-9_]{0,47}$",
+                    "not": {
+                      "enum": [
+                        "constructor",
+                        "prototype"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "Mapping": {
+        "type": "object",
+        "propertyNames": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]{0,47}$",
+          "not": {
+            "enum": [
+              "constructor",
+              "prototype"
+            ]
+          }
+        },
+        "additionalProperties": {
+          "type": "object",
+          "required": [
+            "tag"
+          ],
+          "properties": {
+            "tag": {
+              "type": "string"
+            },
+            "fields": {
+              "type": "object",
+              "propertyNames": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_]{0,47}$",
+                "not": {
+                  "enum": [
+                    "constructor",
+                    "prototype"
+                  ]
+                }
+              },
+              "additionalProperties": {
+                "type": "string"
+              }
+            }
           }
         }
       }

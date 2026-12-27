@@ -18,7 +18,7 @@ import (
 //go:embed sdk/kollection.py
 var sdk string
 
-type instance struct{key string}
+type instance struct{key string; mapping mapping}
 
 func pythonPath()string{
     if path:=os.Getenv("KOLLECTION_PYTHON");path!=""{
@@ -87,12 +87,12 @@ func(s *logSink)Write(data []byte)(int,error){
     return n,nil
 }
 
-func(l *Library) startPlugin(owner,api string,p *candidate,permissions []string)error{
+func(l *Library) startPlugin(owner,api string,p *candidate,permissions []string,m mapping)error{
     if len(l.running)>=8{return errInUse}
     key,grant,e:=l.issue(owner,p.Name,permissions,true)
     if e!=nil{return e}
     id:=p.ID
-    run:=&instance{key:key}
+    run:=&instance{key:key,mapping:m}
     started:=false
     defer func(){if !started{l.revoke(key)}}()
     job,e:=windows.CreateJobObject(nil,nil)
@@ -139,7 +139,7 @@ func(l *Library) startPlugin(owner,api string,p *candidate,permissions []string)
     }
     started=true
     l.record(id,"info","已启动 · "+p.Version)
-    config:=map[string]any{"api":api,"token":key,"id":id,"permissions":permissions}
+    config:=map[string]any{"mapping":runtimeMapping(p.Bindings,m),"api":api,"token":key,"id":id,"permissions":permissions}
     go func(){
         defer send.Close()
         json.NewEncoder(send).Encode(map[string]any{"config":config,"sdk":sdk,"source":strings.TrimPrefix(string(p.script),"\ufeff")})

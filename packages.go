@@ -20,7 +20,7 @@ import (
     c "github.com/xiechgui/Kollection/internal/catalog"
 )
 
-//go:embed examples/library-count/*
+//go:embed examples/library-count/* examples/field-check/*
 var bundled embed.FS
 
 const pluginDDL=`CREATE TABLE IF NOT EXISTS installed_plugins (
@@ -28,9 +28,14 @@ const pluginDDL=`CREATE TABLE IF NOT EXISTS installed_plugins (
     manifest TEXT NOT NULL,
     fingerprint TEXT NOT NULL,
     permissions TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS plugin_mappings (
+    plugin TEXT PRIMARY KEY NOT NULL REFERENCES installed_plugins(id) ON DELETE CASCADE,
+    data TEXT NOT NULL
 );`
 
 type manifest struct{
+    Bindings []bindingSpec `json:"bindings,omitempty"`
     ID string `json:"id"`
     Name string `json:"name"`
     Version string `json:"version"`
@@ -43,6 +48,8 @@ type candidate struct{
     script []byte
 }
 type installation struct{
+    Mapping mapping `json:"mapping,omitempty"`
+    NeedsMapping bool `json:"needsMapping,omitempty"`
     candidate
     Approved []string `json:"approved"`
 }
@@ -60,6 +67,7 @@ type inventory struct{
     Directory string `json:"directory"`
 }
 type pluginAction struct{
+    Mapping mapping `json:"mapping,omitempty"`
     Fingerprint string `json:"fingerprint"`
     Previous string `json:"previous"`
     Permissions []string `json:"permissions"`
@@ -70,10 +78,12 @@ var errPython=errors.New("python")
 var errStartup=errors.New("plugin launch")
 var errReview=errors.New("review required")
 
+func isBuiltin(id string)bool{return id=="library-count"||id=="field-check"}
+
 func readPackage(dir,id string)(*candidate,error){
     if !packageID.MatchString(id){return nil,invalid}
     read:=func(name string,n int64)([]byte,error){
-        if id=="library-count"{return bundled.ReadFile("examples/library-count/"+name)}
+        if isBuiltin(id){return bundled.ReadFile("examples/"+id+"/"+name)}
         if !fs.ValidPath(id+"/"+name){return nil,invalid}
         root,e:=os.OpenRoot(dir)
         if e!=nil{return nil,e}
@@ -91,7 +101,7 @@ func readPackage(dir,id string)(*candidate,error){
     raw,e:=read("plugin.json",16<<10)
     if e!=nil{return nil,e}
     var m manifest
-    if strictJSON(raw,&m)!=nil||m.ID!=id||!validScopes(m.Permissions,scopes)||
+    if strictJSON(raw,&m)!=nil||m.ID!=id||!validSpecs(m.Bindings)||!validScopes(m.Permissions,scopes)||
         strings.TrimSpace(m.Name)==""||len([]rune(m.Name))>64||strings.ContainsAny(m.Name+m.Version,"\x00\r\n")||
         strings.TrimSpace(m.Version)==""||len(m.Version)>40||len([]rune(m.Description))>400{return nil,invalid}
     script,e:=read("main.py",512<<10)
@@ -104,17 +114,18 @@ func readPackage(dir,id string)(*candidate,error){
 }
 
 func installed(db *sql.DB)(map[string]*installation,error){
-    rows,e:=db.Query("SELECT id,manifest,fingerprint,permissions FROM installed_plugins")
+    rows,e:=db.Query(`SELECT p.id,p.manifest,p.fingerprint,p.permissions,COALESCE(m.data,'{}')
+        FROM installed_plugins p LEFT JOIN plugin_mappings m ON m.plugin=p.id`)
     if e!=nil{return nil,e}
     defer rows.Close()
     out:=map[string]*installation{}
     for rows.Next(){
         var id string
-        var meta,grants []byte
+        var meta,grants,selected []byte
         var p installation
-        if e=rows.Scan(&id,&meta,&p.Fingerprint,&grants);e!=nil{return nil,e}
+        if e=rows.Scan(&id,&meta,&p.Fingerprint,&grants,&selected);e!=nil{return nil,e}
         if json.Unmarshal(meta,&p.manifest)!=nil||json.Unmarshal(grants,&p.Approved)!=nil||
-            p.ID!=id||!validScopes(p.Approved,p.Permissions){return nil,invalid}
+            json.Unmarshal(selected,&p.Mapping)!=nil||!validSpecs(p.Bindings)||p.ID!=id||!validScopes(p.Approved,p.Permissions){return nil,invalid}
         out[id]=&p
     }
     return out,rows.Err()
@@ -124,13 +135,18 @@ func(l *Library) catalogPlugins(db *sql.DB,dir string)(inventory,error){
     out:=inventory{Packages:[]pluginView{},Issues:[]string{},Directory:dir,Python:pythonPath()!=""}
     active,e:=installed(db)
     if e!=nil{return out,e}
-    ids:=map[string]bool{"library-count":true}
+    ids:=map[string]bool{"library-count":true,"field-check":true}
+    schema,e:=c.Definitions(db)
+    if e!=nil{return out,e}
+    for _,plugin:=range active{
+        plugin.NeedsMapping=checkMapping(schema,plugin.Bindings,plugin.Mapping)!=nil
+    }
     for id:=range active{ids[id]=true}
     files,e:=os.ReadDir(dir)
     if e!=nil&&!os.IsNotExist(e){return out,e}
     for _,d:=range files{
         if !d.IsDir(){continue}
-        if !packageID.MatchString(d.Name())||d.Name()=="library-count"{
+        if !packageID.MatchString(d.Name())||isBuiltin(d.Name()){
             out.Issues=append(out.Issues,d.Name()+" · 目录名无效或保留")
             continue
         }
@@ -140,7 +156,7 @@ func(l *Library) catalogPlugins(db *sql.DB,dir string)(inventory,error){
         p,e:=readPackage(dir,id)
         if e!=nil{out.Issues=append(out.Issues,id+" · 缺少文件或清单无效")}
         if p==nil&&active[id]==nil{continue}
-        out.Packages=append(out.Packages,pluginView{id,p,active[id],l.running[id]!=nil,id=="library-count"})
+        out.Packages=append(out.Packages,pluginView{id,p,active[id],l.running[id]!=nil,isBuiltin(id)})
     }
     slices.SortFunc(out.Packages,func(a,b pluginView)int{return strings.Compare(a.ID,b.ID)})
     return out,nil
@@ -180,23 +196,23 @@ func(l *Library) changePlugin(db *sql.DB,dir,api,owner,id,op string,a pluginActi
     }
     p,e:=readPackage(dir,id)
     if e!=nil||a.Fingerprint!=p.Fingerprint{return errReview}
+    schema,e:=c.Definitions(db)
+    if e!=nil{return e}
+    if e=checkMapping(schema,p.Bindings,a.Mapping);e!=nil{return e}
     switch op{
     case "install","approve":
         if (old==nil)!=(op=="install")||old!=nil&&a.Previous!=old.Fingerprint{return errReview}
         if !validScopes(a.Permissions,p.Permissions){return invalid}
-        meta,_:=json.Marshal(p.manifest)
-        rights,_:=json.Marshal(a.Permissions)
-        _,e=db.Exec("INSERT OR REPLACE INTO installed_plugins VALUES(?,?,?,?)",id,string(meta),p.Fingerprint,string(rights))
-        if e!=nil{return e}
+        if e=saveApproval(db,p,a);e!=nil{return e}
         l.stopPlugin(id)
         l.record(id,"info","已保存授权 · "+p.Version+" · "+strings.Join(a.Permissions,", "))
         return nil
     case "start","reload":
-        if old==nil||p.Fingerprint!=old.Fingerprint||!slices.Equal(a.Permissions,old.Approved){return errReview}
+        if old==nil||p.Fingerprint!=old.Fingerprint||!sameMapping(a.Mapping,old.Mapping)||!slices.Equal(a.Permissions,old.Approved){return errReview}
         if l.running[id]!=nil&&op=="start"{return errInUse}
         if pythonPath()==""{return errPython}
         l.stopPlugin(id)
-        if e=l.startPlugin(owner,api,p,old.Approved);e!=nil{l.record(id,"error","启动失败，请检查 Python 3 环境")}
+        if e=l.startPlugin(owner,api,p,old.Approved,old.Mapping);e!=nil{l.record(id,"error","启动失败，请检查 Python 3 环境")}
         return e
     default:return invalid
     }
