@@ -88,8 +88,14 @@ func(f *fixture) prop(p c.Property)string{
     return f.Properties[len(f.Properties)-1].ID
 }
 func(f *fixture) save(name string,tags []string,v map[string][]c.Value)string{
+    f.t.Helper()
+    // Updated timestamps can tie on Windows. Resolve the new ID independently of sort order.
+    known:=map[string]bool{}
+    for _,item:=range f.Items{known[item.ID]=true}
     f.do(command{Op:"save",Item:c.Item{Name:name,Tags:tags,Values:v}})
-    return f.Items[0].ID
+    for _,item:=range f.Items{if !known[item.ID]{return item.ID}}
+    f.t.Fatal("new item missing")
+    return ""
 }
 func TestBlankAndName(t *testing.T){
     f:=start(t)
@@ -131,8 +137,12 @@ func TestReferenceConstraints(t *testing.T){
     id:=f.save("A",[]string{writer},nil)
     target:=*f.Items[0]
     target.Tags=nil
-    f.save("B",[]string{work},map[string][]c.Value{p:{{Target:id,Extras:[]string{"一"}},{Target:id,Extras:[]string{"二"}}}})
-    if f.Items[0].Values[p][1].Extras[0]!="二"{t.Fatal("order")}
+    book:=f.save("B",[]string{work},map[string][]c.Value{p:{{Target:id,Extras:[]string{"一"}},{Target:id,Extras:[]string{"二"}}}})
+    detail,e:=c.Get(f.db,book)
+    if e!=nil{t.Fatal(e)}
+    links:=detail.Values[p]
+    if len(links)!=2||len(links[0].Extras)!=1||len(links[1].Extras)!=1||
+        links[0].Extras[0]!="一"||links[1].Extras[0]!="二"{t.Fatalf("reference order: %+v",links)}
     f.fail(command{Op:"save",Item:target},c.InUse)
     f.fail(command{Op:"deleteTag",ID:writer},c.InUse)
     f.fail(command{Op:"deleteItem",ID:id},c.InUse)
