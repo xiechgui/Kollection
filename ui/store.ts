@@ -11,7 +11,7 @@ export interface Field {
 }
 export interface Value {text:string; target:string; extras:string[]}
 export interface Item {
-  id:string; name:string; tags:string[]; values:Record<string,Value[]>
+  id:string; name:string; cover?:string; tags:string[]; values:Record<string,Value[]>
   revision:number; updatedAt:string; createdAt:string
 }
 export interface Book {ID:string; Name:string; Encrypted:boolean; Hidden:boolean; Unavailable:boolean}
@@ -82,6 +82,25 @@ export const useStore=defineStore('library',()=>{
     if(session&&token!==session)throw new Error('会话已关闭')
     return result
   }
+  async function attachment(path:string,file?:File,revision?:number){
+    const session=token
+    const headers:Record<string,string>={'X-Session':session,'X-Kollection-Client':source}
+    if(file){
+      headers['X-File-Name']=encodeURIComponent(file.name)
+      headers['X-Revision']=String(revision)
+      headers['Content-Type']='application/octet-stream'
+    }
+    const r=await fetch('/api/v1/resources/'+path,{method:file?'PUT':'GET',headers,body:file})
+    if(!r.ok){
+      const data=await r.json().catch(()=>({}))
+      if(r.status===403&&session===token)clear()
+      if(data.code==='conflict')stale.value=true
+      throw Error(data.message||'附件操作失败')
+    }
+    const blob=await r.blob()
+    if(session!==token)throw Error('会话已关闭')
+    return blob
+  }
   async function run(fn:()=>Promise<void>){
     if(busy.value)return
     busy.value=true;error.value=''
@@ -129,6 +148,11 @@ export const useStore=defineStore('library',()=>{
       cursor:more?next.value:'',orderBy:[{field:sort.value,direction:sort.value==='name'?'asc':'desc'}],
       select:{fields:['id','name','tags','updatedAt','revision']}})
     if(n!==serial)return
+    if(data.items.length){
+      const covers=await request('resources/covers','POST',{items:data.items.map((i:Item)=>i.id)})
+      if(n!==serial)return
+      for(const i of data.items)i.cover=covers[i.id]
+    }
     if(data.revision!==state.value.revision)stale.value=true
     state.value.items=more?state.value.items.concat(data.items):data.items
     next.value=data.nextCursor||'';total.value=data.total
@@ -189,5 +213,5 @@ export const useStore=defineStore('library',()=>{
     stream=new AbortController()
     void subscribe(token,stream.signal)
   }
-  return {state,book,busy,error,picker,page,selected,filter,term,tags,tree,detail,total,next,sort,stale,where,show,browse,save,path,ancestors,display,fields,request,run,lock,update,list,enter}
+  return {state,book,busy,error,picker,page,selected,filter,term,tags,tree,detail,total,next,sort,stale,where,show,browse,save,path,ancestors,display,fields,request,attachment,refresh,run,lock,update,list,enter}
 })

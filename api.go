@@ -28,6 +28,7 @@ func reply(w http.ResponseWriter,status int,data any){
 func problem(w http.ResponseWriter,e error){
     status,code,msg:=500,"internal","数据库操作失败"
     switch e{
+    case errUpload:status,code,msg=413,"upload","附件不能为空，单个文件最大 16 MiB"
     case errMapping:status,code,msg=409,"mapping","字段映射缺失或不兼容，请重新选择当前库的标签和属性"
     case errPython:status,code,msg=409,"python","找不到 Python 3，请设置 KOLLECTION_PYTHON 或安装到 PATH"
     case errStartup:status,code,msg=409,"launch","插件进程启动失败，检查 Python 3 路径和系统权限"
@@ -99,6 +100,19 @@ func(s *Shelf) v1(w http.ResponseWriter,r *http.Request){
         l.Unlock()
         problem(w,forbidden);return
     }
+    var file *upload
+    if r.Method=="PUT"&&strings.HasPrefix(path,"resources/"){
+        l.Unlock()
+        if !g.may("resource.write"){problem(w,forbidden);return}
+        select{case uploadSlots<-struct{}{}:defer func(){<-uploadSlots}()
+        default:problem(w,errInUse);return}
+        var e error
+        file,e=readUpload(r)
+        if e!=nil{problem(w,e);return}
+        l.Lock()
+        sess,g,ok=l.access(token)
+        if !ok||(auth!="")!=(g!=nil){l.Unlock();problem(w,forbidden);return}
+    }
     if path=="events"&&r.Method=="GET"{
         if !g.may("events.subscribe"){l.Unlock();problem(w,forbidden);return}
         l.listen(w,r,token,sess)
@@ -118,6 +132,8 @@ func(s *Shelf) v1(w http.ResponseWriter,r *http.Request){
     var result any
     var err error
     switch {
+    case strings.HasPrefix(path,"resources/"):
+        result,err=resources(sess.db,path,r,g,file)
     case path=="tasks"||strings.HasPrefix(path,"tasks/"):
         result,err=l.tasks(sess.db,filepath.Join(s.root,"plugins"),token,path,r,g)
     case path=="plugins"||strings.HasPrefix(path,"plugins/"):
@@ -139,6 +155,14 @@ func(s *Shelf) v1(w http.ResponseWriter,r *http.Request){
     }
     l.Unlock()
     if err!=nil{problem(w,err);return}
+    if file,ok:=result.(resourceBytes);ok{
+        w.Header().Set("Content-Type",file.Mime)
+        w.Header().Set("Content-Disposition","attachment")
+        w.Header().Set("X-Content-Type-Options","nosniff")
+        w.Header().Set("Cache-Control","no-store")
+        w.Write(file.Data)
+        return
+    }
     reply(w,200,result)
 }
 
@@ -212,7 +236,7 @@ func resource(db *sql.DB,r *http.Request,path string,g *lease)(any,error){
     if path=="commands"&&method=="POST"{
         var b c.Batch
         if body(r,&b)!=nil{return nil,invalid}
-        if !g.authorize(b){return nil,forbidden}
+        if !g.authorize(b)||!allowCascade(db,g,b){return nil,forbidden}
         return c.Execute(db,b)
     }
     op:=c.Operation{ID:id}
@@ -245,6 +269,6 @@ func resource(db *sql.DB,r *http.Request,path string,g *lease)(any,error){
     default:return nil,c.Missing
     }
     batch.Operations=[]c.Operation{op}
-    if !g.authorize(batch){return nil,forbidden}
+    if !g.authorize(batch)||!allowCascade(db,g,batch){return nil,forbidden}
     return c.Execute(db,batch)
 }

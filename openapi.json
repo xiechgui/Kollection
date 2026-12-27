@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Kollection API",
-    "version": "1.0.0-alpha.7",
+    "version": "1.0.0-alpha.8",
     "description": "桌面密钥仅用于库管理。X-Session 管理已打开的库，插件使用单库 Bearer 凭证。"
   },
   "servers": [
@@ -2059,6 +2059,417 @@
           }
         }
       }
+    },
+    "/resources/{item}": {
+      "get": {
+        "summary": "列出收藏资源",
+        "security": [
+          {
+            "Session": []
+          },
+          {
+            "Plugin": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "item",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "revision": {
+                      "type": "integer"
+                    },
+                    "resources": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "kind": {
+                            "type": "string",
+                            "enum": [
+                              "web",
+                              "local",
+                              "attachment"
+                            ]
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "locator": {
+                            "type": "string"
+                          },
+                          "mime": {
+                            "type": "string"
+                          },
+                          "size": {
+                            "type": "integer"
+                          },
+                          "cover": {
+                            "type": "boolean"
+                          },
+                          "image": {
+                            "type": "boolean"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "记录本地路径或网址",
+        "security": [
+          {
+            "Session": []
+          },
+          {
+            "Plugin": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "item",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Revision",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Receipt"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "kind",
+                  "locator"
+                ],
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "local",
+                      "web"
+                    ]
+                  },
+                  "locator": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "summary": "上传附件，最大 16 MiB",
+        "security": [
+          {
+            "Session": []
+          },
+          {
+            "Plugin": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "item",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Revision",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "X-File-Name",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Percent-encoded UTF-8 basename"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Receipt"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/resources/{item}/{id}": {
+      "patch": {
+        "summary": "重命名或指定封面",
+        "security": [
+          {
+            "Session": []
+          },
+          {
+            "Plugin": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "item",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Revision",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Receipt"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "cover": {
+                    "type": "boolean"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "summary": "移除资源",
+        "security": [
+          {
+            "Session": []
+          },
+          {
+            "Plugin": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "item",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Revision",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Receipt"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/resources/{resource}/content": {
+      "get": {
+        "summary": "读取附件",
+        "security": [
+          {
+            "Session": []
+          },
+          {
+            "Plugin": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "resource",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Attachment",
+            "content": {
+              "*/*": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/resources/covers": {
+      "post": {
+        "summary": "批量读取封面缩略图",
+        "security": [
+          {
+            "Session": []
+          },
+          {
+            "Plugin": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "string",
+                    "contentEncoding": "base64"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "items": {
+                    "type": "array",
+                    "maxItems": 50,
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -2430,6 +2841,9 @@
           },
           "revision": {
             "type": "integer"
+          },
+          "resource": {
+            "type": "string"
           }
         },
         "additionalProperties": false
@@ -2832,7 +3246,10 @@
                 "schema.read",
                 "schema.write",
                 "schema.delete",
-                "events.subscribe"
+                "events.subscribe",
+                "resource.read",
+                "resource.write",
+                "resource.delete"
               ]
             }
           }
@@ -2863,7 +3280,10 @@
                 "schema.read",
                 "schema.write",
                 "schema.delete",
-                "events.subscribe"
+                "events.subscribe",
+                "resource.read",
+                "resource.write",
+                "resource.delete"
               ]
             }
           },
@@ -2913,7 +3333,10 @@
                 "schema.read",
                 "schema.write",
                 "schema.delete",
-                "events.subscribe"
+                "events.subscribe",
+                "resource.read",
+                "resource.write",
+                "resource.delete"
               ]
             }
           },
@@ -2961,7 +3384,10 @@
                     "schema.read",
                     "schema.write",
                     "schema.delete",
-                    "events.subscribe"
+                    "events.subscribe",
+                    "resource.read",
+                    "resource.write",
+                    "resource.delete"
                   ]
                 }
               },
@@ -2980,7 +3406,10 @@
                     "schema.read",
                     "schema.write",
                     "schema.delete",
-                    "events.subscribe"
+                    "events.subscribe",
+                    "resource.read",
+                    "resource.write",
+                    "resource.delete"
                   ]
                 }
               },
@@ -3047,7 +3476,10 @@
                 "schema.read",
                 "schema.write",
                 "schema.delete",
-                "events.subscribe"
+                "events.subscribe",
+                "resource.read",
+                "resource.write",
+                "resource.delete"
               ]
             }
           },

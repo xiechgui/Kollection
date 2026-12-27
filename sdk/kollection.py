@@ -7,7 +7,7 @@ from urllib.error import HTTPError
 from urllib.parse import quote, urlsplit
 from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_opener
 
-__version__ = "1.0.0-alpha.7"
+__version__ = "1.0.0-alpha.8"
 _host = {}
 
 
@@ -83,12 +83,18 @@ class Client:
         self._mapping = _host.get("mapping", {}) if managed else {}
         self.permissions = tuple(_host.get("permissions", ())) if managed else None
 
-    def _open(self, method, path, data=None, revision=None, timeout=None):
+    def _open(self, method, path, data=None, revision=None, timeout=None, filename=None):
         headers = {"Authorization": "Bearer " + self._token}
         if revision is not None:
             headers["X-Revision"] = str(revision)
         body = None
-        if data is not None:
+        if filename is not None:
+            if not isinstance(data, bytes) or not 0 < len(data) <= 16 * 1024 * 1024:
+                raise ValueError("Expected 1 byte to 16 MiB of attachment data")
+            headers["X-File-Name"] = quote(filename, safe="")
+            headers["Content-Type"] = "application/octet-stream"
+            body = data
+        elif data is not None:
             body = json.dumps(data, allow_nan=False, ensure_ascii=False).encode()
             headers["Content-Type"] = "application/json"
         req = Request(self.api + "/" + path, data=body, headers=headers, method=method)
@@ -156,6 +162,29 @@ class Client:
                     kind = line[7:].decode().strip()
                 if line.startswith(b"data: ") and kind in ("ready", "commit"):
                     yield kind, json.loads(line[6:])
+
+    def resources(self, item_id):
+        return self._request("GET", "resources/" + _id(item_id))
+
+    def link(self, item_id, revision, kind, locator, name=""):
+        data = {"kind": kind, "locator": locator, "name": name}
+        return self._request("POST", "resources/" + _id(item_id), data, revision)["results"][0]
+
+    def attach(self, item_id, revision, filename, content):
+        return self._request("PUT", "resources/" + _id(item_id), content, revision,
+                             filename=filename)["results"][0]
+
+    def content(self, resource_id):
+        with self._open("GET", "resources/" + _id(resource_id) + "/content") as r:
+            return r.read()
+
+    def edit_resource(self, item_id, revision, resource_id, **changes):
+        path = "resources/" + _id(item_id) + "/" + _id(resource_id)
+        return self._request("PATCH", path, changes, revision)["results"][0]
+
+    def remove_resource(self, item_id, revision, resource_id):
+        path = "resources/" + _id(item_id) + "/" + _id(resource_id)
+        return self._request("DELETE", path, revision=revision)["results"][0]
 
     def progress(self, done=0, total=0, message=""):
         """Report a safe checkpoint. Wait here if the owner requested a pause."""

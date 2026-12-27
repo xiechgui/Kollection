@@ -2,6 +2,7 @@
 import {ref,computed} from 'vue'
 import {Plus,Search,Bookmark,Pencil,Trash2,X,ArrowUpRight,CornerDownRight} from 'lucide-vue-next'
 import {useStore,type Item,type Field,type Value} from './store'
+import Resources from './Resources.vue'
 import Editor from './Editor.vue'
 const s=useStore()
 const editing=ref(false),original=ref<Item>()
@@ -14,7 +15,7 @@ const incoming=computed(()=>(item.value?.incoming||[]).flatMap(link=>{
 function show(id:string){s.show(id).catch(e=>s.error=e.message)}
 function edit(i?:Item){original.value=i;editing.value=true;s.error=''}
 function remove(i:Item){
-  if(confirm('永久删除「'+i.name+'」？此操作无法撤销。'))s.run(async()=>{
+  if(confirm('永久删除「'+i.name+'」及其库内附件？此操作无法撤销。'))s.run(async()=>{
     await s.update({op:'deleteItem',id:i.id,revision:i.revision});show('')
   })
 }
@@ -33,7 +34,7 @@ function notes(p:Field,v:Value){return v.extras.map((x,k)=>x?p.extras[k]+' · '+
 </div>
 <section class="panel list" v-if="filtered.length">
   <button class="record" v-for="i in filtered" :key="i.id" @click="show(i.id)">
-    <i><Bookmark/></i><div class="grow"><b>{{i.name}}</b><small>{{new Date(i.updatedAt).toLocaleDateString()}} 更新</small></div>
+    <img v-if="i.cover" class="cover" :src="'data:image/jpeg;base64,'+i.cover" alt="" loading="lazy"><i v-else><Bookmark/></i><div class="grow"><b>{{i.name}}</b><small>{{new Date(i.updatedAt).toLocaleDateString()}} 更新</small></div>
     <div class="chips"><span class="badge" v-for="t in i.tags" :key="t">{{s.tags.get(t)?.name}}</span></div><ArrowUpRight/>
   </button>
   <button v-if="s.next" :disabled="s.busy" @click="s.run(()=>s.browse(true))">加载更多 · {{filtered.length}} / {{s.total}}</button>
@@ -65,7 +66,12 @@ function notes(p:Field,v:Value){return v.extras.map((x,k)=>x?p.extras[k]+' · '+
       <button class="link" @click="show(link.source.id)"><CornerDownRight/>{{link.source.name}}</button>
       <small>{{notes(link.p,link.v)}}</small>
     </div>
+    <Resources :key="item.id" :item="item"/>
     <footer><button class="plain danger" @click="remove(item)"><Trash2/>删除</button><button class="primary" @click="edit(item)"><Pencil/>编辑</button></footer>
   </section>
 </div>
 </template>
+
+<style scoped>
+.cover{border-radius:7px;width:46px;height:58px;object-fit:cover;flex:none}
+</style>

@@ -93,7 +93,7 @@ func main(){
  go func(){for range time.Tick(time.Second){shelf.tick()}}()
  server:=http.Server{ReadTimeout:10*time.Second,WriteTimeout:10*time.Minute,Handler:http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){
   w.Header().Set("Cache-Control","no-store")
-  w.Header().Set("Content-Security-Policy","default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'")
+  w.Header().Set("Content-Security-Policy","default-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'")
   if r.TLS==nil&&r.Host!=host{w.WriteHeader(403);return}
   if strings.HasPrefix(r.URL.Path,"/api/"){shelf.v1(w,r);return}
   ui.ServeHTTP(w,r)

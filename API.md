@@ -1,4 +1,4 @@
-# Kollection 本机 API · 1.0.0-alpha.7
+# Kollection 本机 API · 1.0.0-alpha.8
 
 管理页「插件管理 → 访问凭证」显示当前服务地址。以下路径均相对于 /api/v1。[OpenAPI 3.1](openapi.json) 也可通过 GET /openapi.json 获取。
 
@@ -114,3 +114,16 @@ GET /plugins 重新扫描目录并返回候选包、安装记录和运行状态�
 每次托管启动生成独立任务。当前库的 X-Session 可 GET /tasks，或 POST /tasks/{id}/pause、resume、cancel、retry。取消会结束进程、撤销凭证，已提交的数据保留。失败、中断或取消后可以从头重试，代码、映射和授权须保持一致。重试使用新 ID 和新凭证，retryOf 指向原任务。插件应自行实现查重或幂等写入。
 
 仅托管进程可以 POST /tasks/progress，上报 done、total（0 为总数未知）与 message（不超过 160 字）。在循环的安全边界调用 `client.progress(done, total, "处理中")`，SDK 收到 paused 后原地等待并每 0.5 秒检查一次。暂停请求尚未到达检查点时显示等待暂停。任务信息会保存在库中，请勿上报密码、令牌或敏感路径。
+
+## 收藏资源
+
+- resource.read 允许 GET /resources/{item} 获取列表、GET /resources/{resource}/content 下载附件，或 POST /resources/covers 传入 {"items":["收藏ID"]} 获取最多 50 项的 JPEG 缩略图（按收藏 ID 索引的 Base64）。未设置封面的项目省略。
+- resource.write 允许 POST /resources/{item} 提交 {"kind":"web","locator":"https://example.org","name":"主页"} 或 kind=local 的绝对路径。PUT 同一路径上传非空附件，正文为二进制，X-File-Name 使用 UTF-8 百分号编码，最大 16 MiB。PATCH /resources/{item}/{id} 提交 name 或 cover。只有能生成缩略图的库内图片可设置封面。
+- resource.delete 允许 DELETE /resources/{item}/{id}。插件删除有资源的收藏同时要求 item.delete 和 resource.delete，原子批次也执行该检查。地址引用不会被服务端打开或下载。
+- 写入均须将收藏版本传入 X-Revision。成功时 results[0] 包含 id（收藏）、resource（资源）和 revision（收藏新版本）。过期写入返回 409。变更通过 /events 发送。Python SDK 提供 resources、link、attach、content、edit_resource、remove_resource。
+
+```python
+item = client.get(item_id)
+file = client.attach(item_id, item["revision"], "notes.txt", b"sample")
+assert client.content(file["resource"]) == b"sample"
+```

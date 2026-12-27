@@ -11,7 +11,7 @@ import (
 
 // Each lease borrows its granting session's connection. Only that session can
 // keep the connection alive. Keys never enter API listings or disk storage.
-var scopes=[]string{"item.read","item.create","item.update","item.delete","schema.read","schema.write","schema.delete","events.subscribe"}
+var scopes=[]string{"item.read","item.create","item.update","item.delete","schema.read","schema.write","schema.delete","events.subscribe","resource.read","resource.write","resource.delete"}
 
 type lease struct {
     ID string `json:"id"`

@@ -14,7 +14,7 @@ func TestStandalonePythonSDK(t *testing.T){
     s,owner:=apiTest(t)
     srv:=httptest.NewServer(http.HandlerFunc(s.v1))
     defer srv.Close()
-    writer,_:=grantFor(t,s,owner,"item.create","item.read","item.update","item.delete","schema.read","events.subscribe")
+    writer,_:=grantFor(t,s,owner,"item.create","item.read","item.update","item.delete","schema.read","events.subscribe","resource.read","resource.write","resource.delete")
     reader,_:=grantFor(t,s,owner,"item.read")
     data,_:=json.Marshal([]string{srv.URL+"/api/v1",writer,reader})
     cmd:=exec.Command(pythonPath(),"-I","-B","-X","utf8","-c",`
@@ -37,6 +37,15 @@ with tempfile.TemporaryDirectory() as tmp:
     events.close()
     client.commands([{"op":"item.create","name":"second"},{"op":"item.create","name":"third"}])
     assert len(list(client.items(limit=1))) == 3
+    obj = client.create("with files")
+    oid = obj["id"]
+    link = client.link(oid, obj["revision"], "web", "https://example.org/info")
+    file = client.attach(oid, link["revision"], "笔记.txt", b"hello")
+    assert client.content(file["resource"]) == b"hello"
+    assert len(client.resources(oid)["resources"]) == 2
+    renamed = client.edit_resource(oid, file["revision"], file["resource"], name="Notes")
+    removed = client.remove_resource(oid, renamed["revision"], file["resource"])
+    client.delete(oid, removed["revision"])
     item = client.get(created["id"])
     result = client.update(item["id"],item["revision"],name="edited")
     try:

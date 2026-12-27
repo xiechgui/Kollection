@@ -28,6 +28,7 @@ type Batch struct {
     Operations []Operation `json:"operations"`
 }
 type Change struct {
+    Resource string `json:"resource,omitempty"`
     Kind string `json:"type"`
     ID string `json:"id"`
     Alias string `json:"as,omitempty"`

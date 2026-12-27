@@ -13,6 +13,7 @@ interface Inventory {directory:string;python:boolean;packages:Entry[];issues:str
 interface Credential {id:string;name:string;permissions:string[];created:string}
 interface Log {at:string;level:string;text:string}
 const labels:Record<string,string>={
+  'resource.read':'读取资源与附件','resource.write':'添加和修改资源','resource.delete':'删除资源',
   'item.read':'读取收藏','item.create':'新增收藏','item.update':'修改收藏','item.delete':'删除收藏',
   'schema.read':'读取标签与属性','schema.write':'创建及重命名结构','schema.delete':'删除结构及数据','events.subscribe':'订阅变更'
 }
