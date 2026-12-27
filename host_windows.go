@@ -2,6 +2,7 @@ package main
 
 import (
     "bytes"
+    _ "embed"
     "encoding/json"
     "os"
     "os/exec"
@@ -13,6 +14,9 @@ import (
 
     "golang.org/x/sys/windows"
 )
+
+//go:embed sdk/kollection.py
+var sdk string
 
 type instance struct{key string}
 
@@ -32,6 +36,11 @@ func pythonPath()string{
 const loader=`import sys,json,traceback
 def run():
     h=json.loads(sys.stdin.buffer.read())
+    import types
+    module=types.ModuleType("kollection")
+    sys.modules["kollection"]=module
+    exec(compile(h["sdk"],"kollection.py","exec"),module.__dict__)
+    module._host=h["config"]
     g={"__name__":"__main__","kollection":h["config"]}
     try:
         exec(compile(h["source"],"main.py","exec"),g)
@@ -133,7 +142,7 @@ func(l *Library) startPlugin(owner,api string,p *candidate,permissions []string)
     config:=map[string]any{"api":api,"token":key,"id":id,"permissions":permissions}
     go func(){
         defer send.Close()
-        json.NewEncoder(send).Encode(map[string]any{"config":config,"source":strings.TrimPrefix(string(p.script),"\ufeff")})
+        json.NewEncoder(send).Encode(map[string]any{"config":config,"sdk":sdk,"source":strings.TrimPrefix(string(p.script),"\ufeff")})
     }()
     go func(){
         err:=cmd.Wait()

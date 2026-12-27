@@ -1,7 +1,7 @@
 {
   "id":"library-count",
   "name":"收藏统计",
-  "version":"1.0.0",
+  "version":"1.1.0",
   "description":"读取当前库的收藏总数并写入运行日志，每 30 秒查看一次。不会修改收藏。",
   "permissions":["item.read"]
 }

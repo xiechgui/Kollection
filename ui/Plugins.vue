@@ -152,6 +152,8 @@ onUnmounted(()=>{sequence++;window.clearInterval(timer);close()})
       <h2>外部客户端</h2>
       <p>为脚本单独创建 Bearer 凭证。凭证只能访问当前库，锁定授权会话、会话过期或退出程序后失效。</p>
       <code>{{locationOrigin}}/api/v1</code>
+      <a href="/api/v1/sdk/kollection.py" download="kollection.py" class="accent">下载 Python SDK · kollection.py</a>
+      <p>托管插件可直接使用 from kollection import Client，外部脚本请将 SDK 放在脚本旁。</p>
       <p v-if="!keys.length">暂无有效凭证</p>
       <div v-for="k in keys" :key="k.id" class="row">
         <div class="line"><div class="grow"><b>{{k.name}}</b><small>{{format(k.created)}} · {{k.id.slice(0,8)}}</small></div><button class="danger" @click="revoke(k)">撤销</button></div>

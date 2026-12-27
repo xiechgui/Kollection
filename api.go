@@ -58,6 +58,12 @@ func(s *Shelf) v1(w http.ResponseWriter,r *http.Request){
     }
     path,ok:=strings.CutPrefix(r.URL.Path,"/api/v1/")
     if !ok{problem(w,c.Missing);return}
+    if path=="sdk/kollection.py"&&r.Method=="GET"{
+        w.Header().Set("Content-Type","application/octet-stream")
+        w.Header().Set("Content-Disposition","attachment; filename=kollection.py")
+        io.WriteString(w,sdk)
+        return
+    }
     if path=="openapi.json"&&r.Method=="GET"{reply(w,200,json.RawMessage(spec));return}
     if path=="libraries"||strings.HasPrefix(path,"libraries/"){
         desktop:=r.Header.Get("X-Desktop-Key")

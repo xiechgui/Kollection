@@ -1,13 +1,9 @@
-"""Read-only example for Kollection's local Python host."""
-import json
+"""Read-only example using the embedded Python SDK."""
 import time
-from urllib.request import Request, build_opener, ProxyHandler
+from kollection import Client, log
 
-client = build_opener(ProxyHandler({}))
-headers = {"Authorization": "Bearer " + kollection["token"]}
+client = Client()
 while True:
-    req = Request(kollection["api"] + "/items?limit=1", headers=headers)
-    with client.open(req, timeout=5) as response:
-        count = json.load(response)["total"]
-    print(json.dumps({"message": f"当前库有 {count} 个收藏"}), flush=True)
+    count = client.query(limit=1, select={"fields": ["id"]})["total"]
+    log(f"当前库有 {count} 个收藏")
     time.sleep(30)
