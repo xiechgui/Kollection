@@ -237,8 +237,8 @@ class Binding:
             result[field["id"]] = [self._encode(field["kind"], x) for x in rows]
         return result
 
-    def create(self, name, **fields):
+    def create(self, name, /, **fields):
         return self.client.create(name, tags=[self.tag], values=self.values(fields))
 
-    def update(self, item, **fields):
+    def update(self, item, /, **fields):
         return self.client.update(item["id"], item["revision"], values=self.values(fields))

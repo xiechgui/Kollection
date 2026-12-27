@@ -1844,7 +1844,7 @@
           "200": {
             "description": "Python SDK source",
             "content": {
-              "text/x-python": {
+              "application/octet-stream": {
                 "schema": {
                   "type": "string"
                 }

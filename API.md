@@ -8,7 +8,7 @@
 
 - `client.items(**options)` 按 /query 条件翻页，`query` 只获取一页。`get(id)`、`create(name, tags=..., values=...)`、`update(id, revision, ...)`、`delete(id, revision)` 操作条目。`commands(operations, revision=...)` 执行原子批次。`events()` 逐条产生 (事件名, 数据)。发生版本冲突时请先重新读取并确认变更。
 - 需要映射时，在 plugin.json 声明 bindings，参见 [字段完整度清单](examples/field-check/plugin.json) 和 [示例入口](examples/field-check/main.py)。每组包含 key、label、fields，最多 16 组，每组最多 64 个字段。key 使用小写英文字母开头，后接小写字母、数字或下划线，最长 48 个字符。constructor 和 prototype 保留。
-- 每组必选一个标签。字段声明 key、label、kind、mode，required 默认 false。引用可用 target 指向另一组 key。可选择本标签及祖先的属性，类型和单值、列表、集合模式须完全一致。同组不能重复选择同一属性。引用目标组须满足引用的标签限制。
+- 每组必选一个标签。只需要标签时将 fields 设为 []。字段声明 key、label、kind、mode，required 默认 false。引用可用 target 指向另一组 key。可选择本标签及祖先的属性，类型和单值、列表、集合模式须完全一致。同组不能重复选择同一属性。引用目标组须满足引用的标签限制。
 - 安装和复核时随 permissions 提交 `"mapping":{"record":{"tag":"标签ID","fields":{"description":"属性ID"}}}`。可选字段未选择时省略。启动和重载时提交已保存的配置。改名保留绑定，删除已选属性或标签后需重新配置。插件页的 installed.needsMapping 标记失效配置。
 - 映射不授予或缩减 API 权限。查询需要 item.read，写入需要相应的创建或更新权限。脚本仍以本机用户身份运行。
 
@@ -20,7 +20,7 @@ count = sum(record.read(item, "description") is not None for item in record.item
 log(f"已填文本 {count} 条")
 ```
 
-可选字段先用 `record.has("released")` 判断是否已映射。`record.items()` 包含子标签。需要写入时，`record.create("示例", description="文本")` 自动附加映射标签。`record.update(item, description=None)` 清空已选属性。日期使用 datetime.date，引用使用 Reference(目标ID, 附加值列表)，多值传列表。`record.values({...})` 可构造批次需要的 values。
+可选字段先用 `record.has("released")` 判断是否已映射。`record.items()` 包含子标签。需要写入时，`record.create("示例", description="文本")` 自动附加映射标签。创建时将收藏名称作为第一个位置参数传入，更新时第一个位置参数是完整条目。这样即使插件声明了 name 或 item 字段，也可以正常传递。`record.update(item, description=None)` 清空已选属性。日期使用 datetime.date，引用使用 Reference(目标ID, 附加值列表)，多值传列表。`record.values({...})` 可构造批次需要的 values。
 
 ## 外部脚本
 

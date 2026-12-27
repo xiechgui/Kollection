@@ -39,6 +39,11 @@ func mappedAction(p pluginView,m mapping)string{
     return string(b)
 }
 
+func TestManifestRequiresFieldArray(t *testing.T){
+    if validSpecs([]bindingSpec{{Key:"record",Label:"记录"}}){t.Fatal("missing fields must not reach the mapping form")}
+    if !validSpecs([]bindingSpec{{Key:"record",Label:"记录",Fields:[]fieldSpec{}}}){t.Fatal("tag-only group rejected")}
+}
+
 func TestMappingGuardsAndRecovery(t *testing.T){
     s,key:=apiTest(t)
     ids:=mappingFixture(t,s,key,"图书")
@@ -79,7 +84,7 @@ func TestMappedSDKAcrossLibraries(t *testing.T){
     file:=pluginFixture(t,s,key)
     manifest:=`{"id":"sample","name":"试验","version":"1","permissions":["item.read","item.create","item.update"],
       "bindings":[{"key":"record","label":"记录","fields":[
-        {"key":"source","label":"来源","kind":"text","mode":"single","required":true},
+        {"key":"name","label":"来源","kind":"text","mode":"single","required":true},
         {"key":"variants","label":"别名","kind":"text","mode":"set"},
         {"key":"when","label":"日期","kind":"date","mode":"single"},
         {"key":"people","label":"作者","kind":"reference","mode":"list","target":"person"}
@@ -100,16 +105,16 @@ else:
     raise AssertionError()
 author = person.create("青川")
 credit = Reference(author["id"], ["编者"])
-created = record.create("初版", source="示例", variants=["甲","乙"], when=date(2026,12,1), people=[credit])
+created = record.create("初版", name="示例", variants=["甲","乙"], when=date(2026,12,1), people=[credit])
 item = next(record.items())
-assert record.read(item,"source")=="示例"
+assert record.read(item,"name")=="示例"
 assert record.read(item,"people")==[credit]
 assert record.read(item,"when")==date(2026,12,1)
 assert record.read(item,"variants")==["甲","乙"]
-record.update(item, source="修订", when=None)
+record.update(item, name="修订", when=None)
 updated = client.get(created["id"])
 assert record.read(updated,"when") is None
-assert record.read(updated,"source")=="修订"
+assert record.read(updated,"name")=="修订"
 log("mapped SDK ready")
 time.sleep(60)
 `
@@ -125,7 +130,7 @@ time.sleep(60)
         p:=candidateFor(t,s,key,"sample")
         if previous!=nil{call(t,s,key,"POST","plugins/sample/install",mappedAction(p,previous),409)}
         m:=mapping{
-            "record":{Tag:ids["book"],Fields:map[string]string{"source":ids["text"],"when":ids["release"],"variants":ids["tags"],"people":ids["people"]}},
+            "record":{Tag:ids["book"],Fields:map[string]string{"name":ids["text"],"when":ids["release"],"variants":ids["tags"],"people":ids["people"]}},
             "person":{Tag:ids["work"]},
         }
         call(t,s,key,"POST","plugins/sample/install",mappedAction(p,m),409)

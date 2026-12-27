@@ -44,7 +44,7 @@ func validSpecs(specs []bindingSpec)bool{
     groups:=map[string]bool{}
     if len(specs)>16{return false}
     for _,g:=range specs{
-        if !validAlias(g.Key,g.Label)||groups[g.Key]||len(g.Fields)>64{return false}
+        if !validAlias(g.Key,g.Label)||groups[g.Key]||g.Fields==nil||len(g.Fields)>64{return false}
         groups[g.Key]=true
     }
     for _,g:=range specs{
