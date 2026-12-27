@@ -3,10 +3,10 @@ import {ref,computed,onMounted,onUnmounted} from 'vue'
 import {ListChecks,Pause,Play,Square,RotateCcw} from 'lucide-vue-next'
 import {useStore} from './store'
 const s=useStore()
-const states={running:'运行中',pausing:'等待暂停',paused:'已暂停',completed:'已完成',failed:'失败',cancelled:'已取消',interrupted:'意外中断'}
-interface Task{id:string;plugin:string;name:string;version:string;started:string;ended?:string;status:keyof typeof states;done:number;total:number;message:string;cooperative:boolean;retryOf?:string}
+const states={review:'等待确认',running:'运行中',pausing:'等待暂停',paused:'已暂停',completed:'已完成',failed:'失败',cancelled:'已取消',interrupted:'意外中断'}
+interface Task{scan?:{path:string;watch:boolean};id:string;plugin:string;name:string;version:string;started:string;ended?:string;status:keyof typeof states;done:number;total:number;message:string;cooperative:boolean;retryOf?:string}
 const tasks=ref<Task[]>([]),busy=ref(false),tab=ref('全部')
-function active(t:Task){return ['running','pausing','paused'].includes(t.status)}
+function active(t:Task){return ['review','running','pausing','paused'].includes(t.status)}
 function failed(t:Task){return ['failed','interrupted'].includes(t.status)}
 const groups=computed(()=>[
   {name:'全部',rows:tasks.value},{name:'进行中',rows:tasks.value.filter(active)},
@@ -44,16 +44,19 @@ onUnmounted(()=>{seq++;window.clearInterval(timer)})
 <article v-for="t in rows" :key="t.id" class="panel">
   <div class="title"><b>{{t.name}}</b><small>v{{t.version}} {{t.retryOf?'· 重试':''}}</small><span class="grow"></span>
     <span class="badge" :class="{failed:failed(t),quiet:!active(t)&&!failed(t)}">{{states[t.status]}}</span></div>
+  <small v-if="t.scan">{{t.scan.path}} {{t.scan.watch?' · 持续检查':''}}</small>
   <p v-if="t.message">{{t.message}}</p>
   <div v-if="t.total" class="meter"><progress :value="t.done" :max="t.total"></progress><small>{{t.done}} / {{t.total}}</small></div>
   <small v-else-if="t.done">已处理 {{t.done}} 项</small>
   <div class="controls">
     <small class="grow">{{new Date(t.started).toLocaleString('zh-CN')}}<template v-if="t.ended"> · 耗时 {{Math.max(1,Math.round((Date.parse(t.ended)-Date.parse(t.started))/1000))}} 秒</template></small>
     <template v-if="active(t)">
-      <button v-if="t.status!=='running'" :disabled="busy" @click="action(t,'resume')"><Play/>继续</button>
+      <button v-if="t.status==='review'" class="primary" :disabled="busy" @click="action(t,'confirm')">确认导入</button>
+      <button v-else-if="t.status!=='running'" :disabled="busy" @click="action(t,'resume')"><Play/>继续</button>
       <button v-else-if="t.cooperative" :disabled="busy" @click="action(t,'pause')"><Pause/>暂停</button>
       <button class="danger" :disabled="busy" @click="action(t,'cancel')"><Square/>取消任务</button>
     </template>
+    <button v-else-if="t.status==='completed'&&t.scan" @click="s.run(async()=>{s.term='';s.filter='';await s.refresh();s.page='items'})">查看收藏</button>
     <button v-else-if="t.status!=='completed'" :disabled="busy" @click="action(t,'retry')"><RotateCcw/>重新运行</button>
   </div>
 </article>

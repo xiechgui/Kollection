@@ -190,10 +190,17 @@ export const useStore=defineStore('library',()=>{
     const n=++detailSeq
     if(!id){detail.value=undefined;return}
     const item=await request('items/'+id)
+    const covers=await request('resources/covers','POST',{items:[id]})
+    item.cover=covers[id]
     if(n===detailSeq)detail.value=item
   }
   async function refresh(){
     const meta=await request('schema')
+    if(meta.tags.length){
+      const inv=await request('plugins')
+      const mapped=inv.packages?.find((x:{id:string;installed?:{mapping?:unknown}})=>['image-import','video-import'].includes(x.id)&&x.installed?.mapping)?.installed?.mapping?.file
+      fileTags.value=mapped?{file:mapped.tag,status:mapped.fields.status}:{}
+    }
     state.value={...meta,items:[]}
     stale.value=false
     if(!tags.value.has(selected.value))selected.value=meta.tags[0]?.id||''

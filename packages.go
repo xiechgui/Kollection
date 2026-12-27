@@ -20,7 +20,7 @@ import (
     c "github.com/xiechgui/Kollection/internal/catalog"
 )
 
-//go:embed examples/library-count/* examples/field-check/*
+//go:embed examples/library-count/* examples/field-check/* examples/image-import/* examples/video-import/* sdk/file_import.py
 var bundled embed.FS
 
 const pluginDDL=`CREATE TABLE IF NOT EXISTS installed_plugins (
@@ -67,6 +67,7 @@ type inventory struct{
     Directory string `json:"directory"`
 }
 type pluginAction struct{
+    Scan *scanInput `json:"scan,omitempty"`
     retryOf string
     Mapping mapping `json:"mapping,omitempty"`
     Fingerprint string `json:"fingerprint"`
@@ -79,7 +80,8 @@ var errPython=errors.New("python")
 var errStartup=errors.New("plugin launch")
 var errReview=errors.New("review required")
 
-func isBuiltin(id string)bool{return id=="library-count"||id=="field-check"}
+func importer(id string)bool{return id=="image-import"||id=="video-import"}
+func isBuiltin(id string)bool{return importer(id)||id=="library-count"||id=="field-check"}
 
 func readPackage(dir,id string)(*candidate,error){
     if !packageID.MatchString(id){return nil,invalid}
@@ -107,6 +109,11 @@ func readPackage(dir,id string)(*candidate,error){
         strings.TrimSpace(m.Version)==""||len(m.Version)>40||len([]rune(m.Description))>400{return nil,invalid}
     script,e:=read("main.py",512<<10)
     if e!=nil||len(script)==0||!utf8.Valid(script){return nil,invalid}
+    if importer(id){
+        common,err:=bundled.ReadFile("sdk/file_import.py")
+        if err!=nil{return nil,err}
+        script=append(append(common,'\n'),script...)
+    }
     h:=sha256.New()
     h.Write(raw)
     h.Write([]byte{0})
@@ -136,7 +143,7 @@ func(l *Library) catalogPlugins(db *sql.DB,dir string)(inventory,error){
     out:=inventory{Packages:[]pluginView{},Issues:[]string{},Directory:dir,Python:pythonPath()!=""}
     active,e:=installed(db)
     if e!=nil{return out,e}
-    ids:=map[string]bool{"library-count":true,"field-check":true}
+    ids:=map[string]bool{"library-count":true,"field-check":true,"image-import":true,"video-import":true}
     schema,e:=c.Definitions(db)
     if e!=nil{return out,e}
     for _,plugin:=range active{
@@ -200,6 +207,23 @@ func(l *Library) changePlugin(db *sql.DB,dir,api,owner,id,op string,a pluginActi
     schema,e:=c.Definitions(db)
     if e!=nil{return e}
     if e=checkMapping(schema,p.Bindings,a.Mapping);e!=nil{return e}
+    if importer(id){
+        file,media:=a.Mapping["file"],a.Mapping["media"]
+        if media.Tag==file.Tag||len(a.Permissions)!=len(p.Permissions){return invalid}
+        parent:=map[string]string{}
+        for _,tag:=range schema.Tags{parent[tag.ID]=tag.Parent}
+        tag:=media.Tag
+        for tag!=""&&tag!=file.Tag{tag=parent[tag]}
+        if tag==""{return errMapping}
+        for _,prop:=range schema.Properties{
+            if prop.ID==file.Fields["status"]{
+                for _,v:=range []string{"正常","丢失","重复","读取失败"}{if !slices.Contains(prop.Options,v){return errMapping}}
+            }
+        }
+        for _,other:=range all{
+            if other.ID!=id&&importer(other.ID)&&(!sameMapping(mapping{"file":other.Mapping["file"]},mapping{"file":file})||other.Mapping["media"].Tag==media.Tag){return errMapping}
+        }
+    }
     switch op{
     case "install","approve":
         if (old==nil)!=(op=="install")||old!=nil&&a.Previous!=old.Fingerprint{return errReview}
@@ -211,9 +235,12 @@ func(l *Library) changePlugin(db *sql.DB,dir,api,owner,id,op string,a pluginActi
     case "start","reload":
         if old==nil||p.Fingerprint!=old.Fingerprint||!sameMapping(a.Mapping,old.Mapping)||!slices.Equal(a.Permissions,old.Approved){return errReview}
         if l.running[id]!=nil&&op=="start"{return errInUse}
+        if importer(id){
+            if a.Scan==nil||!validLocator("local",a.Scan.Path){return invalid}
+        }else if a.Scan!=nil{return invalid}
         if pythonPath()==""{return errPython}
         l.stopPlugin(id)
-        if e=l.startPlugin(owner,api,p,old.Approved,old.Mapping,a.retryOf);e!=nil{l.record(id,"error","启动失败，请检查 Python 3 环境")}
+        if e=l.startPlugin(owner,api,p,old.Approved,old.Mapping,a.retryOf,a.Scan);e!=nil{l.record(id,"error","启动失败，请检查 Python 3 环境")}
         return e
     default:return invalid
     }

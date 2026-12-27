@@ -21,6 +21,9 @@ const s=useStore()
 const locationOrigin=location.origin
 const tab=ref<'local'|'keys'>('local'),data=ref<Inventory>(),keys=ref<Credential[]>([])
 const selected=ref<Entry>(),dialog=ref(''),grants=ref<string[]>([]),name=ref(''),secret=ref(''),copied=ref(false)
+const isImporter=(id?:string)=>id==='image-import'||id==='video-import'
+const importing=computed(()=>isImporter(selected.value?.id))
+const scan=ref({path:'',recursive:true,watch:false,hash:false}),workFields=ref(true)
 const logID=ref(''),logs=ref<Log[]>([]),loading=ref(false)
 const requested=computed(()=>selected.value?.available?.permissions||Object.keys(labels))
 const roles=computed(()=>selected.value?.available?.bindings||[])
@@ -51,11 +54,64 @@ function initMapping(p?:Entry){
   }
   prune()
 }
+function suggest(){
+  const map=mapping.value
+  const shared=data.value?.packages.find(q=>isImporter(q.id)&&q.installed?.mapping?.file)?.installed?.mapping?.file
+  for(const r of roles.value){
+    const m=map[r.key]
+    const old=r.key==='file'?shared:undefined
+    const parent=r.key==='file'?'':map.file.tag
+    if(!m.tag)m.tag=(old&&s.tags.has(old.tag)&&old.tag)||s.state.tags.find(t=>t.name===r.label&&t.parent===parent)?.id||''
+    for(const f of r.fields){
+      const p=choices(r,f).find(p=>p.id===old?.fields[f.key])||choices(r,f).find(p=>p.owner===m.tag&&p.name===f.label)
+      if(p&&!m.fields[f.key])m.fields[f.key]=p.id
+    }
+  }
+}
+async function bootstrap(){
+  await s.refresh()
+  suggest()
+  const ops:object[]=[],plan:string[]=[],ids:Record<string,string>={}
+  function tag(alias:string,name:string,parent:string,existing?:string){
+    const id=existing||s.state.tags.find(t=>t.name===name&&t.parent===parent)?.id
+    if(id)return id
+    ops.push({op:'tag.create',as:alias,tag:{name,parent}})
+    plan.push('标签 · '+name)
+    return '$'+alias
+  }
+  for(const r of roles.value){
+    const m=mapping.value[r.key]
+    ids[r.key]=tag(r.key,r.label,r.key==='file'?'':ids.file,m.tag)
+    if(r.key==='media'&&m.tag&&(m.tag===ids.file||!s.ancestors([m.tag]).has(ids.file)))throw Error('媒体标签必须是文件标签的子标签')
+    const pending=r.fields.filter(field=>!m.fields[field.key])
+    if(pending.length)plan.push(r.label+' · '+pending.map(p=>p.label).join('、'))
+    for(const field of pending){
+      ops.push({op:'property.create',property:{owner:ids[r.key],name:field.label,kind:field.kind,mode:field.mode,
+        readOnly:true,options:field.key==='status'?['正常','重复','丢失','读取失败']:[]}})
+    }
+  }
+  if(workFields.value){
+    const work=tag('work','作品','')
+    const image=selected.value?.id==='image-import'
+    for(const field of image?[{name:'封面',mode:'single',cover:true},{name:'收录图片',mode:'list',cover:false}]:[{name:'视频文件',mode:'list',cover:true}]){
+      if(s.state.properties.some(p=>p.owner===work&&p.name===field.name))continue
+      plan.push('作品 · '+field.name)
+      ops.push({op:'property.create',property:{owner:work,kind:'reference',...field,target:ids.media,reverse:'所属作品',extras:field.mode==='single'?[]:image?['页码','用途']:['版本','分段','备注']}})
+    }
+  }
+  if(ops.length){
+    if(!confirm('将在当前库创建以下结构，取消安装也会保留。不会创建作品对象。\n'+plan.join('\n')))return
+    await s.request('commands','POST',{atomic:true,revision:s.state.revision,operations:ops})
+    await s.refresh()
+    suggest()
+  }
+  grants.value=requested.value.slice()
+}
 function cleanMapping(){
   return Object.fromEntries(Object.entries(mapping.value).map(([k,v])=>
     [k,{tag:v.tag,fields:Object.fromEntries(Object.entries(v.fields).filter(([,id])=>id))}]))
 }
-const ready=computed(()=>roles.value.every(r=>{
+const ready=computed(()=>(!importing.value||grants.value.length===requested.value.length)&&roles.value.every(r=>{
   const m=mapping.value[r.key]
   return m?.tag&&r.fields.every(f=>{
     const id=m.fields[f.key]
@@ -88,6 +144,7 @@ function close(){dialog.value='';secret.value='';copied.value=false;selected.val
 function review(p?:Entry){
   selected.value=p
   initMapping(p)
+  if(importing.value)suggest()
   dialog.value=p?'grant':'key'
   name.value=''
   grants.value=p?(p.installed?.approved||['item.read','schema.read']).filter(x=>p.available?.permissions.includes(x)):['item.read']
@@ -99,6 +156,7 @@ async function act(fn:()=>Promise<void>){
 }
 async function perform(p:Entry,action:string,rights=p.installed?.approved||[]){
   await s.request('plugins/'+p.id+'/'+action,'POST',{
+    scan:isImporter(p.id)&&['start','reload'].includes(action)?scan.value:undefined,
     fingerprint:p.available?.fingerprint,previous:p.installed?.fingerprint,permissions:rights,
     mapping:action==='approve'||action==='install'?cleanMapping():p.installed?.mapping
   })
@@ -119,6 +177,7 @@ function save(){
 function change(p:Entry,action:string){
   if(action==='uninstall'&&!confirm('卸载插件并撤销授权？文件及已创建的收藏将保留。'))return
   if(action==='start'||action==='reload'){
+    scan.value={path:'',recursive:true,watch:false,hash:p.id==='image-import'}
     selected.value=p;dialog.value=action;return
   }
   void act(async()=>{await perform(p,action);if(action==='uninstall')logID.value=''})
@@ -126,7 +185,7 @@ function change(p:Entry,action:string){
 function launch(){
   const p=selected.value!
   const op=dialog.value
-  void act(async()=>{await perform(p,op);close();logs.value=[];logID.value=p.id})
+  void act(async()=>{await perform(p,op);close();logs.value=[];logID.value=p.id;if(isImporter(p.id))s.page="tasks"})
 }
 function toggle(id:string){logID.value=logID.value===id?'':id;logs.value=[];void refresh()}
 function revoke(k:Credential){
@@ -166,7 +225,7 @@ onUnmounted(()=>{sequence++;window.clearInterval(timer);close()})
       <div class="line wrap">
         <i><Puzzle/></i>
         <div class="grow"><b>{{(p.installed||p.available)?.name}}</b>
-          <small>{{p.id}} · v{{(p.installed||p.available)?.version}} {{p.builtin?'· 内置示例':''}}</small>
+          <small>{{p.id}} · v{{(p.installed||p.available)?.version}} {{p.builtin?'· 内置':''}}</small>
         </div>
         <span class="badge" :class="{idle:!p.running}">{{status(p)}}</span>
       </div>
@@ -233,6 +292,13 @@ onUnmounted(()=>{sequence++;window.clearInterval(timer);close()})
         </div>
         <p v-if="grants.some(g=>g.endsWith('delete'))" class="warn">删除操作永久生效，删除标签还会清除关联属性值。</p>
         <template v-if="roles.length">
+          <div v-if="importing" class="mapping">
+            <h3>初始化文件标签</h3>
+            <p>两个导入插件共享文件属性。新建的技术属性在网页只读，插件需要上方四项权限。可手动映射兼容字段。</p>
+            <label class="check"><input type="checkbox" v-model="workFields">同时创建作品引用属性</label>
+            <button type="button" :disabled="loading" @click="act(bootstrap)">创建缺少的标签并映射</button>
+            <p>确认结构后自动勾选所需权限，点击确认安装才会授权。</p>
+          </div>
           <h3>字段映射</h3>
           <p>选择当前库中的标签。下拉列表只显示类型和数量匹配的属性，包含从父标签继承的属性。</p>
           <section class="mapping" v-for="r in roles" :key="r.key">
@@ -263,9 +329,16 @@ onUnmounted(()=>{sequence++;window.clearInterval(timer);close()})
       <template v-else>
         <h2>{{dialog==='reload'?'重新加载':'启用'}} · {{selected?.installed?.name}}</h2>
         <p class="warn"><TriangleAlert/> 此插件会以当前 Windows 用户身份运行 Python 代码。API 授权只约束接口访问，脚本仍可直接访问本机文件和网络。请仅运行你信任的代码。</p>
+        <div v-if="importing">
+          <label>扫描位置<input v-model.trim="scan.path" placeholder="D:/收藏/图片 或单个文件的绝对路径" required></label>
+          <label class="check"><input type="checkbox" v-model="scan.recursive">包含子文件夹</label>
+          <label class="check"><input type="checkbox" v-model="scan.hash">计算完整 SHA-256，识别重复内容</label>
+          <label class="check"><input type="checkbox" v-model="scan.watch">每分钟检查一次（每批变更都需确认）</label>
+          <p>扫描后在任务中心确认写入。每个文件一个对象，仅保存路径和缩略图，不保留目录结构。</p>
+        </div>
         <p>目标库 · {{s.book?.Name}}</p>
         <div class="chips"><span class="badge" v-for="p in selected?.installed?.approved">{{labels[p]}}</span></div>
-        <footer><button @click="close" :disabled="loading">取消</button><button class="primary" @click="launch" :disabled="loading">信任并运行</button></footer>
+        <footer><button @click="close" :disabled="loading">取消</button><button class="primary" @click="launch" :disabled="loading||(importing&&!scan.path)">信任并运行</button></footer>
       </template>
     </section>
   </div>

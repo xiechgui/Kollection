@@ -140,7 +140,7 @@ func resources(db *sql.DB,path string,r *http.Request,g *lease,file *upload)(any
         if e:=db.QueryRow("SELECT content,mime FROM resources WHERE id=? AND kind='attachment'",item).Scan(&data.Data,&data.Mime);e!=nil{return nil,c.Missing}
         return data,nil
     }
-    if method=="DELETE"{
+    if method=="DELETE"&&id!="preview"{
         if !g.may("resource.delete"){return nil,forbidden}
     }else if !g.may("resource.write"){return nil,forbidden}
     rev,e:=strconv.ParseInt(r.Header.Get("X-Revision"),10,64)

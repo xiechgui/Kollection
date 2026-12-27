@@ -50,7 +50,7 @@ function notes(p:Field,v:Value){return v.extras.map((x,k)=>x?p.extras[k]+' · '+
 <div class="veil" v-else-if="item" @click.self="show('')" @keydown.esc="show('')">
   <section class="sheet wide" role="dialog" aria-label="收藏详情">
     <div class="line"><h2 class="grow">{{item.name}}</h2><button class="plain" aria-label="关闭" @click="show('')"><X/></button></div>
-    <img v-if="filtered.find(i=>i.id===item.id)?.cover" class="detailCover" :src="'data:image/jpeg;base64,'+filtered.find(i=>i.id===item.id)?.cover" alt="收藏封面">
+    <img v-if="item.cover" class="detailCover" :src="'data:image/jpeg;base64,'+item.cover" alt="收藏封面">
     <div class="chips"><span v-for="t in item.tags" class="badge">{{s.path(t)}}</span></div>
     <template v-for="p in s.fields(item.tags)" :key="p.id">
       <div v-if="item.values[p.id]?.length" class="row">

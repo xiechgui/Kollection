@@ -15,7 +15,14 @@ import (
 const taskDDL=`CREATE TABLE IF NOT EXISTS tasks(
     id TEXT PRIMARY KEY, config TEXT NOT NULL, snapshot TEXT NOT NULL, finished INTEGER NOT NULL
 );`
+type scanInput struct{
+    Path string `json:"path"`
+    Recursive bool `json:"recursive"`
+    Hash bool `json:"hash"`
+    Watch bool `json:"watch"`
+}
 type task struct{
+    Scan *scanInput `json:"scan,omitempty"`
     ID string `json:"id"`
     Plugin string `json:"plugin"`
     Name string `json:"name"`
@@ -34,8 +41,8 @@ func configID(hash string,permissions []string,m mapping)string{
     sum:=sha256.Sum256(data)
     return hex.EncodeToString(sum[:])
 }
-func(l *Library) beginTask(db *sql.DB,p *candidate,rights []string,m mapping,retry string)(*task,error){
-    t:=&task{ID:randomKey(16),Plugin:p.ID,Name:p.Name,Version:p.Version,Started:time.Now().UTC(),Status:"running",RetryOf:retry}
+func(l *Library) beginTask(db *sql.DB,p *candidate,rights []string,m mapping,retry string,input *scanInput)(*task,error){
+    t:=&task{ID:randomKey(16),Plugin:p.ID,Name:p.Name,Version:p.Version,Started:time.Now().UTC(),Status:"running",RetryOf:retry,Scan:input}
     raw,_:=json.Marshal(t)
     _,e:=db.Exec("INSERT INTO tasks VALUES(?,?,?,0)",t.ID,configID(p.Fingerprint,rights,m),string(raw))
     return t,e
@@ -76,7 +83,7 @@ func(l *Library) taskList(db *sql.DB)([]task,error){
 func(l *Library) progress(token string,r *http.Request)(any,error){
     for _,run:=range l.running{
         if run.key!=token{continue}
-        var input struct{Done int `json:"done"`; Total int `json:"total"`; Message string `json:"message"`}
+        var input struct{Review bool `json:"review"`; Done int `json:"done"`; Total int `json:"total"`; Message string `json:"message"`}
         if body(r,&input)!=nil||input.Done<0||input.Total<0||input.Total>0&&input.Done>input.Total||
             len([]rune(input.Message))>160{return nil,invalid}
         t:=run.task
@@ -84,7 +91,10 @@ func(l *Library) progress(token string,r *http.Request)(any,error){
         t.Done,t.Total=input.Done,input.Total
         t.Message=strings.ReplaceAll(strings.Join(strings.Fields(input.Message)," "),token,"[已隐藏]")
         if t.Status=="pausing"{t.Status="paused"}
-        return map[string]bool{"paused":t.Status=="paused"},nil
+        if input.Review&&t.Status=="running"{
+            if run.approved{run.approved=false}else{t.Status="review"}
+        }
+        return map[string]bool{"paused":t.Status=="paused"||t.Status=="review"},nil
     }
     return nil,forbidden
 }
@@ -108,7 +118,7 @@ func(l *Library) tasks(db *sql.DB,dir,token,path string,r *http.Request,g *lease
         if e!=nil{return nil,e}
         p:=all[t.Plugin]
         if p==nil||configID(p.Fingerprint,p.Approved,p.Mapping)!=digest{return nil,errReview}
-        a:=pluginAction{Fingerprint:p.Fingerprint,Permissions:p.Approved,Mapping:p.Mapping,retryOf:t.ID}
+        a:=pluginAction{Fingerprint:p.Fingerprint,Permissions:p.Approved,Mapping:p.Mapping,retryOf:t.ID,Scan:t.Scan}
         if e=l.changePlugin(db,dir,"http://"+r.Host+"/api/v1",token,t.Plugin,"start",a);e!=nil{return nil,e}
         return *l.running[t.Plugin].task,nil
     }
@@ -116,6 +126,7 @@ func(l *Library) tasks(db *sql.DB,dir,token,path string,r *http.Request,g *lease
         t:=run.task
         if t.ID!=id{continue}
         switch{
+        case op=="confirm"&&t.Status=="review":run.approved=true;t.Status="running"
         case op=="cancel":l.stopPlugin(plugin)
         case op=="pause"&&t.Cooperative&&t.Status=="running":t.Status="pausing"
         case op=="resume"&&(t.Status=="pausing"||t.Status=="paused"):t.Status="running"

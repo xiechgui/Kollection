@@ -1,4 +1,4 @@
-# 拾藏 · Kollection 1.0 Alpha 9
+# 拾藏 · Kollection 1.0 Alpha 10
 
 在 Windows x64 上解压到可写目录，运行文件名带版本号的 Kollection 程序。自动打开本机网页，右键托盘可退出。默认只监听 127.0.0.1。每个库独立保存在可执行文件旁的 data/v1 下，可使用绝对路径环境变量 KOLLECTION_DATA_DIR 更改 data 的位置。与 0.x 数据隔离，不做迁移。
 

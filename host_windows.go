@@ -18,7 +18,7 @@ import (
 //go:embed sdk/kollection.py
 var sdk string
 
-type instance struct{key string; mapping mapping; task *task}
+type instance struct{key string; mapping mapping; task *task; approved bool}
 
 func pythonPath()string{
     if path:=os.Getenv("KOLLECTION_PYTHON");path!=""{
@@ -87,7 +87,7 @@ func(s *logSink)Write(data []byte)(int,error){
     return n,nil
 }
 
-func(l *Library) startPlugin(owner,api string,p *candidate,permissions []string,m mapping,retry string)error{
+func(l *Library) startPlugin(owner,api string,p *candidate,permissions []string,m mapping,retry string,inputData *scanInput)error{
     if len(l.running)>=8{return errInUse}
     key,grant,e:=l.issue(owner,p.Name,permissions,true)
     if e!=nil{return e}
@@ -132,7 +132,7 @@ func(l *Library) startPlugin(owner,api string,p *candidate,permissions []string,
         return errStartup
     }
     db:=l.sessions[owner].db
-    run.task,e=l.beginTask(db,p,permissions,m,retry)
+    run.task,e=l.beginTask(db,p,permissions,m,retry,inputData)
     if e!=nil{
         cmd.Process.Kill()
         go cmd.Wait()
@@ -148,6 +148,11 @@ func(l *Library) startPlugin(owner,api string,p *candidate,permissions []string,
     started=true
     l.record(id,"info","已启动 · "+p.Version)
     config:=map[string]any{"mapping":runtimeMapping(p.Bindings,m),"api":api,"token":key,"id":id,"permissions":permissions}
+    if inputData!=nil{
+        exe,_:=os.Executable()
+        config["tools"]=filepath.Dir(exe)
+        config["scan"]=inputData
+    }
     go func(){
         defer send.Close()
         json.NewEncoder(send).Encode(map[string]any{"config":config,"sdk":sdk,"source":strings.TrimPrefix(string(p.script),"\ufeff")})
