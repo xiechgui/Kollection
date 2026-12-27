@@ -9,7 +9,7 @@ from collections import defaultdict
 from datetime import datetime, timezone
 from pathlib import Path
 
-from kollection import Client, log
+from kollection import APIError, Client, log
 
 client = Client()
 base, media = client.binding("file"), client.binding("media")
@@ -159,6 +159,8 @@ def scan(root, extensions, inspect):
             if settings["hash"] and not sha:
                 sha = digest(path)
             duplicate = bool(sha and hashes[sha] - {key})
+            if row and base.read(row,"sha")!=sha:
+                hashes[base.read(row,"sha")].discard(key)
             if sha:
                 hashes[sha].add(key)
             if duplicate:
@@ -172,6 +174,8 @@ def scan(root, extensions, inspect):
             todo.append((path,sig,row,sha,duplicate))
         except (OSError,ValueError):
             errors.append(1)
+    if not root.exists():
+        raise FileNotFoundError("scan root disconnected")
     if root.is_dir() and not errors:
         for key,row in known.items():
             if key in found or media.tag not in row["tags"] or base.read(row,"status")=="丢失":
@@ -188,7 +192,8 @@ def scan(root, extensions, inspect):
         client.progress(message=summary)
         log(summary)
         return
-    review(summary)
+    names = '、'.join(x[0].name for x in todo[:3])
+    review(summary+" · "+names[:64]+("…" if len(todo)>3 or len(names)>64 else ""))
     failed = done = no_thumb = 0
     for i,(path,sig,row,sha,duplicate) in enumerate(todo):
         if i%10==0:
@@ -245,9 +250,6 @@ def scan(root, extensions, inspect):
     result = f"已写入 {done} · 读取异常 {failed} · 无缩略图 {no_thumb} · 跳过 {len(errors)}"
     log(result)
     client.progress(len(todo),len(todo),result)
-
-
-from kollection import APIError
 
 
 def run_import(extensions, inspect):

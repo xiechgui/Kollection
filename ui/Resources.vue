@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import {ref,onMounted,onUnmounted} from 'vue'
-import {Paperclip,Link2,Folder,Image,Download,Copy,Trash2,Pencil,ExternalLink,X} from 'lucide-vue-next'
+import {Paperclip,Link2,Image,Download,Copy,Trash2,Pencil,ExternalLink,X} from 'lucide-vue-next'
 import {useStore,type Item} from './store'
 const s=useStore()
 const props=defineProps<{item:Item}>()
@@ -41,7 +41,7 @@ function upload(){
   const file=fileInput.value?.files?.[0]
   if(!file)return
   fileInput.value!.value=''
-  if(!file.size||file.size>16*1024*1024){s.error='请选择非空且不超过 16 MiB 的文件。大文件建议记录本地路径。';return}
+  if(!file.size||file.size>16*1024*1024){s.error='请选择非空且不超过 16 MiB 的文件。大文件请使用导入插件。';return}
   mutate(()=>s.attachment(props.item.id,file,props.item.revision))
 }
 function patch(r:Resource,data:object){
@@ -81,14 +81,13 @@ async function copy(r:Resource){
 <section class="assets">
   <div class="bar">
     <h3 class="grow">资源 <small>{{resources.length}}</small></h3>
-    <button :disabled="!ready||s.busy" @click="form('local')"><Folder/>本地路径</button>
     <button :disabled="!ready||s.busy" @click="form('web')"><Link2/>网页</button>
     <button :disabled="!ready||s.busy" @click="fileInput?.click()"><Paperclip/>添加附件</button>
     <input ref="fileInput" hidden type="file" aria-label="选择附件" @change="upload">
   </div>
-  <small>路径和网址只保存地址。附件随库保存，单个最大 16 MiB。JPG、PNG、GIF 图片可设为封面。</small>
+  <small>本地图片和视频请从插件管理导入，再通过引用属性关联。附件随库保存，单个最大 16 MiB。JPG、PNG、GIF 图片可设为封面。</small>
   <form v-if="mode" @submit.prevent="link">
-    <label>{{mode==='local'?'文件绝对路径':'网页地址'}}<input required v-model="locator" :type="mode==='local'?'text':'url'" :placeholder="mode==='local'?'D:/收藏/文件名':'https://'" maxlength="8192"></label>
+    <label>网页地址<input required v-model="locator" type="url" placeholder="https://" maxlength="8192"></label>
     <label>资源名称（可选）<input v-model="name" maxlength="255"></label>
     <div class="bar"><button type="button" @click="form()">取消</button><button class="primary" :disabled="s.busy||!ready">保存资源</button></div>
   </form>

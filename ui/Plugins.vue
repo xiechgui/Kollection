@@ -167,6 +167,10 @@ function save(){
     if(p){
       if(!ready.value)throw new Error('请完成必填的字段映射')
       await perform(p,p.installed?'approve':'install',grants.value)
+      if(importing.value){
+        const m=mapping.value.file
+        s.fileTags={file:m.tag,status:m.fields.status,path:m.fields.path}
+      }
       close()
     }else{
       const result=await s.request('credentials','POST',{name:name.value,permissions:grants.value})

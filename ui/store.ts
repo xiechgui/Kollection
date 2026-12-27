@@ -196,10 +196,10 @@ export const useStore=defineStore('library',()=>{
   }
   async function refresh(){
     const meta=await request('schema')
-    if(meta.tags.length){
+    if(meta.tags.length&&(!fileTags.value.file||!meta.tags.some((t:Tag)=>t.id===fileTags.value.file))){
       const inv=await request('plugins')
       const mapped=inv.packages?.find((x:{id:string;installed?:{mapping?:unknown}})=>['image-import','video-import'].includes(x.id)&&x.installed?.mapping)?.installed?.mapping?.file
-      fileTags.value=mapped?{file:mapped.tag,status:mapped.fields.status}:{}
+      fileTags.value=mapped?{file:mapped.tag,status:mapped.fields.status,path:mapped.fields.path}:{}
     }
     state.value={...meta,items:[]}
     stale.value=false

@@ -19,6 +19,11 @@ function remove(i:Item){
     await s.update({op:'deleteItem',id:i.id,revision:i.revision});show('')
   })
 }
+const copied=ref('')
+async function copyPath(path:string){
+  try{await navigator.clipboard.writeText(path);copied.value=path}
+  catch{s.error='请手动复制上方路径'}
+}
 function notes(p:Field,v:Value){return v.extras.map((x,k)=>x?p.extras[k]+' · '+x:'').filter(Boolean).join('  /  ')}
 </script>
 <template>
@@ -58,6 +63,7 @@ function notes(p:Field,v:Value){return v.extras.map((x,k)=>x?p.extras[k]+' · '+
         <div v-for="v in item.values[p.id]">
           <button class="link" v-if="v.target" @click="show(v.target)">{{s.display(v,p)}}<ArrowUpRight/></button>
           <div class="text" v-else>{{s.display(v,p)}}</div>
+          <button class="link" v-if="p.id===s.fileTags.path" @click="copyPath(v.text)">{{copied===v.text?'已复制':'复制路径'}}</button>
           <small v-if="notes(p,v)">{{notes(p,v)}}</small>
         </div>
       </div>

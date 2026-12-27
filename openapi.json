@@ -2052,6 +2052,9 @@
                   "message": {
                     "type": "string",
                     "maxLength": 160
+                  },
+                  "review": {
+                    "type": "boolean"
                   }
                 }
               }
@@ -2470,6 +2473,200 @@
           }
         }
       }
+    },
+    "/tasks/{id}/confirm": {
+      "post": {
+        "summary": "确认当前扫描计划",
+        "security": [
+          {
+            "Session": []
+          }
+        ],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Task"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/preferences/view": {
+      "get": {
+        "security": [
+          {
+            "Session": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "view": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "security": [
+          {
+            "Session": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "view": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "view": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/resources/{item}/preview": {
+      "put": {
+        "summary": "维护生成的缩略图",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "item",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Revision",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "X-File-Name",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Percent-encoded UTF-8 basename"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "summary": "维护生成的缩略图",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "item",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Revision",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -2597,7 +2794,8 @@
               "boolean",
               "url",
               "enum",
-              "reference"
+              "reference",
+              "datetime"
             ]
           },
           "mode": {
@@ -2625,6 +2823,12 @@
             "items": {
               "type": "string"
             }
+          },
+          "cover": {
+            "type": "boolean"
+          },
+          "readOnly": {
+            "type": "boolean"
           }
         },
         "additionalProperties": false,
@@ -3037,7 +3241,10 @@
               "isEmpty"
             ]
           },
-          "value": {}
+          "value": {},
+          "unreferenced": {
+            "type": "boolean"
+          }
         },
         "additionalProperties": false
       },
@@ -3485,6 +3692,9 @@
           },
           "mapping": {
             "$ref": "#/components/schemas/Mapping"
+          },
+          "scan": {
+            "$ref": "#/components/schemas/Scan"
           }
         }
       },
@@ -3564,7 +3774,8 @@
                       "boolean",
                       "url",
                       "enum",
-                      "reference"
+                      "reference",
+                      "datetime"
                     ]
                   },
                   "mode": {
@@ -3682,8 +3893,32 @@
               "cancelled",
               "failed",
               "completed",
-              "interrupted"
+              "interrupted",
+              "review"
             ]
+          },
+          "scan": {
+            "$ref": "#/components/schemas/Scan"
+          }
+        }
+      },
+      "Scan": {
+        "type": "object",
+        "required": [
+          "path"
+        ],
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "hash": {
+            "type": "boolean"
+          },
+          "watch": {
+            "type": "boolean"
+          },
+          "recursive": {
+            "type": "boolean"
           }
         }
       }

@@ -127,3 +127,11 @@ item = client.get(item_id)
 file = client.attach(item_id, item["revision"], "notes.txt", b"sample")
 assert client.content(file["resource"]) == b"sample"
 ```
+
+## 文件导入和视图
+
+- image-import、video-import 在 start、reload 时传 scan，例如 `{"path":"D:/资料","recursive":true,"hash":false,"watch":false}`。两个插件分别绑定 file 和 media，media 必须为 file 的后代。两者的 file 映射必须一致。申请 item.read、item.create、item.update 和 resource.write。结构初始化由网页用户确认后通过 /commands 发起，不给导入插件 schema.write。
+- 托管进程可以在 POST /tasks/progress 中提交 review=true，循环等待 paused=false。任务状态 review 时由库会话 POST /tasks/{id}/confirm 确认当前批次，也可以取消。重试沿用原路径与选项，再次扫描和确认。
+- 属性定义的 readOnly 控制网页编辑，API 权限仍由凭证决定。datetime 属性使用带时区的 RFC 3339 字符串，写入时统一到 UTC。引用属性的 cover=true 允许来源对象取引用目标的缩略图。手动附件封面优先，其次为对象自身缓存，最后为一层引用，按属性创建顺序和引用顺序取第一张可用图。
+- resource.write 可 PUT /resources/{item}/preview，传 X-Revision、X-File-Name 和非空图片字节，DELETE 同一路径并传 X-Revision 可清除缓存。缓存不修改收藏版本。SDK 使用 client.preview(item_id, revision, bytes_or_none)。
+- 查询条件 {"unreferenced":true} 匹配没有其他对象引用的对象。GET /preferences/view 和 POST /preferences/view 仅限桌面库会话，view 为空串时显示全部对象，标签 ID 含后代。- 表示无标签，@free、@lost、@duplicates 为文件视图。
