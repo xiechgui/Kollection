@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Kollection API",
-    "version": "1.0.0-alpha.11",
+    "version": "1.0.0-alpha.12",
     "description": "桌面密钥仅用于库管理。X-Session 管理已打开的库，插件使用单库 Bearer 凭证。"
   },
   "servers": [
@@ -2667,6 +2667,103 @@
           }
         }
       }
+    },
+    "/plugins/{id}/profiles": {
+      "get": {
+        "operationId": "listPluginProfiles",
+        "summary": "获取当前库的插件配置，不返回密钥",
+        "security": [
+          {
+            "Session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PluginProfile"
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "错误",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "editPluginProfile",
+        "summary": "保存或删除插件配置",
+        "security": [
+          {
+            "Session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EditProfile"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "错误",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -3564,6 +3661,9 @@
               "type": "string",
               "pattern": "^[a-z0-9][a-z0-9_-]{0,47}[.]exe$"
             }
+          },
+          "settings": {
+            "$ref": "#/components/schemas/PluginSettings"
           }
         }
       },
@@ -3716,6 +3816,32 @@
           },
           "scan": {
             "$ref": "#/components/schemas/Scan"
+          },
+          "profile": {
+            "type": "string"
+          },
+          "profileRevision": {
+            "type": "integer"
+          },
+          "stepOverrides": {
+            "type": "object",
+            "additionalProperties": {
+              "type": [
+                "string",
+                "integer",
+                "boolean"
+              ]
+            }
+          },
+          "overrides": {
+            "type": "object",
+            "additionalProperties": {
+              "type": [
+                "string",
+                "integer",
+                "boolean"
+              ]
+            }
           }
         }
       },
@@ -3920,6 +4046,32 @@
           },
           "scan": {
             "$ref": "#/components/schemas/Scan"
+          },
+          "profile": {
+            "type": "string"
+          },
+          "profileRevision": {
+            "type": "integer"
+          },
+          "stepOverrides": {
+            "type": "object",
+            "additionalProperties": {
+              "type": [
+                "string",
+                "integer",
+                "boolean"
+              ]
+            }
+          },
+          "overrides": {
+            "type": "object",
+            "additionalProperties": {
+              "type": [
+                "string",
+                "integer",
+                "boolean"
+              ]
+            }
           }
         }
       },
@@ -3979,6 +4131,163 @@
               "required": [
                 "name",
                 "mode"
+              ]
+            }
+          }
+        }
+      },
+      "PluginSettings": {
+        "type": "object",
+        "required": [
+          "version",
+          "groups"
+        ],
+        "properties": {
+          "version": {
+            "const": 1
+          },
+          "groups": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 12,
+            "items": {
+              "type": "object",
+              "required": [
+                "name",
+                "fields"
+              ],
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "fields": {
+                  "type": "array",
+                  "minItems": 1,
+                  "items": {
+                    "type": "object",
+                    "required": [
+                      "key",
+                      "label",
+                      "type"
+                    ],
+                    "properties": {
+                      "key": {
+                        "type": "string"
+                      },
+                      "label": {
+                        "type": "string"
+                      },
+                      "type": {
+                        "enum": [
+                          "boolean",
+                          "text",
+                          "path",
+                          "integer",
+                          "enum",
+                          "password"
+                        ]
+                      },
+                      "help": {
+                        "type": "string"
+                      },
+                      "default": {
+                        "type": [
+                          "string",
+                          "integer",
+                          "boolean"
+                        ]
+                      },
+                      "min": {
+                        "type": "integer"
+                      },
+                      "max": {
+                        "type": "integer"
+                      },
+                      "options": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      },
+                      "required": {
+                        "type": "boolean"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "PluginProfile": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "integer"
+          },
+          "values": {
+            "type": "object",
+            "additionalProperties": {
+              "type": [
+                "string",
+                "integer",
+                "boolean"
+              ]
+            }
+          },
+          "configured": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "outdated": {
+            "type": "boolean"
+          }
+        }
+      },
+      "EditProfile": {
+        "type": "object",
+        "required": [
+          "op",
+          "fingerprint"
+        ],
+        "properties": {
+          "op": {
+            "enum": [
+              "save",
+              "delete"
+            ]
+          },
+          "fingerprint": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 64
+          },
+          "revision": {
+            "type": "integer"
+          },
+          "values": {
+            "type": "object",
+            "writeOnly": true,
+            "additionalProperties": {
+              "type": [
+                "string",
+                "integer",
+                "boolean",
+                "null"
               ]
             }
           }

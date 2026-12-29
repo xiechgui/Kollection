@@ -17,6 +17,10 @@ def build(source, tools, destination):
         out = destination / folder.name / folder.name
         out.mkdir(parents=True)
         copyfile(manifest, out / "plugin.json")
+        settings = folder / "settings.json"
+        if settings.exists():
+            json.loads(settings.read_text(encoding="utf-8"))
+            copyfile(settings, out / settings.name)
         entry = (folder / "main.py").read_bytes()
         if config.get("fileImport"):
             entry = Path("sdk/file_import.py").read_bytes() + b"\n" + entry

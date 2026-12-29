@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import {ref,onMounted,onUnmounted,computed} from 'vue'
-import {Puzzle,KeyRound,RefreshCw,Play,Square,ScrollText,Plus,Copy,FolderOpen,ShieldCheck,TriangleAlert} from 'lucide-vue-next'
+import PluginSettings,{type Definition} from './PluginSettings.vue'
+import {Settings2,Puzzle,KeyRound,RefreshCw,Play,Square,ScrollText,Plus,Copy,FolderOpen,ShieldCheck,TriangleAlert} from 'lucide-vue-next'
 import {useStore,kinds,modes,type Field} from './store'
 
 interface Requirement {key:string;label:string;kind:Field['kind'];mode:Field['mode'];required?:boolean;target?:string}
@@ -8,7 +9,7 @@ interface Role {key:string;label:string;fields:Requirement[]}
 type Mapping=Record<string,{tag:string;fields:Record<string,string>}>
 
 interface FileImport {hash:boolean;references:{name:string;mode:'single'|'list'|'set';cover:boolean;extras:string[]}[]}
-interface Package {fileImport?:FileImport;tools?:string[];bindings?:Role[];id:string;name:string;version:string;description:string;permissions:string[];fingerprint:string}
+interface Package {settings?:Definition;fileImport?:FileImport;tools?:string[];bindings?:Role[];id:string;name:string;version:string;description:string;permissions:string[];fingerprint:string}
 interface Entry {id:string;available?:Package;installed?:Package&{approved:string[];mapping?:Mapping;needsMapping?:boolean};running:boolean}
 interface Inventory {directory:string;python:boolean;packages:Entry[];issues:string[]}
 interface Credential {id:string;name:string;permissions:string[];created:string}
@@ -22,6 +23,7 @@ const s=useStore()
 const locationOrigin=location.origin
 const tab=ref<'local'|'keys'>('local'),data=ref<Inventory>(),keys=ref<Credential[]>([])
 const selected=ref<Entry>(),dialog=ref(''),grants=ref<string[]>([]),name=ref(''),secret=ref(''),copied=ref(false)
+const options=ref<InstanceType<typeof PluginSettings>>()
 const importing=computed(()=>selected.value?.available?.fileImport)
 const scan=ref({path:'',recursive:true,watch:false,hash:false}),workFields=ref(true)
 const logID=ref(''),logs=ref<Log[]>([]),loading=ref(false)
@@ -155,7 +157,8 @@ async function act(fn:()=>Promise<void>){
 }
 async function perform(p:Entry,action:string,rights=p.installed?.approved||[]){
   await s.request('plugins/'+p.id+'/'+action,'POST',{
-    scan:p.available?.fileImport&&['start','reload'].includes(action)?scan.value:undefined,
+    ...(['start','reload'].includes(action)&&p.available?.settings?options.value!.launchOptions():{}),
+    scan:!p.available?.settings&&p.available?.fileImport&&['start','reload'].includes(action)?scan.value:undefined,
     fingerprint:p.available?.fingerprint,previous:p.installed?.fingerprint,permissions:rights,
     mapping:action==='approve'||action==='install'?cleanMapping():p.installed?.mapping
   })
@@ -178,8 +181,8 @@ function save(){
   })
 }
 function change(p:Entry,action:string){
-  if(action==='uninstall'&&!confirm('卸载插件并撤销授权？文件及已创建的收藏将保留。'))return
-  if(action==='start'||action==='reload'){
+  if(action==='uninstall'&&!confirm('卸载插件并撤销授权？文件、配置和已创建的收藏将保留。如需清除密钥，请先删除配置。'))return
+  if(action==='start'||action==='reload'||action==='settings'){
     scan.value={path:'',recursive:true,watch:false,hash:!!p.available?.fileImport?.hash}
     selected.value=p;dialog.value=action;return
   }
@@ -208,7 +211,7 @@ onUnmounted(()=>{sequence++;window.clearInterval(timer);close()})
 <template>
 <div class="plugins">
   <header>
-    <div><h1>插件管理</h1><p>{{s.book?.Name}} · 仅管理当前库的授权</p></div>
+    <div><h1>插件管理</h1><p>{{s.book?.Name}} · 当前库的授权与配置</p></div>
     <button v-if="tab==='local'" @click="refresh"><RefreshCw/>重新扫描</button>
     <button v-else class="primary" @click="review()"><Plus/>创建凭证</button>
   </header>
@@ -250,6 +253,7 @@ onUnmounted(()=>{sequence++;window.clearInterval(timer);close()})
           <button v-if="p.available&&!different(p)" :disabled="!data.python||loading||p.installed.needsMapping" class="primary" @click="change(p,p.running?'reload':'start')">
             <RefreshCw v-if="p.running"/><Play v-else/>{{p.running?'重新加载':'启用'}}
           </button>
+          <button v-if="p.available?.settings&&!different(p)" @click="change(p,'settings')"><Settings2/>设置</button>
           <button v-if="p.available" @click="review(p)"><ShieldCheck/>{{different(p)?'复核更新':p.available.bindings?.length?'权限与映射':'调整权限'}}</button>
           <button @click="toggle(p.id)"><ScrollText/>{{logID===p.id?'收起日志':'运行日志'}}</button>
           <button class="plain danger" @click="change(p,'uninstall')">卸载</button>
@@ -331,19 +335,25 @@ onUnmounted(()=>{sequence++;window.clearInterval(timer);close()})
         <p v-if="selected?.installed">保存后会停用旧进程并撤销其凭证，请手动重新启用。</p>
         <footer><button type="button" @click="close" :disabled="loading">取消</button><button class="primary" :disabled="loading||!grants.length||!ready">{{selected?(selected.installed?'保存并停用':'确认安装'):'生成凭证'}}</button></footer>
       </form>
+      <template v-else-if="dialog==='settings'&&selected?.available?.settings">
+        <h2>{{selected.available.name}} · 设置</h2>
+        <p>配置只保存在「{{s.book?.Name}}」中，保存后不会启动插件。</p>
+        <PluginSettings :schema="selected.available.settings" :plugin="selected.id" :fingerprint="selected.available.fingerprint" manage @close="close"/>
+      </template>
       <template v-else>
         <h2>{{dialog==='reload'?'重新加载':'启用'}} · {{selected?.installed?.name}}</h2>
         <p class="warn"><TriangleAlert/> 此插件会以当前 Windows 用户身份运行 Python 代码。API 授权只约束接口访问，脚本仍可直接访问本机文件和网络。请仅运行你信任的代码。</p>
-        <div v-if="importing">
+        <PluginSettings v-if="selected?.available?.settings" ref="options" :schema="selected.available.settings" :plugin="selected.id" :fingerprint="selected.available.fingerprint" :manage="false"/>
+        <div v-else-if="importing">
           <label>扫描位置<input v-model.trim="scan.path" placeholder="D:/收藏/图片 或单个文件的绝对路径" required></label>
           <label class="check"><input type="checkbox" v-model="scan.recursive">包含子文件夹</label>
           <label class="check"><input type="checkbox" v-model="scan.hash">计算完整 SHA-256，识别重复内容</label>
           <label class="check"><input type="checkbox" v-model="scan.watch">每分钟检查一次（每批变更都需确认）</label>
-          <p>扫描后在任务中心确认写入。每个文件一个对象，仅保存路径和缩略图，不保留目录结构。</p>
         </div>
+        <p v-if="importing">扫描后在任务中心确认写入。每个文件一个对象，原文件留在磁盘上，不保留目录结构。</p>
         <p>目标库 · {{s.book?.Name}}</p>
         <div class="chips"><span class="badge" v-for="p in selected?.installed?.approved">{{labels[p]}}</span></div>
-        <footer><button @click="close" :disabled="loading">取消</button><button class="primary" @click="launch" :disabled="loading||(importing&&!scan.path)">信任并运行</button></footer>
+        <footer><button @click="close" :disabled="loading">取消</button><button class="primary" @click="launch" :disabled="loading||(importing&&!selected?.available?.settings&&!scan.path)">信任并运行</button></footer>
       </template>
     </section>
   </div>

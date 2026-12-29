@@ -1,5 +1,6 @@
 """Kollection Python SDK. Requires Python 3.9+ and only the standard library."""
 import json
+from copy import deepcopy
 from dataclasses import dataclass
 from datetime import date, datetime
 from typing import Tuple
@@ -7,7 +8,7 @@ from urllib.error import HTTPError
 from urllib.parse import quote, urlsplit
 from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_opener
 
-__version__ = "1.0.0-alpha.11"
+__version__ = "1.0.0-alpha.12"
 _host = {}
 
 
@@ -80,8 +81,13 @@ class Client:
         self._token = token
         self.timeout = timeout
         self._opener = build_opener(ProxyHandler({}), _LocalOnly())
+        self._settings = deepcopy(_host.get("settings", {})) if managed else {}
         self._mapping = _host.get("mapping", {}) if managed else {}
         self.permissions = tuple(_host.get("permissions", ())) if managed else None
+
+    def settings(self):
+        """Copy the validated launch snapshot. External clients receive {}."""
+        return deepcopy(self._settings)
 
     def _open(self, method, path, data=None, revision=None, timeout=None, filename=None):
         headers = {"Authorization": "Bearer " + self._token}

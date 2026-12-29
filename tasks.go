@@ -22,6 +22,7 @@ type scanInput struct{
     Watch bool `json:"watch"`
 }
 type task struct{
+    launchOptions
     Scan *scanInput `json:"scan,omitempty"`
     ID string `json:"id"`
     Plugin string `json:"plugin"`
@@ -41,8 +42,8 @@ func configID(hash string,permissions []string,m mapping)string{
     sum:=sha256.Sum256(data)
     return hex.EncodeToString(sum[:])
 }
-func(l *Library) beginTask(db *sql.DB,p *candidate,rights []string,m mapping,retry string,input *scanInput)(*task,error){
-    t:=&task{ID:randomKey(16),Plugin:p.ID,Name:p.Name,Version:p.Version,Started:time.Now().UTC(),Status:"running",RetryOf:retry,Scan:input}
+func(l *Library) beginTask(db *sql.DB,p *candidate,rights []string,m mapping,retry string,input *scanInput,options launchOptions)(*task,error){
+    t:=&task{launchOptions:options,ID:randomKey(16),Plugin:p.ID,Name:p.Name,Version:p.Version,Started:time.Now().UTC(),Status:"running",RetryOf:retry,Scan:input}
     raw,_:=json.Marshal(t)
     _,e:=db.Exec("INSERT INTO tasks VALUES(?,?,?,0)",t.ID,configID(p.Fingerprint,rights,m),string(raw))
     return t,e
@@ -70,7 +71,7 @@ func(l *Library) taskList(db *sql.DB)([]task,error){
         var raw []byte
         var t task
         if e=rows.Scan(&raw);e!=nil{return nil,e}
-        if json.Unmarshal(raw,&t)!=nil{return nil,invalid}
+        if strictJSON(raw,&t)!=nil{return nil,invalid}
         if run:=l.running[t.Plugin];run!=nil&&run.task.ID==t.ID{
             continue
         }else if len(history)<100{
@@ -89,7 +90,7 @@ func(l *Library) progress(token string,r *http.Request)(any,error){
         t:=run.task
         t.Cooperative=true
         t.Done,t.Total=input.Done,input.Total
-        t.Message=strings.ReplaceAll(strings.Join(strings.Fields(input.Message)," "),token,"[已隐藏]")
+        t.Message=strings.Join(strings.Fields(maskOutput(input.Message,token,run.redact))," ")
         if t.Status=="pausing"{t.Status="paused"}
         if input.Review&&t.Status=="running"{
             if run.approved{run.approved=false}else{t.Status="review"}
@@ -112,13 +113,13 @@ func(l *Library) tasks(db *sql.DB,dir,token,path string,r *http.Request,g *lease
         var digest string
         var t task
         if e:=db.QueryRow("SELECT snapshot,config FROM tasks WHERE id=?",id).Scan(&raw,&digest);e!=nil{return nil,c.Missing}
-        if json.Unmarshal(raw,&t)!=nil{return nil,invalid}
+        if strictJSON(raw,&t)!=nil{return nil,invalid}
         if t.Status=="completed"||l.running[t.Plugin]!=nil{return nil,errInUse}
         all,e:=installed(db)
         if e!=nil{return nil,e}
         p:=all[t.Plugin]
         if p==nil||configID(p.Fingerprint,p.Approved,p.Mapping)!=digest{return nil,errReview}
-        a:=pluginAction{Fingerprint:p.Fingerprint,Permissions:p.Approved,Mapping:p.Mapping,retryOf:t.ID,Scan:t.Scan}
+        a:=pluginAction{launchOptions:t.launchOptions,Fingerprint:p.Fingerprint,Permissions:p.Approved,Mapping:p.Mapping,retryOf:t.ID,Scan:t.Scan}
         if e=l.changePlugin(db,dir,"http://"+r.Host+"/api/v1",token,t.Plugin,"start",a);e!=nil{return nil,e}
         return *l.running[t.Plugin].task,nil
     }

@@ -18,7 +18,7 @@ import (
 //go:embed sdk/kollection.py
 var sdk string
 
-type instance struct{key string; mapping mapping; task *task; approved bool}
+type instance struct{redact []string; key string; mapping mapping; task *task; approved bool}
 
 func pythonPath()string{
     if path:=os.Getenv("KOLLECTION_PYTHON");path!=""{
@@ -53,12 +53,18 @@ run()`
 // Untrusted output is bounded, never interpreted as commands, and only
 // explicit JSON log messages are retained. Discard raw stderr and tracebacks.
 type logSink struct{
+    redact []string
     buf []byte
     overflow bool
     key string
     write func(string)
     window time.Time
     count int
+}
+func maskOutput(msg,key string,secrets []string)string{
+    msg=strings.ReplaceAll(msg,key,"[已隐藏]")
+    for _,v:=range secrets{msg=strings.ReplaceAll(msg,v,"[已隐藏]")}
+    return msg
 }
 func(s *logSink)Write(data []byte)(int,error){
     n:=len(data)
@@ -73,7 +79,7 @@ func(s *logSink)Write(data []byte)(int,error){
         if !s.overflow&&s.count<10{
             var v struct{Message string `json:"message"`}
             if strictJSON(s.buf,&v)==nil&&v.Message!=""{
-                msg:=strings.ReplaceAll(v.Message,s.key,"[已隐藏]")
+                msg:=maskOutput(v.Message,s.key,s.redact)
                 text:=[]rune(strings.Join(strings.Fields(msg)," "))
                 if len(text)>400{text=text[:400]}
                 s.write(string(text))
@@ -87,12 +93,12 @@ func(s *logSink)Write(data []byte)(int,error){
     return n,nil
 }
 
-func(l *Library) startPlugin(owner,api string,p *candidate,permissions []string,m mapping,retry string,inputData *scanInput)error{
+func(l *Library) startPlugin(owner,api string,p *candidate,permissions []string,m mapping,retry string,inputData *scanInput,options launchOptions,settings resolvedSettings)error{
     if len(l.running)>=8{return errInUse}
     key,grant,e:=l.issue(owner,p.Name,permissions,true)
     if e!=nil{return e}
     id:=p.ID
-    run:=&instance{key:key,mapping:m}
+    run:=&instance{redact:settings.redact,key:key,mapping:m}
     started:=false
     defer func(){if !started{l.revoke(key)}}()
     job,e:=windows.CreateJobObject(nil,nil)
@@ -115,7 +121,7 @@ func(l *Library) startPlugin(owner,api string,p *candidate,permissions []string,
     }
     cmd.Stdin=input
     cmd.WaitDelay=time.Second
-    cmd.Stdout=&logSink{key:key,write:func(message string){
+    cmd.Stdout=&logSink{redact:settings.redact,key:key,write:func(message string){
         l.Lock()
         defer l.Unlock()
         if l.running[id]==run{l.record(id,"output",message)}
@@ -132,7 +138,7 @@ func(l *Library) startPlugin(owner,api string,p *candidate,permissions []string,
         return errStartup
     }
     db:=l.sessions[owner].db
-    run.task,e=l.beginTask(db,p,permissions,m,retry,inputData)
+    run.task,e=l.beginTask(db,p,permissions,m,retry,inputData,options)
     if e!=nil{
         cmd.Process.Kill()
         go cmd.Wait()
@@ -147,7 +153,7 @@ func(l *Library) startPlugin(owner,api string,p *candidate,permissions []string,
     }
     started=true
     l.record(id,"info","已启动 · "+p.Version)
-    config:=map[string]any{"mapping":runtimeMapping(p.Bindings,m),"api":api,"token":key,"id":id,"permissions":permissions}
+    config:=map[string]any{"settings":settings.values,"mapping":runtimeMapping(p.Bindings,m),"api":api,"token":key,"id":id,"permissions":permissions}
     if inputData!=nil{
         config["tools"]=p.directory
         config["scan"]=inputData

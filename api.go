@@ -14,6 +14,7 @@ import (
     "strings"
     "time"
 
+    cfg "github.com/xiechgui/Kollection/internal/settings"
     c "github.com/xiechgui/Kollection/internal/catalog"
 )
 
@@ -32,6 +33,9 @@ func problem(w http.ResponseWriter,e error){
     case errMapping:status,code,msg=409,"mapping","字段映射缺失或不兼容，请重新选择当前库的标签和属性"
     case errPython:status,code,msg=409,"python","找不到 Python 3，请设置 KOLLECTION_PYTHON 或安装到 PATH"
     case errStartup:status,code,msg=409,"launch","插件进程启动失败，检查 Python 3 路径和系统权限"
+    case errProfile:status,code,msg=409,"profile","配置已更新、已删除或不适用于当前版本，请重新选择配置"
+    case cfg.ErrInvalid:status,code,msg=400,"settings","插件设置无效，请检查必填项、绝对路径及参数范围"
+    case errSecret:status,code,msg=409,"secret","无法使用当前 Windows 账户读取或保存密钥，请重新填写"
     case errReview:status,code,msg=409,"review","插件内容或权限有变化，请重新扫描并确认"
     case invalid,c.Invalid:status,code,msg=400,"invalid",c.Invalid.Error()
     case c.Conflict:status,code,msg=409,"conflict",c.Conflict.Error()

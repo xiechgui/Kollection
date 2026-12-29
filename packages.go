@@ -17,6 +17,7 @@ import (
     "time"
     "unicode/utf8"
 
+    cfg "github.com/xiechgui/Kollection/internal/settings"
     c "github.com/xiechgui/Kollection/internal/catalog"
 )
 
@@ -54,6 +55,9 @@ type manifest struct{
     Permissions []string `json:"permissions"`
 }
 type candidate struct{
+    Settings *cfg.Definition `json:"settings,omitempty"`
+    definition string
+    fields cfg.Fields
     manifest
     Fingerprint string `json:"fingerprint"`
     script []byte
@@ -78,6 +82,7 @@ type inventory struct{
     Directory string `json:"directory"`
 }
 type pluginAction struct{
+    launchOptions
     Scan *scanInput `json:"scan,omitempty"`
     retryOf string
     Mapping mapping `json:"mapping,omitempty"`
@@ -135,6 +140,27 @@ func readPackage(dir,id string)(*candidate,error){
     h.Write(raw)
     h.Write([]byte{0})
     h.Write(script)
+    var definition *cfg.Definition
+    var digest string
+    if _,e=root.Lstat(filepath.Join(id,"settings.json"));e==nil{
+        data,e:=read("settings.json",64<<10)
+        if e!=nil||strictJSON(data,&definition)!=nil||definition==nil{return nil,invalid}
+        sum:=sha256.Sum256(data)
+        digest=hex.EncodeToString(sum[:])
+        h.Write([]byte("\x00settings.json\x00"))
+        h.Write(sum[:])
+    }else if !errors.Is(e,fs.ErrNotExist){return nil,e}
+    fields,e:=definition.Compile()
+    if e!=nil{return nil,invalid}
+    for _,f:=range fields{
+        if f.Type=="path"&&f.Default!=nil&&f.Default!=""&&!validLocator("local",f.Default.(string)){return nil,invalid}
+    }
+    if m.FileImport!=nil && definition!=nil{
+        if fields["path"].Type!="path"||!fields["path"].Required{return nil,invalid}
+        for _,k:=range []string{"recursive","hash","watch"}{
+            if fields[k].Type!="boolean"||fields[k].Default==nil{return nil,invalid}
+        }
+    }
     for i,name:=range m.Tools{
         if !toolName.MatchString(name)||slices.Contains(m.Tools[:i],name){return nil,invalid}
         tool,e:=open(name,128<<20)
@@ -147,7 +173,7 @@ func readPackage(dir,id string)(*candidate,error){
     }
     location,e:=filepath.Abs(filepath.Join(dir,id))
     if e!=nil{return nil,e}
-    return &candidate{manifest:m,Fingerprint:hex.EncodeToString(h.Sum(nil)),script:script,directory:location},nil
+    return &candidate{manifest:m,Settings:definition,definition:digest,fields:fields,Fingerprint:hex.EncodeToString(h.Sum(nil)),script:script,directory:location},nil
 }
 
 func installed(db *sql.DB)(map[string]*installation,error){
@@ -191,7 +217,7 @@ func(l *Library) catalogPlugins(db *sql.DB,dir string)(inventory,error){
     }
     for id:=range ids{
         p,e:=readPackage(dir,id)
-        if e!=nil{out.Issues=append(out.Issues,id+" · 缺少脚本、依赖工具或清单无效")}
+        if e!=nil{out.Issues=append(out.Issues,id+" · 请检查脚本、依赖工具、清单和设置声明")}
         if p==nil&&active[id]==nil{continue}
         out.Packages=append(out.Packages,pluginView{id,p,active[id],l.running[id]!=nil})
     }
@@ -264,12 +290,19 @@ func(l *Library) changePlugin(db *sql.DB,dir,api,owner,id,op string,a pluginActi
     case "start","reload":
         if old==nil||p.Fingerprint!=old.Fingerprint||!sameMapping(a.Mapping,old.Mapping)||!slices.Equal(a.Permissions,old.Approved){return errReview}
         if l.running[id]!=nil&&op=="start"{return errInUse}
+        options,e:=p.resolve(db,a.launchOptions)
+        if e!=nil{return e}
+        if p.FileImport!=nil && p.Settings!=nil{
+            if a.Scan!=nil&&a.retryOf==""{return invalid}
+            v:=options.values
+            a.Scan=&scanInput{Path:v["path"].(string),Recursive:v["recursive"].(bool),Hash:v["hash"].(bool),Watch:v["watch"].(bool)}
+        }
         if p.FileImport!=nil{
             if a.Scan==nil||!validLocator("local",a.Scan.Path){return invalid}
         }else if a.Scan!=nil{return invalid}
         if pythonPath()==""{return errPython}
         l.stopPlugin(id)
-        if e=l.startPlugin(owner,api,p,old.Approved,old.Mapping,a.retryOf,a.Scan);e!=nil{l.record(id,"error","启动失败，请检查 Python 3 环境")}
+        if e=l.startPlugin(owner,api,p,old.Approved,old.Mapping,a.retryOf,a.Scan,a.launchOptions,options);e!=nil{l.record(id,"error","启动失败，请检查 Python 3 环境")}
         return e
     default:return invalid
     }
@@ -280,6 +313,7 @@ func(l *Library) plugins(db *sql.DB,dir,owner,path string,r *http.Request)(any,e
     parts:=strings.Split(path,"/")
     if len(parts)!=3||!packageID.MatchString(parts[1]){return nil,c.Missing}
     id,op:=parts[1],parts[2]
+    if op=="profiles"{return profiles(db,dir,id,r)}
     if op=="logs"&&r.Method=="GET"{
         return append([]logEntry{},l.logs[id]...),nil
     }

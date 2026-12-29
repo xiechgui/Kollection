@@ -13,7 +13,7 @@ from kollection import APIError, Client, log
 
 client = Client()
 base, media = client.binding("file"), client.binding("media")
-settings = kollection["scan"]
+settings = client.settings()
 
 
 def tool(exe, *args):
@@ -270,6 +270,6 @@ def run_import(extensions, inspect):
                 raise
         if not settings["watch"]:
             break
-        for n in range(60):
-            client.progress(message=f"监控中 · {60-n} 秒后检查")
+        for n in range(settings["interval"], 0, -1):
+            client.progress(message=f"监控中 · {n} 秒后检查")
             time.sleep(1)

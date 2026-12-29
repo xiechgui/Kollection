@@ -1,4 +1,4 @@
-# Kollection 本机 API · 1.0.0-alpha.11
+# Kollection 本机 API · 1.0.0-alpha.12
 
 管理页「插件管理 → 访问凭证」显示当前服务地址。以下路径均相对于 /api/v1。[OpenAPI 3.1](openapi.json) 也可通过 GET /openapi.json 获取。
 
@@ -137,3 +137,19 @@ assert client.content(file["resource"]) == b"sample"
 - 属性定义的 readOnly 控制网页编辑，API 权限仍由凭证决定。datetime 属性使用带时区的 RFC 3339 字符串，写入时统一到 UTC。引用属性的 cover=true 允许来源对象取引用目标的缩略图。手动附件封面优先，其次为对象自身缓存，最后为一层引用，按属性创建顺序和引用顺序取第一张可用图。
 - resource.write 可 PUT /resources/{item}/preview，传 X-Revision、X-File-Name 和非空图片字节，DELETE 同一路径并传 X-Revision 可清除缓存。缓存不修改收藏版本。SDK 使用 client.preview(item_id, revision, bytes_or_none)。
 - 查询条件 {"unreferenced":true} 匹配没有其他对象引用的对象。GET /preferences/view 和 POST /preferences/view 仅限桌面库会话，view 为空串时显示全部对象，标签 ID 含后代。- 表示无标签，@free、@lost、@duplicates 为文件视图。
+
+## 插件配置（Alpha.12）
+
+插件目录可放置 settings.json，与脚本一起参与指纹校验。声明大小上限 64 KiB，最多 12 组、共 64 个字段。字段 key 在插件内唯一，以小写英文字母开头，后续可用英文字母、数字、下划线，总长不超过 48。可用 text、path（本机绝对路径）、boolean、integer、enum、password。枚举使用 options 字符串数组。密钥无默认值。
+
+```json
+{"version":1,"groups":[{"name":"任务","fields":[
+  {"key":"limit","type":"integer","label":"批量上限","min":1,"max":500,"default":50},
+  {"key":"accessKey","type":"password","label":"访问密钥"}
+]}]}
+```
+
+- GET /plugins 的 available.settings 返回声明。只有当前库会话能管理配置。GET /plugins/{id}/profiles 列出 id、name、revision、values、configured（已配置密钥名）及 outdated。声明文件字节变化时旧配置只可删除。每插件每库最多 64 份。
+- POST /plugins/{id}/profiles 新建使用 {"op":"save","fingerprint":"…","name":"常用","values":{"limit":20}}。更新另传 id 和 revision，全量替换普通字段，密钥省略保留，null 清除。删除传 op=delete、fingerprint、id、revision。保存返回 id 和 revision。过期操作返回 409。
+- POST /plugins/{id}/start 和 reload 除授权参数外可传 profile（配置 ID）、profileRevision、stepOverrides、overrides。按默认值、配置、步骤、本次参数的顺序逐层覆盖，仅后两层不接受密钥。配置内的密钥使用当前 Windows 用户的 DPAPI 保护，启动时经标准输入传入。SDK 的 client.settings() 返回快照副本。外部客户端得到空字典。声明设置的文件导入器需提供必填 path 以及带默认值的 recursive、hash、watch 布尔字段，启动时无需另传 scan。
+- 任务只记录配置引用、非密钥覆盖和扫描参数。重试检查配置版本。宿主屏蔽结构化日志和进度中的原样密钥，插件仍须避免在输出和收藏中写入敏感信息。卸载保留配置。
