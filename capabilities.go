@@ -95,6 +95,7 @@ func (l *Library) capabilities(db *sql.DB,dir,key,path string,r *http.Request,g 
             launchOptions
             Plugin string `json:"plugin"`
             Fingerprint string `json:"fingerprint"`
+            Approval string `json:"approval"`
             ID string `json:"id"`
             Value string `json:"value"`
         }
