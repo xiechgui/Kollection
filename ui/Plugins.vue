@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import {ref,onMounted,onUnmounted,computed} from 'vue'
 import PluginSettings,{type Definition} from './PluginSettings.vue'
-import {Settings2,Puzzle,KeyRound,RefreshCw,Play,Square,ScrollText,Plus,Copy,FolderOpen,ShieldCheck,TriangleAlert} from 'lucide-vue-next'
+import {Workflow,Settings2,Puzzle,KeyRound,RefreshCw,Play,Square,ScrollText,Plus,Copy,FolderOpen,ShieldCheck,TriangleAlert} from 'lucide-vue-next'
 import {useStore,kinds,modes,type Field} from './store'
 
 interface Requirement {key:string;label:string;kind:Field['kind'];mode:Field['mode'];required?:boolean;target?:string}
@@ -9,19 +9,25 @@ interface Role {key:string;label:string;fields:Requirement[]}
 type Mapping=Record<string,{tag:string;fields:Record<string,string>}>
 
 interface FileImport {hash:boolean;references:{name:string;mode:'single'|'list'|'set';cover:boolean;extras:string[]}[]}
-interface Package {settings?:Definition;fileImport?:FileImport;tools?:string[];bindings?:Role[];id:string;name:string;version:string;description:string;permissions:string[];fingerprint:string}
-interface Entry {id:string;available?:Package;installed?:Package&{approved:string[];mapping?:Mapping;needsMapping?:boolean};running:boolean}
+interface Capability {id:string;name:string;input:'none'|'text'|'url'|'item';output:string;hosts?:string[]}
+interface Provider extends Capability {plugin:string;provider:string;fingerprint:string;approval:string;busy:boolean}
+interface Package {capabilities?:Capability[];settings?:Definition;fileImport?:FileImport;tools?:string[];bindings?:Role[];id:string;name:string;version:string;description:string;permissions:string[];fingerprint:string}
+interface Entry {id:string;available?:Package;installed?:Package&{shared?:boolean;approved:string[];mapping?:Mapping;needsMapping?:boolean};running:boolean}
 interface Inventory {directory:string;python:boolean;packages:Entry[];issues:string[]}
 interface Credential {id:string;name:string;permissions:string[];created:string}
 interface Log {at:string;level:string;text:string}
 const labels:Record<string,string>={
+  'capability.read':'发现共享能力','capability.invoke':'调用共享能力',
   'resource.read':'读取资源与附件','resource.write':'添加和修改资源','resource.delete':'删除资源',
   'item.read':'读取收藏','item.create':'新增收藏','item.update':'修改收藏','item.delete':'删除收藏',
   'schema.read':'读取标签与属性','schema.write':'创建及重命名结构','schema.delete':'删除结构及数据','events.subscribe':'订阅变更'
 }
 const s=useStore()
 const locationOrigin=location.origin
-const tab=ref<'local'|'keys'>('local'),data=ref<Inventory>(),keys=ref<Credential[]>([])
+const tab=ref<'local'|'keys'|'capabilities'>('local'),data=ref<Inventory>(),keys=ref<Credential[]>([])
+const sharing=ref(false),providers=ref<Provider[]>([]),operation=ref<Provider>(),input=ref(''),keyword=ref('')
+const inputLabels={none:'无需输入',text:'文本',url:'网页地址',item:'收藏 ID'}
+const matches=computed(()=>providers.value.filter(p=>[p.name,p.id,p.provider,p.output,...(p.hosts||[])].join(' ').toLowerCase().includes(keyword.value.trim().toLowerCase())))
 const selected=ref<Entry>(),dialog=ref(''),grants=ref<string[]>([]),name=ref(''),secret=ref(''),copied=ref(false)
 const options=ref<InstanceType<typeof PluginSettings>>()
 const importing=computed(()=>selected.value?.available?.fileImport)
@@ -133,6 +139,10 @@ async function refresh(){
       const inventory=await s.request('plugins')
       if(id!==sequence)return
       data.value=inventory
+      if(tab.value==='capabilities'){
+        const rows=await s.request('capabilities')
+        if(id===sequence)providers.value=rows
+      }
       if(logID.value){
         const rows=await s.request('plugins/'+logID.value+'/logs')
         if(id===sequence)logs.value=rows.reverse()
@@ -140,10 +150,11 @@ async function refresh(){
     }
   }catch(e){if(id===sequence)s.error=(e as Error).message}
 }
-function switchTab(next:'local'|'keys'){tab.value=next;logID.value='';void refresh()}
-function close(){dialog.value='';secret.value='';copied.value=false;selected.value=undefined}
+function switchTab(next:'local'|'keys'|'capabilities'){tab.value=next;logID.value='';void refresh()}
+function close(){operation.value=undefined;input.value='';dialog.value='';secret.value='';copied.value=false;selected.value=undefined}
 function review(p?:Entry){
   selected.value=p
+  sharing.value=!!p?.installed?.shared&&!different(p)
   initMapping(p)
   if(importing.value)suggest()
   dialog.value=p?'grant':'key'
@@ -159,6 +170,7 @@ async function perform(p:Entry,action:string,rights=p.installed?.approved||[]){
   await s.request('plugins/'+p.id+'/'+action,'POST',{
     ...(['start','reload'].includes(action)&&p.available?.settings?options.value!.launchOptions():{}),
     scan:!p.available?.settings&&p.available?.fileImport&&['start','reload'].includes(action)?scan.value:undefined,
+    shared:!!p.available?.capabilities?.length&&sharing.value&&['approve','install'].includes(action),
     fingerprint:p.available?.fingerprint,previous:p.installed?.fingerprint,permissions:rights,
     mapping:action==='approve'||action==='install'?cleanMapping():p.installed?.mapping
   })
@@ -188,6 +200,21 @@ function change(p:Entry,action:string){
   }
   void act(async()=>{await perform(p,action);if(action==='uninstall')logID.value=''})
 }
+function tryCapability(p:Provider){
+  const entry=data.value?.packages.find(item=>item.id===p.plugin)
+  if(!entry?.installed||!entry.available||entry.installed.fingerprint!==p.fingerprint||different(entry)){
+    s.error='插件已变化，请重新扫描';return
+  }
+  selected.value=entry;operation.value=p;input.value='';dialog.value='invoke'
+}
+function invoke(){
+  const p=operation.value!
+  void act(async()=>{
+    const settings=selected.value?.available?.settings?options.value!.launchOptions():{}
+    await s.request('capabilities/invoke','POST',{plugin:p.plugin,id:p.id,fingerprint:p.fingerprint,approval:p.approval,value:input.value.trim(),...settings})
+    close();s.page='tasks'
+  })
+}
 function launch(){
   const p=selected.value!
   const op=dialog.value
@@ -212,11 +239,12 @@ onUnmounted(()=>{sequence++;window.clearInterval(timer);close()})
 <div class="plugins">
   <header>
     <div><h1>插件管理</h1><p>{{s.book?.Name}} · 当前库的授权与配置</p></div>
-    <button v-if="tab==='local'" @click="refresh"><RefreshCw/>重新扫描</button>
+    <button v-if="tab!=='keys'" @click="refresh"><RefreshCw/>重新扫描</button>
     <button v-else class="primary" @click="review()"><Plus/>创建凭证</button>
   </header>
   <div class="tabs">
     <button :class="{active:tab==='local'}" @click="switchTab('local')"><Puzzle/>本地插件</button>
+    <button :class="{active:tab==='capabilities'}" @click="switchTab('capabilities')"><Workflow/>能力目录</button>
     <button :class="{active:tab==='keys'}" @click="switchTab('keys')"><KeyRound/>访问凭证</button>
   </div>
   <template v-if="tab==='local'&&data">
@@ -243,6 +271,8 @@ onUnmounted(()=>{sequence++;window.clearInterval(timer);close()})
       <div v-if="p.installed?.bindings?.length" class="bound">
         <span v-for="r in p.installed.bindings" :key="r.key">{{r.label}} → {{s.path(p.installed.mapping?.[r.key]?.tag||'')||'标签已删除'}}</span>
       </div>
+      <div class="bound" v-if="p.available?.capabilities?.length"><span v-for="c in p.available.capabilities" :key="c.id">{{c.name}}</span>
+        <strong v-if="p.installed?.shared&&!different(p)">已共享</strong></div>
       <p v-if="p.installed?.needsMapping" class="warn">原映射已失效，请重新选择标签或属性后再启用。</p>
       <p v-if="different(p)" class="warn">检测到文件变更 · v{{p.available?.version}}。请复核代码并重新授权。</p>
       <p v-if="!p.available" class="warn">源文件不可用，可停用或卸载。</p>
@@ -263,6 +293,23 @@ onUnmounted(()=>{sequence++;window.clearInterval(timer);close()})
         <small>最近 100 条 · 当前库所有会话关闭后清空</small>
         <div v-for="l in logs" :class="{bad:l.level==='error'}"><time>{{format(l.at)}}</time>{{l.text}}</div>
       </div>
+    </section>
+  </template>
+  <template v-else-if="tab==='capabilities'">
+    <p>选择已安装的插件运行一次，结果会保存在当前库的任务中心。</p>
+    <label>筛选能力<input v-model="keyword" type="search" placeholder="名称、标识、插件或域名"></label>
+    <section v-if="!matches.length" class="panel">
+      <h2>{{providers.length?'没有匹配的能力':'暂无可用能力'}}</h2>
+      <p v-if="!providers.length">可先安装「收藏统计」插件。已变更或缺少映射的插件需要重新确认授权。</p>
+    </section>
+    <section class="panel package" v-for="p in matches" :key="p.plugin+'-'+p.id" :data-capability="p.id">
+      <div class="line wrap"><i><Workflow/></i>
+        <div class="grow"><b>{{p.name}}</b><small>{{p.provider}} · {{p.id}}</small></div>
+        <button class="primary" :disabled="loading||p.busy||!data?.python" @click="tryCapability(p)">{{p.busy?'占用中':'调用'}}</button>
+      </div>
+      <div class="chips"><span class="badge">{{inputLabels[p.input]}}</span> → <span class="badge">{{p.output}}</span>
+        <small v-if="p.hosts?.length">{{p.hosts.join('、')}}</small></div>
+      <p v-if="p.busy">请等待当前任务完成或停用插件，再点击重新扫描。</p>
     </section>
   </template>
   <template v-else-if="tab==='keys'">
@@ -299,6 +346,12 @@ onUnmounted(()=>{sequence++;window.clearInterval(timer);close()})
         <div class="rights">
           <label class="check" v-for="p in requested" :key="p"><input v-model="grants" type="checkbox" :value="p">{{labels[p]}}</label>
         </div>
+        <div class="mapping" v-if="selected?.available?.capabilities?.length">
+          <p>{{selected.available.capabilities.map(c=>c.name).join('、')}}</p>
+          <label class="check share"><input type="checkbox" v-model="sharing">允许其他已授权的插件和客户端调用</label>
+          <small>共享后，持有相应权限的调用方可启动此 Python 脚本。仅对可信插件开启。</small>
+        </div>
+        <p v-if="grants.includes('capability.invoke')" class="warn">此权限允许启动本库中已共享且权限匹配的插件。</p>
         <p v-if="grants.some(g=>g.endsWith('delete'))" class="warn">删除操作永久生效，删除标签还会清除关联属性值。</p>
         <template v-if="roles.length">
           <div v-if="importing" class="mapping">
@@ -335,6 +388,17 @@ onUnmounted(()=>{sequence++;window.clearInterval(timer);close()})
         <p v-if="selected?.installed">保存后会停用旧进程并撤销其凭证，请手动重新启用。</p>
         <footer><button type="button" @click="close" :disabled="loading">取消</button><button class="primary" :disabled="loading||!grants.length||!ready">{{selected?(selected.installed?'保存并停用':'确认安装'):'生成凭证'}}</button></footer>
       </form>
+      <template v-else-if="dialog==='invoke'&&operation&&selected?.available">
+        <h2>{{operation.name}}</h2>
+        <p>{{operation.provider}} · {{s.book?.Name}}</p>
+        <label v-if="operation.input!=='none'">{{inputLabels[operation.input]}}
+          <input aria-label="调用参数" v-model="input" :type="operation.input==='url'?'url':'text'" maxlength="8192">
+        </label>
+        <PluginSettings v-if="selected.available.settings" ref="options" :schema="selected.available.settings" :plugin="selected.id" :fingerprint="selected.available.fingerprint" :manage="false"/>
+        <div class="chips"><span v-for="right in selected.installed?.approved" :key="right" class="badge">{{labels[right]}}</span></div>
+        <p class="warn">将以当前 Windows 用户身份运行一次 Python 脚本。请仅调用可信插件，避免在输入中填写密钥。</p>
+        <footer><button :disabled="loading" @click="close">取消</button><button class="primary" :disabled="loading||operation.input!=='none'&&!input.trim()" @click="invoke">确认调用</button></footer>
+      </template>
       <template v-else-if="dialog==='settings'&&selected?.available?.settings">
         <h2>{{selected.available.name}} · 设置</h2>
         <p>配置只保存在「{{s.book?.Name}}」中，保存后不会启动插件。</p>
@@ -361,6 +425,7 @@ onUnmounted(()=>{sequence++;window.clearInterval(timer);close()})
 </template>
 
 <style scoped>
+.tabs{flex-wrap:wrap}.tabs button{white-space:nowrap}
 .tabs,.actions,.path{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
 .tabs{border-bottom:1px solid var(--edge);padding-bottom:12px;margin-bottom:18px}
 .tabs button{border:0;background:transparent}
@@ -380,7 +445,7 @@ code{display:block;overflow-wrap:anywhere;font-size:13px;padding:5px 0}
 .mapping{background:#f5f8f7;border:1px solid var(--edge);padding:0 14px;border-radius:12px;margin-top:14px}
 .mapping label{display:grid;grid-template-columns:minmax(120px,1fr) minmax(0,1.6fr);align-items:center}
 .mapping label>small{grid-column:1/-1}
-.mapping select{min-width:0}
+.mapping .share{display:flex;align-items:center;gap:8px}.mapping select{min-width:0}
 .bound{display:flex;flex-wrap:wrap;gap:10px;color:var(--green);font-size:13px;margin-top:12px}
 .sheet footer{position:sticky;bottom:-28px;background:white;padding-bottom:12px}
 @media(max-width:800px){.mapping label{grid-template-columns:minmax(0,1fr)}.sheet footer{bottom:-17px}}

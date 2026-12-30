@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Kollection API",
-    "version": "1.0.0-alpha.12",
+    "version": "1.0.0-alpha.13",
     "description": "桌面密钥仅用于库管理。X-Session 管理已打开的库，插件使用单库 Bearer 凭证。"
   },
   "servers": [
@@ -2764,6 +2764,206 @@
           }
         }
       }
+    },
+    "/capabilities": {
+      "get": {
+        "summary": "列出当前库可见的能力提供方",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "input",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "output",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "host",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Provider"
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "错误",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/capabilities/invoke": {
+      "post": {
+        "summary": "启动单次调用并返回任务 ID",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "错误",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Invocation"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/capabilities/result": {
+      "post": {
+        "summary": "仅供当前托管能力提交结果",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "错误",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Plugin": []
+          }
+        ]
+      }
+    },
+    "/capabilities/{id}": {
+      "get": {
+        "summary": "查询调用状态与完成结果",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "output": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "string"
+                    },
+                    "result": {
+                      "type": [
+                        "object",
+                        "null"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "错误",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -3553,7 +3753,9 @@
                 "events.subscribe",
                 "resource.read",
                 "resource.write",
-                "resource.delete"
+                "resource.delete",
+                "capability.read",
+                "capability.invoke"
               ]
             }
           }
@@ -3587,7 +3789,9 @@
                 "events.subscribe",
                 "resource.read",
                 "resource.write",
-                "resource.delete"
+                "resource.delete",
+                "capability.read",
+                "capability.invoke"
               ]
             }
           },
@@ -3640,7 +3844,9 @@
                 "events.subscribe",
                 "resource.read",
                 "resource.write",
-                "resource.delete"
+                "resource.delete",
+                "capability.read",
+                "capability.invoke"
               ]
             }
           },
@@ -3664,6 +3870,12 @@
           },
           "settings": {
             "$ref": "#/components/schemas/PluginSettings"
+          },
+          "capabilities": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Capability"
+            }
           }
         }
       },
@@ -3706,7 +3918,9 @@
                     "events.subscribe",
                     "resource.read",
                     "resource.write",
-                    "resource.delete"
+                    "resource.delete",
+                    "capability.read",
+                    "capability.invoke"
                   ]
                 }
               },
@@ -3728,7 +3942,9 @@
                     "events.subscribe",
                     "resource.read",
                     "resource.write",
-                    "resource.delete"
+                    "resource.delete",
+                    "capability.read",
+                    "capability.invoke"
                   ]
                 }
               },
@@ -3752,6 +3968,15 @@
                   "type": "string",
                   "pattern": "^[a-z0-9][a-z0-9_-]{0,47}[.]exe$"
                 }
+              },
+              "capabilities": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/Capability"
+                }
+              },
+              "shared": {
+                "type": "boolean"
               }
             }
           },
@@ -3807,7 +4032,9 @@
                 "events.subscribe",
                 "resource.read",
                 "resource.write",
-                "resource.delete"
+                "resource.delete",
+                "capability.read",
+                "capability.invoke"
               ]
             }
           },
@@ -3842,6 +4069,9 @@
                 "boolean"
               ]
             }
+          },
+          "shared": {
+            "type": "boolean"
           }
         }
       },
@@ -4072,6 +4302,18 @@
                 "boolean"
               ]
             }
+          },
+          "capability": {
+            "type": "string"
+          },
+          "output": {
+            "type": "string"
+          },
+          "caller": {
+            "type": "string"
+          },
+          "result": {
+            "type": "object"
           }
         }
       },
@@ -4288,6 +4530,120 @@
                 "integer",
                 "boolean",
                 "null"
+              ]
+            }
+          }
+        }
+      },
+      "Capability": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "input",
+          "output"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "input": {
+            "enum": [
+              "none",
+              "text",
+              "url",
+              "item"
+            ]
+          },
+          "output": {
+            "type": "string"
+          },
+          "hosts": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "Provider": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/Capability"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "plugin": {
+                "type": "string"
+              },
+              "provider": {
+                "type": "string"
+              },
+              "fingerprint": {
+                "type": "string"
+              },
+              "approval": {
+                "type": "string"
+              },
+              "busy": {
+                "type": "boolean"
+              }
+            }
+          }
+        ]
+      },
+      "Invocation": {
+        "type": "object",
+        "required": [
+          "plugin",
+          "id",
+          "fingerprint",
+          "approval"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "plugin": {
+            "type": "string"
+          },
+          "fingerprint": {
+            "type": "string"
+          },
+          "approval": {
+            "type": "string"
+          },
+          "value": {
+            "type": "string",
+            "maxLength": 8192
+          },
+          "profile": {
+            "type": "string"
+          },
+          "profileRevision": {
+            "type": "integer"
+          },
+          "stepOverrides": {
+            "type": "object",
+            "additionalProperties": {
+              "type": [
+                "string",
+                "integer",
+                "boolean"
+              ]
+            }
+          },
+          "overrides": {
+            "type": "object",
+            "additionalProperties": {
+              "type": [
+                "string",
+                "integer",
+                "boolean"
               ]
             }
           }

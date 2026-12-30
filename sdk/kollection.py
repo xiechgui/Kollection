@@ -5,10 +5,10 @@ from dataclasses import dataclass
 from datetime import date, datetime
 from typing import Tuple
 from urllib.error import HTTPError
-from urllib.parse import quote, urlsplit
+from urllib.parse import quote, urlsplit, urlencode
 from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_opener
 
-__version__ = "1.0.0-alpha.12"
+__version__ = "1.0.0-alpha.13"
 _host = {}
 
 
@@ -81,9 +81,49 @@ class Client:
         self._token = token
         self.timeout = timeout
         self._opener = build_opener(ProxyHandler({}), _LocalOnly())
+        self._invocation = deepcopy(_host.get("invocation")) if managed else None
         self._settings = deepcopy(_host.get("settings", {})) if managed else {}
         self._mapping = _host.get("mapping", {}) if managed else {}
         self.permissions = tuple(_host.get("permissions", ())) if managed else None
+
+    def capabilities(self, *, id=None, input=None, output=None, host=None):
+        """List permitted providers. A matching provider may be busy."""
+        params = {"id": id, "input": input, "output": output, "host": host}
+        query = urlencode({k: v for k, v in params.items() if v is not None})
+        return self._request("GET", "capabilities" + ("?" + query if query else ""))
+
+    def invocation(self):
+        """Current one-shot request, or None on ordinary startup."""
+        return deepcopy(self._invocation)
+
+    def respond(self, result):
+        """Submit a JSON object, published only on successful exit."""
+        if not self._invocation or not isinstance(result, dict):
+            raise ValueError("Expected an active call and a result object")
+        return self._request("POST", "capabilities/result", result)
+
+    def invoke(self, provider, value=""):
+        """Start an approved provider and return its task ID."""
+        body = {key: provider[key] for key in ("plugin", "id", "fingerprint", "approval")}
+        body["value"] = value
+        return self._request("POST", "capabilities/invoke", body)["id"]
+
+    def invocation_status(self, task_id):
+        return self._request("GET", "capabilities/" + _id(task_id))
+
+    def call(self, provider, value="", *, timeout=125):
+        """Wait for the result. A client-side timeout only stops polling."""
+        import time
+        task_id = self.invoke(provider, value)
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            row = self.invocation_status(task_id)
+            if row["status"] == "completed":
+                return row["result"]
+            if row["status"] not in ("running", "pausing", "paused", "review"):
+                raise RuntimeError("Provider " + row["status"])
+            time.sleep(0.25)
+        raise TimeoutError("Timed out waiting for " + task_id)
 
     def settings(self):
         """Copy the validated launch snapshot. External clients receive {}."""

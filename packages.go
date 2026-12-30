@@ -17,6 +17,7 @@ import (
     "time"
     "unicode/utf8"
 
+    capdef "github.com/xiechgui/Kollection/internal/capability"
     cfg "github.com/xiechgui/Kollection/internal/settings"
     c "github.com/xiechgui/Kollection/internal/catalog"
 )
@@ -45,6 +46,7 @@ type importSpec struct{
     References []referenceDefault `json:"references"`
 }
 type manifest struct{
+    Capabilities []capdef.Spec `json:"capabilities,omitempty"`
     FileImport *importSpec `json:"fileImport,omitempty"`
     Tools []string `json:"tools,omitempty"`
     Bindings []bindingSpec `json:"bindings,omitempty"`
@@ -63,7 +65,12 @@ type candidate struct{
     script []byte
     directory string
 }
+type approvedManifest struct{
+    manifest
+    Shared bool `json:"shared,omitempty"`
+}
 type installation struct{
+    Shared bool `json:"shared,omitempty"`
     Mapping mapping `json:"mapping,omitempty"`
     NeedsMapping bool `json:"needsMapping,omitempty"`
     candidate
@@ -82,6 +89,8 @@ type inventory struct{
     Directory string `json:"directory"`
 }
 type pluginAction struct{
+    Shared bool `json:"shared,omitempty"`
+    call *invocation
     launchOptions
     Scan *scanInput `json:"scan,omitempty"`
     retryOf string
@@ -131,7 +140,7 @@ func readPackage(dir,id string)(*candidate,error){
     raw,e:=read("plugin.json",16<<10)
     if e!=nil{return nil,e}
     var m manifest
-    if strictJSON(raw,&m)!=nil||m.ID!=id||!validImport(m)||len(m.Tools)>8||!validSpecs(m.Bindings)||!validScopes(m.Permissions,scopes)||
+    if strictJSON(raw,&m)!=nil||m.ID!=id||!capdef.Valid(m.Capabilities)||m.FileImport!=nil&&len(m.Capabilities)>0||!validImport(m)||len(m.Tools)>8||!validSpecs(m.Bindings)||!validScopes(m.Permissions,scopes)||
         strings.TrimSpace(m.Name)==""||len([]rune(m.Name))>64||strings.ContainsAny(m.Name+m.Version,"\x00\r\n")||
         strings.TrimSpace(m.Version)==""||len(m.Version)>40||len([]rune(m.Description))>400{return nil,invalid}
     script,e:=read("main.py",512<<10)
@@ -187,7 +196,10 @@ func installed(db *sql.DB)(map[string]*installation,error){
         var meta,grants,selected []byte
         var p installation
         if e=rows.Scan(&id,&meta,&p.Fingerprint,&grants,&selected);e!=nil{return nil,e}
-        if json.Unmarshal(meta,&p.manifest)!=nil||json.Unmarshal(grants,&p.Approved)!=nil||
+        var stored approvedManifest
+        if json.Unmarshal(meta,&stored)!=nil{return nil,invalid}
+        p.manifest,p.Shared=stored.manifest,stored.Shared
+        if !capdef.Valid(p.Capabilities)||json.Unmarshal(grants,&p.Approved)!=nil||
             json.Unmarshal(selected,&p.Mapping)!=nil||!validSpecs(p.Bindings)||p.ID!=id||!validScopes(p.Approved,p.Permissions){return nil,invalid}
         out[id]=&p
     }
@@ -282,7 +294,7 @@ func(l *Library) changePlugin(db *sql.DB,dir,api,owner,id,op string,a pluginActi
     switch op{
     case "install","approve":
         if (old==nil)!=(op=="install")||old!=nil&&a.Previous!=old.Fingerprint{return errReview}
-        if !validScopes(a.Permissions,p.Permissions){return invalid}
+        if !validScopes(a.Permissions,p.Permissions)||a.Shared&&len(p.Capabilities)==0{return invalid}
         if e=saveApproval(db,p,a);e!=nil{return e}
         l.stopPlugin(id)
         l.record(id,"info","已保存授权 · "+p.Version+" · "+strings.Join(a.Permissions,", "))
@@ -290,6 +302,19 @@ func(l *Library) changePlugin(db *sql.DB,dir,api,owner,id,op string,a pluginActi
     case "start","reload":
         if old==nil||p.Fingerprint!=old.Fingerprint||!sameMapping(a.Mapping,old.Mapping)||!slices.Equal(a.Permissions,old.Approved){return errReview}
         if l.running[id]!=nil&&op=="start"{return errInUse}
+        if a.call!=nil{
+            if a.call.Caller!=""&&!old.Shared{return forbidden}
+            match:=false
+            for _,d:=range p.Capabilities{
+                if d.ID==a.call.ID&&d.Accepts(a.call.Value){
+                    a.call.Input=d.Input
+                    a.call.output=d.Output
+                    match=true
+                    break
+                }
+            }
+            if !match{return invalid}
+        }
         options,e:=p.resolve(db,a.launchOptions)
         if e!=nil{return e}
         if p.FileImport!=nil && p.Settings!=nil{
@@ -302,7 +327,7 @@ func(l *Library) changePlugin(db *sql.DB,dir,api,owner,id,op string,a pluginActi
         }else if a.Scan!=nil{return invalid}
         if pythonPath()==""{return errPython}
         l.stopPlugin(id)
-        if e=l.startPlugin(owner,api,p,old.Approved,old.Mapping,a.retryOf,a.Scan,a.launchOptions,options);e!=nil{l.record(id,"error","启动失败，请检查 Python 3 环境")}
+        if e=l.startPlugin(owner,api,p,old.Approved,old.Mapping,a.retryOf,a.Scan,a.launchOptions,options,a.call);e!=nil{l.record(id,"error","启动失败，请检查 Python 3 环境")}
         return e
     default:return invalid
     }

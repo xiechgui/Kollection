@@ -11,7 +11,7 @@ import (
 
 // Each lease borrows its granting session's connection. Only that session can
 // keep the connection alive. Keys never enter API listings or disk storage.
-var scopes=[]string{"item.read","item.create","item.update","item.delete","schema.read","schema.write","schema.delete","events.subscribe","resource.read","resource.write","resource.delete"}
+var scopes=[]string{"item.read","item.create","item.update","item.delete","schema.read","schema.write","schema.delete","events.subscribe","resource.read","resource.write","resource.delete","capability.read","capability.invoke"}
 
 type lease struct {
     ID string `json:"id"`
@@ -49,6 +49,9 @@ func(l *Library) revoke(key string){
         delete(l.leases,key)
         l.closeStreams(key)
         if g.cancel!=nil{g.cancel()}
+        for _,child:=range l.running{
+            if child.task.Caller==g.ID{l.revoke(child.key)}
+        }
     }
 }
 func(l *Library) access(token string)(Session,*lease,bool){

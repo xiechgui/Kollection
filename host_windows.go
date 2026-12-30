@@ -18,7 +18,7 @@ import (
 //go:embed sdk/kollection.py
 var sdk string
 
-type instance struct{redact []string; key string; mapping mapping; task *task; approved bool}
+type instance struct{pending json.RawMessage; redact []string; key string; mapping mapping; task *task; approved bool}
 
 func pythonPath()string{
     if path:=os.Getenv("KOLLECTION_PYTHON");path!=""{
@@ -93,7 +93,7 @@ func(s *logSink)Write(data []byte)(int,error){
     return n,nil
 }
 
-func(l *Library) startPlugin(owner,api string,p *candidate,permissions []string,m mapping,retry string,inputData *scanInput,options launchOptions,settings resolvedSettings)error{
+func(l *Library) startPlugin(owner,api string,p *candidate,permissions []string,m mapping,retry string,inputData *scanInput,options launchOptions,settings resolvedSettings,call *invocation)error{
     if len(l.running)>=8{return errInUse}
     key,grant,e:=l.issue(owner,p.Name,permissions,true)
     if e!=nil{return e}
@@ -138,7 +138,7 @@ func(l *Library) startPlugin(owner,api string,p *candidate,permissions []string,
         return errStartup
     }
     db:=l.sessions[owner].db
-    run.task,e=l.beginTask(db,p,permissions,m,retry,inputData,options)
+    run.task,e=l.beginTask(db,p,permissions,m,retry,inputData,options,call)
     if e!=nil{
         cmd.Process.Kill()
         go cmd.Wait()
@@ -146,7 +146,19 @@ func(l *Library) startPlugin(owner,api string,p *candidate,permissions []string,
     }
     if l.running==nil{l.running=map[string]*instance{}}
     l.running[id]=run
+    var deadline *time.Timer
+    if call!=nil{
+        deadline=time.AfterFunc(2*time.Minute,func(){
+            l.Lock()
+            defer l.Unlock()
+            if l.running[id]!=run{return}
+            run.task.Status="failed"
+            run.task.Message="能力调用超时"
+            l.revoke(key)
+        })
+    }
     grant.cancel=func(){
+        if deadline!=nil{deadline.Stop()}
         delete(l.running,id)
         windows.CloseHandle(job)
         l.finishTask(db,run.task)
@@ -154,6 +166,8 @@ func(l *Library) startPlugin(owner,api string,p *candidate,permissions []string,
     started=true
     l.record(id,"info","已启动 · "+p.Version)
     config:=map[string]any{"settings":settings.values,"mapping":runtimeMapping(p.Bindings,m),"api":api,"token":key,"id":id,"permissions":permissions}
+    if call!=nil{config["invocation"]=call.Request}
+    if len(p.Tools)>0{config["tools"]=p.directory}
     if inputData!=nil{
         config["tools"]=p.directory
         config["scan"]=inputData
@@ -169,9 +183,15 @@ func(l *Library) startPlugin(owner,api string,p *candidate,permissions []string,
         if l.running[id]!=run{return}
         run.task.Status="completed"
         if err!=nil{run.task.Status="failed";run.task.Message="进程异常退出 · "+cmd.ProcessState.String()}
+        if err==nil&&call!=nil{
+            if run.pending==nil{
+                run.task.Status="failed"
+                run.task.Message="插件未提交调用结果"
+            }else{run.task.Result=run.pending}
+        }
         l.revoke(key)
-        if err!=nil{
-            l.record(id,"error","进程异常退出 · "+cmd.ProcessState.String())
+        if run.task.Status=="failed"{
+            l.record(id,"error",run.task.Message)
         }else{l.record(id,"info","运行完成，已撤销凭证")}
     }()
     return nil

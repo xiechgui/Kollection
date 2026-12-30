@@ -136,6 +136,8 @@ func(s *Shelf) v1(w http.ResponseWriter,r *http.Request){
     var result any
     var err error
     switch {
+    case path=="capabilities"||strings.HasPrefix(path,"capabilities/"):
+        result,err=l.capabilities(sess.db,filepath.Join(s.root,"plugins"),token,path,r,g)
     case path=="preferences/view":
         if g!=nil{err=forbidden;break}
         var pref struct{View string `json:"view"`}

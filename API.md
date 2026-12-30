@@ -1,4 +1,4 @@
-# Kollection 本机 API · 1.0.0-alpha.12
+# Kollection 本机 API · 1.0.0-alpha.13
 
 管理页「插件管理 → 访问凭证」显示当前服务地址。以下路径均相对于 /api/v1。[OpenAPI 3.1](openapi.json) 也可通过 GET /openapi.json 获取。
 
@@ -153,3 +153,28 @@ assert client.content(file["resource"]) == b"sample"
 - POST /plugins/{id}/profiles 新建使用 {"op":"save","fingerprint":"…","name":"常用","values":{"limit":20}}。更新另传 id 和 revision，全量替换普通字段，密钥省略保留，null 清除。删除传 op=delete、fingerprint、id、revision。保存返回 id 和 revision。过期操作返回 409。
 - POST /plugins/{id}/start 和 reload 除授权参数外可传 profile（配置 ID）、profileRevision、stepOverrides、overrides。按默认值、配置、步骤、本次参数的顺序逐层覆盖，仅后两层不接受密钥。配置内的密钥使用当前 Windows 用户的 DPAPI 保护，启动时经标准输入传入。SDK 的 client.settings() 返回快照副本。外部客户端得到空字典。声明设置的文件导入器需提供必填 path 以及带默认值的 recursive、hash、watch 布尔字段，启动时无需另传 scan。
 - 任务只记录配置引用、非密钥覆盖和扫描参数。重试检查配置版本。宿主屏蔽结构化日志和进度中的原样密钥，插件仍须避免在输出和收藏中写入敏感信息。卸载保留配置。
+
+## 单次能力调用（Alpha.13）
+
+在独立插件的 plugin.json 中可加入以下声明。一个插件最多声明 16 项，id 在包内唯一，output 为稳定的结果类型标识。文件扫描插件使用原有的审核任务流程。
+
+```json
+{"capabilities":[{"id":"catalog.search","name":"搜索收藏","input":"text","output":"items"}]}
+```
+
+- input 支持 none、text、item（收藏 ID）与 url。仅 url 可以声明 hosts 数组，匹配给定主机和子域名。宿主不主动访问网址。输入为字符串，至多 8192 字节。
+- GET /capabilities 可按 id、input、output、host 筛选。只返回当前库已安装、指纹和映射有效的提供方。busy 为 true 时不自动终止原进程。同一能力可由多个插件提供，调用方选择具体插件。
+- POST /capabilities/invoke 提交选中提供方返回的 plugin、id、fingerprint、approval，以及 value，返回任务 id。桌面会话可另传与 start 相同的配置和覆盖参数。若插件文件、映射或授权变化需重新获取提供方。
+- GET /capabilities/{id} 返回 status、output、result。只有创建调用的凭证及库会话可查。脚本使用 client.invocation() 区分请求和普通启动，使用 client.respond(dict) 向 POST /capabilities/result 提交一次 JSON 对象，序列化后不超过 32 KiB，嵌套不超过 12 层。提交后正常退出才发布结果。未提交结果、异常退出或超过 120 秒均视为失败。取消、锁库和撤销调用凭证会终止未完成调用。
+- 任务记录保留最近 100 条，含返回数据。宿主不把原输入保存到任务记录，不支持自动重放。插件不要把输入中的敏感内容复制到日志、结果或进度中。
+- 桌面安装或复核时显式传 shared=true 才允许其他客户端调用该插件。Bearer 调用方需 capability.read 发现、capability.invoke 执行和读取结果，且持有提供方已授权的所有权限。调用只用默认设置，不允许指定其他配置或覆盖。受委托的单次调用不能继续嵌套。共享允许启动本地代码，API 权限无法隔离脚本对操作系统的访问。
+
+```python
+from kollection import Client
+client = Client()
+providers = client.capabilities(id="catalog.search", input="text")
+provider = next(p for p in providers if p["plugin"] == "library-count" and not p["busy"])
+result = client.call(provider, "示例")
+```
+
+异步调用使用 client.invoke(provider, value) 和 client.invocation_status(task_id)。调用方脚本应等子任务结束再退出。完整提供方示例见 examples/library-count 和 examples/field-check。

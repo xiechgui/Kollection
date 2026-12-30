@@ -4,8 +4,16 @@ import {ListChecks,Pause,Play,Square,RotateCcw} from 'lucide-vue-next'
 import {useStore} from './store'
 const s=useStore()
 const states={review:'等待确认',running:'运行中',pausing:'等待暂停',paused:'已暂停',completed:'已完成',failed:'失败',cancelled:'已取消',interrupted:'意外中断'}
-interface Task{scan?:{path:string;watch:boolean};id:string;plugin:string;name:string;version:string;started:string;ended?:string;status:keyof typeof states;done:number;total:number;message:string;cooperative:boolean;retryOf?:string}
+interface Task{capability?:string;output?:string;result?:Record<string,unknown>;scan?:{path:string;watch:boolean};id:string;plugin:string;name:string;version:string;started:string;ended?:string;status:keyof typeof states;done:number;total:number;message:string;cooperative:boolean;retryOf?:string}
 const tasks=ref<Task[]>([]),busy=ref(false),tab=ref('全部')
+function items(t:Task):{id:string;name:string}[]{
+  const rows=t.result?.items
+  if(t.output!=='items'||!Array.isArray(rows))return []
+  return rows.filter(row=>row&&typeof row.id==='string'&&/^[a-zA-Z0-9]{1,128}$/.test(row.id)&&typeof row.name==='string').slice(0,50)
+}
+function openItem(id:string){
+  void s.run(async()=>{s.page='items';await s.show(id)})
+}
 function active(t:Task){return ['review','running','pausing','paused'].includes(t.status)}
 function failed(t:Task){return ['failed','interrupted'].includes(t.status)}
 const groups=computed(()=>[
@@ -44,6 +52,12 @@ onUnmounted(()=>{seq++;window.clearInterval(timer)})
 <article v-for="t in rows" :key="t.id" class="panel">
   <div class="title"><b>{{t.name}}</b><small>v{{t.version}} {{t.retryOf?'· 重试':''}}</small><span class="grow"></span>
     <span class="badge" :class="{failed:failed(t),quiet:!active(t)&&!failed(t)}">{{states[t.status]}}</span></div>
+  <small v-if="t.capability">{{t.capability}} · {{t.output}}</small>
+  <section class="outcome" v-if="t.result">
+    <b v-if="typeof t.result.total==='number'">共 {{t.result.total}} 条</b>
+    <button class="plain" v-for="row in items(t)" :key="row.id" @click="openItem(row.id)">{{row.name}}</button>
+    <details :open="!items(t).length&&typeof t.result.total!=='number'"><summary>查看返回数据</summary><pre>{{JSON.stringify(t.result,null,2)}}</pre></details>
+  </section>
   <small v-if="t.scan">{{t.scan.path}} {{t.scan.watch?' · 持续检查':''}}</small>
   <p v-if="t.message">{{t.message}}</p>
   <div v-if="t.total" class="meter"><progress :value="t.done" :max="t.total"></progress><small>{{t.done}} / {{t.total}}</small></div>
@@ -57,11 +71,16 @@ onUnmounted(()=>{seq++;window.clearInterval(timer)})
       <button class="danger" :disabled="busy" @click="action(t,'cancel')"><Square/>取消任务</button>
     </template>
     <button v-else-if="t.status==='completed'&&t.scan" @click="s.run(async()=>{s.term='';s.filter='';await s.refresh();s.page='items'})">查看收藏</button>
+    <button v-else-if="t.capability&&t.status!=='completed'" @click="s.page='plugins'">返回插件管理</button>
     <button v-else-if="t.status!=='completed'" :disabled="busy" @click="action(t,'retry')"><RotateCcw/>重新运行</button>
   </div>
 </article>
 </template>
 <style scoped>
+.outcome{background:#f4f8f7;padding:14px;border-radius:10px;margin-top:12px;display:grid;gap:6px;grid-template-columns:minmax(0,1fr)}
+.outcome button{justify-content:flex-start;text-align:left;white-space:normal;overflow-wrap:anywhere}
+.outcome summary{cursor:pointer;font-size:13px;color:var(--green)}
+.outcome pre{font-size:12px;white-space:pre-wrap;max-height:260px;overflow:auto}
 .filters,.controls,.title,.meter{display:flex;gap:9px;align-items:center;flex-wrap:wrap}
 .filters{gap:4px;margin-bottom:18px}.filters button{border:0;padding:7px 9px;background:none}
 .filters .active{background:var(--soft);color:var(--green)}

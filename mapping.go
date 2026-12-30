@@ -127,7 +127,7 @@ func saveApproval(db *sql.DB,p *candidate,a pluginAction)error{
     tx,e:=db.Begin()
     if e!=nil{return e}
     defer tx.Rollback()
-    meta,_:=json.Marshal(p.manifest)
+    meta,_:=json.Marshal(approvedManifest{p.manifest,a.Shared})
     rights,_:=json.Marshal(a.Permissions)
     raw,_:=json.Marshal(a.Mapping)
     if _,e=tx.Exec("INSERT OR REPLACE INTO installed_plugins VALUES(?,?,?,?)",

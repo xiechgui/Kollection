@@ -1,7 +1,7 @@
 {
   "id": "field-check",
   "name": "字段完整度",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "按映射统计各属性的填写数量。包含子标签，只读取收藏，不写入数据。",
   "permissions": [
     "item.read"
@@ -31,6 +31,14 @@
           "mode": "list"
         }
       ]
+    }
+  ],
+  "capabilities": [
+    {
+      "id": "catalog.coverage",
+      "name": "检查字段完整度",
+      "input": "none",
+      "output": "summary"
     }
   ]
 }

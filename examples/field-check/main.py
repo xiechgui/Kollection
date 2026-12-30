@@ -18,3 +18,6 @@ for item in record.items(select={"fields": ["id"], "properties": [record.field(k
 
 client.progress(total, total, "检查完成")
 log(f"共 {total} 条收藏 · " + " · ".join(f"{labels[k]}已填 {v}/{total}" for k, v in counts.items()))
+
+if client.invocation():
+    client.respond({"total": total, "filled": counts})

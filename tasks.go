@@ -22,6 +22,10 @@ type scanInput struct{
     Watch bool `json:"watch"`
 }
 type task struct{
+    Capability string `json:"capability,omitempty"`
+    Output string `json:"output,omitempty"`
+    Result json.RawMessage `json:"result,omitempty"`
+    Caller string `json:"caller,omitempty"`
     launchOptions
     Scan *scanInput `json:"scan,omitempty"`
     ID string `json:"id"`
@@ -42,8 +46,9 @@ func configID(hash string,permissions []string,m mapping)string{
     sum:=sha256.Sum256(data)
     return hex.EncodeToString(sum[:])
 }
-func(l *Library) beginTask(db *sql.DB,p *candidate,rights []string,m mapping,retry string,input *scanInput,options launchOptions)(*task,error){
+func(l *Library) beginTask(db *sql.DB,p *candidate,rights []string,m mapping,retry string,input *scanInput,options launchOptions,call *invocation)(*task,error){
     t:=&task{launchOptions:options,ID:randomKey(16),Plugin:p.ID,Name:p.Name,Version:p.Version,Started:time.Now().UTC(),Status:"running",RetryOf:retry,Scan:input}
+    if call!=nil{t.Capability,t.Output,t.Caller=call.ID,call.output,call.Caller}
     raw,_:=json.Marshal(t)
     _,e:=db.Exec("INSERT INTO tasks VALUES(?,?,?,0)",t.ID,configID(p.Fingerprint,rights,m),string(raw))
     return t,e
@@ -114,7 +119,7 @@ func(l *Library) tasks(db *sql.DB,dir,token,path string,r *http.Request,g *lease
         var t task
         if e:=db.QueryRow("SELECT snapshot,config FROM tasks WHERE id=?",id).Scan(&raw,&digest);e!=nil{return nil,c.Missing}
         if strictJSON(raw,&t)!=nil{return nil,invalid}
-        if t.Status=="completed"||l.running[t.Plugin]!=nil{return nil,errInUse}
+        if t.Capability!=""||t.Status=="completed"||l.running[t.Plugin]!=nil{return nil,errInUse}
         all,e:=installed(db)
         if e!=nil{return nil,e}
         p:=all[t.Plugin]
