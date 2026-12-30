@@ -76,10 +76,18 @@ log("delegation-ok")
     waitLog(t,s,key,"delegation-ok")
     var history []task
     saved:=call(t,s,key,"GET","tasks","",200)
-    if json.Unmarshal([]byte(saved),&history)!=nil||len(history)!=2||history[0].Status!="completed"||strings.Contains(saved,"private-search-input"){t.Fatal("task history")}
-    pluginCall(t,s,token,"GET","capabilities/"+history[0].ID,"",404)
-    call(t,s,key,"GET","capabilities/"+history[0].ID,"",200)
-    call(t,s,key,"POST","tasks/"+history[0].ID+"/retry","{}",409)
+    if json.Unmarshal([]byte(saved),&history)!=nil||len(history)!=2{t.Fatal("expected caller and provider tasks")}
+    if strings.Contains(saved,"private-search-input"){t.Fatal("stored raw input")}
+    // Running tasks sort first. The caller can still be exiting after its
+    // success log, so identify the provider by capability, not row position.
+    var completed task
+    for _,row:=range history{
+        if row.Plugin=="library-count"&&row.Capability=="catalog.search"{completed=row}
+    }
+    if completed.ID==""||completed.Status!="completed"||len(completed.Result)==0{t.Fatal("missing completed provider result",completed.Status)}
+    pluginCall(t,s,token,"GET","capabilities/"+completed.ID,"",404)
+    call(t,s,key,"GET","capabilities/"+completed.ID,"",200)
+    call(t,s,key,"POST","tasks/"+completed.ID+"/retry","{}",409)
     if e=os.WriteFile(filepath.Join(s.root,"plugins","library-count","main.py"),[]byte("print(1)"),0600);e!=nil{t.Fatal(e)}
     if list(token)!="[]"{t.Fatal("modified provider")}
     pluginCall(t,s,token,"POST","capabilities/invoke",body,409)
