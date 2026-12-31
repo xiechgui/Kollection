@@ -8,11 +8,11 @@ interface Requirement {key:string;label:string;kind:Field['kind'];mode:Field['mo
 interface Role {key:string;label:string;fields:Requirement[]}
 type Mapping=Record<string,{tag:string;fields:Record<string,string>}>
 
-interface FileImport {hash:boolean;references:{name:string;mode:'single'|'list'|'set';cover:boolean;extras:string[]}[]}
+interface FileImport {kind:'index'|'media';references:{name:string;mode:'single'|'list'|'set';cover:boolean;extras:string[]}[]}
 interface Capability {id:string;name:string;input:'none'|'text'|'url'|'item';output:string;hosts?:string[]}
 interface Provider extends Capability {plugin:string;provider:string;fingerprint:string;approval:string;busy:boolean}
 interface Package {capabilities?:Capability[];settings?:Definition;fileImport?:FileImport;tools?:string[];bindings?:Role[];id:string;name:string;version:string;description:string;permissions:string[];fingerprint:string}
-interface Entry {id:string;available?:Package;installed?:Package&{shared?:boolean;approved:string[];mapping?:Mapping;needsMapping?:boolean};running:boolean}
+interface Entry {id:string;available?:Package;installed?:Package&{autoStart?:boolean;shared?:boolean;approved:string[];mapping?:Mapping;needsMapping?:boolean};running:boolean}
 interface Inventory {directory:string;python:boolean;packages:Entry[];issues:string[]}
 interface Credential {id:string;name:string;permissions:string[];created:string}
 interface Log {at:string;level:string;text:string}
@@ -31,7 +31,7 @@ const matches=computed(()=>providers.value.filter(p=>[p.name,p.id,p.provider,p.o
 const selected=ref<Entry>(),dialog=ref(''),grants=ref<string[]>([]),name=ref(''),secret=ref(''),copied=ref(false)
 const options=ref<InstanceType<typeof PluginSettings>>()
 const importing=computed(()=>selected.value?.available?.fileImport)
-const scan=ref({path:'',recursive:true,watch:false,hash:false}),workFields=ref(true)
+const autoStart=ref(false),workFields=ref(true)
 const logID=ref(''),logs=ref<Log[]>([]),loading=ref(false)
 const requested=computed(()=>selected.value?.available?.permissions||Object.keys(labels))
 const roles=computed(()=>selected.value?.available?.bindings||[])
@@ -95,10 +95,10 @@ async function bootstrap(){
     if(pending.length)plan.push(r.label+' · '+pending.map(p=>p.label).join('、'))
     for(const field of pending){
       ops.push({op:'property.create',property:{owner:ids[r.key],name:field.label,kind:field.kind,mode:field.mode,
-        readOnly:true,options:field.key==='status'?['正常','重复','丢失','读取失败']:[]}})
+        readOnly:true,options:field.key==='status'?['正常','重复','丢失','读取失败','待处理','离线']:[]}})
     }
   }
-  if(workFields.value){
+  if(importing.value?.kind==="media"&&workFields.value){
     const work=tag('work','作品','')
     for(const field of importing.value?.references||[]){
       if(s.state.properties.some(p=>p.owner===work&&p.name===field.name))continue
@@ -154,6 +154,7 @@ function switchTab(next:'local'|'keys'|'capabilities'){tab.value=next;logID.valu
 function close(){operation.value=undefined;input.value='';dialog.value='';secret.value='';copied.value=false;selected.value=undefined}
 function review(p?:Entry){
   selected.value=p
+  autoStart.value=!!p?.installed?.autoStart&&!different(p)
   sharing.value=!!p?.installed?.shared&&!different(p)
   initMapping(p)
   if(importing.value)suggest()
@@ -169,7 +170,7 @@ async function act(fn:()=>Promise<void>){
 async function perform(p:Entry,action:string,rights=p.installed?.approved||[]){
   await s.request('plugins/'+p.id+'/'+action,'POST',{
     ...(['start','reload'].includes(action)&&p.available?.settings?options.value!.launchOptions():{}),
-    scan:!p.available?.settings&&p.available?.fileImport&&['start','reload'].includes(action)?scan.value:undefined,
+    autoStart:p.available?.fileImport?.kind==='index'&&autoStart.value&&['approve','install'].includes(action),
     shared:!!p.available?.capabilities?.length&&sharing.value&&['approve','install'].includes(action),
     fingerprint:p.available?.fingerprint,previous:p.installed?.fingerprint,permissions:rights,
     mapping:action==='approve'||action==='install'?cleanMapping():p.installed?.mapping
@@ -183,7 +184,7 @@ function save(){
       await perform(p,p.installed?'approve':'install',grants.value)
       if(importing.value){
         const m=mapping.value.file
-        s.fileTags={file:m.tag,status:m.fields.status,path:m.fields.path}
+        s.fileTags={file:m.tag,...m.fields}
       }
       close()
     }else{
@@ -195,7 +196,6 @@ function save(){
 function change(p:Entry,action:string){
   if(action==='uninstall'&&!confirm('卸载插件并撤销授权？文件、配置和已创建的收藏将保留。如需清除密钥，请先删除配置。'))return
   if(action==='start'||action==='reload'||action==='settings'){
-    scan.value={path:'',recursive:true,watch:false,hash:!!p.available?.fileImport?.hash}
     selected.value=p;dialog.value=action;return
   }
   void act(async()=>{await perform(p,action);if(action==='uninstall')logID.value=''})
@@ -356,8 +356,9 @@ onUnmounted(()=>{sequence++;window.clearInterval(timer);close()})
         <template v-if="roles.length">
           <div v-if="importing" class="mapping">
             <h3>初始化文件标签</h3>
-            <p>两个导入插件共享文件属性。新建的技术属性在网页只读，插件需要上方四项权限。可手动映射兼容字段。</p>
-            <label class="check"><input type="checkbox" v-model="workFields">同时创建作品引用属性</label>
+            <p>索引与元信息插件共用文件属性。新建的技术属性在编辑器中只读。</p>
+            <label v-if="importing.kind==='index'" class="check share"><input type="checkbox" v-model="autoStart">允许打开库时运行已勾选自动启动的配置</label>
+            <label v-else class="check share"><input type="checkbox" v-model="workFields">同时创建作品引用属性</label>
             <button type="button" :disabled="loading" @click="act(bootstrap)">创建缺少的标签并映射</button>
             <p>确认结构后自动勾选所需权限，点击确认安装才会授权。</p>
           </div>
@@ -408,16 +409,11 @@ onUnmounted(()=>{sequence++;window.clearInterval(timer);close()})
         <h2>{{dialog==='reload'?'重新加载':'启用'}} · {{selected?.installed?.name}}</h2>
         <p class="warn"><TriangleAlert/> 此插件会以当前 Windows 用户身份运行 Python 代码。API 授权只约束接口访问，脚本仍可直接访问本机文件和网络。请仅运行你信任的代码。</p>
         <PluginSettings v-if="selected?.available?.settings" ref="options" :schema="selected.available.settings" :plugin="selected.id" :fingerprint="selected.available.fingerprint" :manage="false"/>
-        <div v-else-if="importing">
-          <label>扫描位置<input v-model.trim="scan.path" placeholder="D:/收藏/图片 或单个文件的绝对路径" required></label>
-          <label class="check"><input type="checkbox" v-model="scan.recursive">包含子文件夹</label>
-          <label class="check"><input type="checkbox" v-model="scan.hash">计算完整 SHA-256，识别重复内容</label>
-          <label class="check"><input type="checkbox" v-model="scan.watch">每分钟检查一次（每批变更都需确认）</label>
-        </div>
-        <p v-if="importing">扫描后在任务中心确认写入。每个文件一个对象，原文件留在磁盘上，不保留目录结构。</p>
+        <p v-if="importing?.kind==='index'">自动入库关闭时，请前往任务中心确认。相同内容共用一个文件对象，异常可在文件中心处理。</p>
+        <p v-else-if="importing">只补充当前库内已索引文件的元信息与预览。</p>
         <p>目标库 · {{s.book?.Name}}</p>
         <div class="chips"><span class="badge" v-for="p in selected?.installed?.approved">{{labels[p]}}</span></div>
-        <footer><button @click="close" :disabled="loading">取消</button><button class="primary" @click="launch" :disabled="loading||(importing&&!selected?.available?.settings&&!scan.path)">信任并运行</button></footer>
+        <footer><button @click="close" :disabled="loading">取消</button><button class="primary" @click="launch" :disabled="loading">信任并运行</button></footer>
       </template>
     </section>
   </div>

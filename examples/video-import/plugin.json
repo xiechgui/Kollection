@@ -1,11 +1,10 @@
 {
   "id": "video-import",
-  "name": "视频文件导入",
-  "version": "1.2.0",
-  "description": "索引视频文件并生成缩略图。每个文件创建一个独立对象，原件留在磁盘，不创建目录标签。",
+  "name": "视频元信息",
+  "version": "2.0.0",
+  "description": "读取已索引的视频文件，补充技术属性和缩略图。请先用本地文件索引扫描。",
   "permissions": [
     "item.read",
-    "item.create",
     "item.update",
     "resource.write"
   ],
@@ -25,7 +24,7 @@
           "key": "path",
           "label": "文件路径",
           "kind": "text",
-          "mode": "single",
+          "mode": "list",
           "required": true
         },
         {
@@ -57,22 +56,8 @@
           "required": true
         },
         {
-          "key": "identity",
-          "label": "文件标识",
-          "kind": "text",
-          "mode": "single",
-          "required": true
-        },
-        {
-          "key": "signature",
-          "label": "扫描指纹",
-          "kind": "text",
-          "mode": "single",
-          "required": true
-        },
-        {
-          "key": "sha",
-          "label": "SHA-256",
+          "key": "fingerprint",
+          "label": "文件指纹",
           "kind": "text",
           "mode": "single",
           "required": true
@@ -81,7 +66,21 @@
           "key": "status",
           "label": "文件状态",
           "kind": "enum",
-          "mode": "single",
+          "mode": "set",
+          "required": true
+        },
+        {
+          "key": "locations",
+          "label": "路径记录",
+          "kind": "long",
+          "mode": "list",
+          "required": true
+        },
+        {
+          "key": "pending",
+          "label": "待处理记录",
+          "kind": "long",
+          "mode": "list",
           "required": true
         }
       ]
@@ -173,6 +172,13 @@
           "kind": "text",
           "mode": "set",
           "required": true
+        },
+        {
+          "key": "source",
+          "label": "元信息版本",
+          "kind": "text",
+          "mode": "single",
+          "required": true
         }
       ]
     }
@@ -182,7 +188,7 @@
     "ffprobe.exe"
   ],
   "fileImport": {
-    "hash": false,
+    "kind": "media",
     "references": [
       {
         "name": "视频文件",

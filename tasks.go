@@ -18,7 +18,6 @@ const taskDDL=`CREATE TABLE IF NOT EXISTS tasks(
 type scanInput struct{
     Path string `json:"path"`
     Recursive bool `json:"recursive"`
-    Hash bool `json:"hash"`
     Watch bool `json:"watch"`
 }
 type task struct{

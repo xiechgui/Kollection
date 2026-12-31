@@ -28,7 +28,7 @@ if(bootstrap){
 const messages:Record<string,string>={password:'密码错误或无法打开库',duplicate:'库名已存在',invalid:'请检查输入和密码长度',busy:'库不可用'}
 export const useStore=defineStore('library',()=>{
   const state=ref(blank()),book=ref<Book>(),busy=ref(false),error=ref(''),picker=ref(false)
-  const page=ref<'items'|'tags'|'plugins'|'tasks'|'workflows'>('items'),selected=ref(''),filter=ref(''),term=ref('')
+  const page=ref<'items'|'tags'|'plugins'|'tasks'|'workflows'|'files'>('items'),selected=ref(''),filter=ref(''),term=ref('')
   let token='',timer=0,epoch=0
   const tags=computed(()=>new Map(state.value.tags.map(t=>[t.id,t])))
   const preferred=ref(''),fileTags=ref<Record<string,string>>({})
@@ -38,7 +38,7 @@ export const useStore=defineStore('library',()=>{
     if(!root||!tags.value.has(root))return []
     const out=[{id:'@free',name:'未被引用的文件',condition:{tag:root,includeChildren:true,extra:{unreferenced:true} as object}}]
     if(status&&state.value.properties.some(p=>p.id===status)){
-      for(const [id,name,value] of [['@lost','丢失的文件','丢失'],['@duplicates','重复文件','重复']]){
+      for(const [id,name,value] of [['@lost','丢失的文件','丢失'],['@duplicates','重复文件','重复'],['@pending','待处理文件','待处理'],['@offline','离线文件','离线']]){
         out.push({id,name,condition:{tag:root,includeChildren:true,extra:{property:status,op:'eq',value}}})
       }
     }
@@ -199,7 +199,7 @@ export const useStore=defineStore('library',()=>{
     if(meta.tags.length&&(!fileTags.value.file||!meta.tags.some((t:Tag)=>t.id===fileTags.value.file))){
       const inv=await request('plugins')
       const mapped=inv.packages?.find((x:{installed?:{fileImport?:unknown;mapping?:unknown}})=>x.installed?.fileImport&&x.installed.mapping)?.installed?.mapping?.file
-      fileTags.value=mapped?{file:mapped.tag,status:mapped.fields.status,path:mapped.fields.path}:{}
+      fileTags.value=mapped?{file:mapped.tag,...mapped.fields}:{}
     }
     state.value={...meta,items:[]}
     stale.value=false
@@ -246,6 +246,17 @@ export const useStore=defineStore('library',()=>{
     page.value=state.value.tags.length||state.value.total?'items':'tags'
     stream=new AbortController()
     void subscribe(token,stream.signal)
+    if(fileTags.value.file){
+      try{
+        const {packages}=await request('plugins')
+        for(const p of packages){
+          const a=p.installed
+          if(a?.autoStart&&!p.running&&!a.needsMapping&&a.fingerprint===p.available?.fingerprint){
+            await request('plugins/'+p.id+'/start','POST',{plan:true,fingerprint:a.fingerprint,permissions:a.approved,mapping:a.mapping})
+          }
+        }
+      }catch{error.value='自动启动未完成，请检查索引插件授权和运行环境'}
+    }
   }
   return {views,preferred,setDefault,fileTags,state,book,busy,error,picker,page,selected,filter,term,tags,tree,detail,total,next,sort,stale,where,show,browse,save,path,ancestors,display,fields,request,attachment,refresh,run,lock,update,list,enter}
 })

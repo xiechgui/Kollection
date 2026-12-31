@@ -1,4 +1,4 @@
-# Kollection 本机 API · 1.0.0-alpha.14
+# Kollection 本机 API · 1.0.0-alpha.15
 
 管理页「插件管理 → 访问凭证」显示当前服务地址。以下路径均相对于 /api/v1。[OpenAPI 3.1](openapi.json) 也可通过 GET /openapi.json 获取。
 
@@ -130,13 +130,16 @@ assert client.content(file["resource"]) == b"sample"
 
 ## 文件导入和视图
 
-- 文件导入插件通过清单的 fileImport 字段声明扫描能力和默认引用属性。hash 为是否默认完整校验，references 数组描述要在作品上创建的引用。bindings 按顺序声明 file、media 两组。参考 [图片导入](examples/image-import/plugin.json)。身份与能力分离，包名不会自动开启扫描。
+- fileImport.kind=index 声明文件索引，只映射 file。kind=media 声明元信息提取，依次映射 file 和 media，后者必须为前者的子孙标签。多个插件共用同一套 file 属性映射。references 为可选的作品引用建议，建标签及字段须由用户确认。
 - 声明 tools 时，最多列出 8 个同目录的 EXE 文件名，每个最多 128 MiB。清单、入口脚本和所列工具的内容共同决定包指纹，工具缺失时包不可用。扫描入口通过 kollection["tools"] 取得插件目录。发布脚本已将 sdk/file_import.py 合入两个导入包的 main.py。
-- image-import、video-import 在 start、reload 时传 scan，例如 `{"path":"D:/资料","recursive":true,"hash":false,"watch":false}`。两个插件分别绑定 file 和 media，media 必须为 file 的后代。两者的 file 映射必须一致。申请 item.read、item.create、item.update 和 resource.write。结构初始化由网页用户确认后通过 /commands 发起，不给导入插件 schema.write。
+- file-index 使用 path、recursive、auto、startup、mode 和 interval 等设置。安装时可选 autoStart=true。已授权的库会话可在 start 时发送 plan=true，依次载入当前库中勾选 startup 的有效配置，每个配置保留自己的扫描范围、筛选和确认策略。普通启动使用选定配置及临时参数。
+- 文件指纹是大写十六进制字节长度。同长度时按需追加冒号及完整大写 SHA-256。路径、修改时间和文件标识仅用于复查缓存。仅相同完整指纹允许自动合并。文件对象 ID 保持稳定。locations、pending 为有序 JSON 字符串列表，包含路径状态和待处理选择，属于当前库。手动处理在后续扫描中复核。
+- image-import、video-import 按已索引路径提取元信息并更新原对象，不建新对象。refresh=true 可强制重新提取。
+- GET /preferences/disks 和 POST /preferences/disks 读取或替换当前库的卷别名。POST /files/open 接收 id 和 path，只允许打开已登记、正常的本地常见媒体或文档。两者均限桌面库会话。
 - 托管进程可以在 POST /tasks/progress 中提交 review=true，循环等待 paused=false。任务状态 review 时由库会话 POST /tasks/{id}/confirm 确认当前批次，也可以取消。重试沿用原路径与选项，再次扫描和确认。
 - 属性定义的 readOnly 控制网页编辑，API 权限仍由凭证决定。datetime 属性使用带时区的 RFC 3339 字符串，写入时统一到 UTC。引用属性的 cover=true 允许来源对象取引用目标的缩略图。手动附件封面优先，其次为对象自身缓存，最后为一层引用，按属性创建顺序和引用顺序取第一张可用图。
 - resource.write 可 PUT /resources/{item}/preview，传 X-Revision、X-File-Name 和非空图片字节，DELETE 同一路径并传 X-Revision 可清除缓存。缓存不修改收藏版本。SDK 使用 client.preview(item_id, revision, bytes_or_none)。
-- 查询条件 {"unreferenced":true} 匹配没有其他对象引用的对象。GET /preferences/view 和 POST /preferences/view 仅限桌面库会话，view 为空串时显示全部对象，标签 ID 含后代。- 表示无标签，@free、@lost、@duplicates 为文件视图。
+- 查询条件 {"unreferenced":true} 匹配没有其他对象引用的对象。GET /preferences/view 和 POST /preferences/view 仅限桌面库会话，view 为空串时显示全部对象，标签 ID 含后代。- 表示无标签，@free、@lost、@duplicates、@pending、@offline 为文件视图。
 
 ## 插件配置（Alpha.12）
 
@@ -151,7 +154,7 @@ assert client.content(file["resource"]) == b"sample"
 
 - GET /plugins 的 available.settings 返回声明。只有当前库会话能管理配置。GET /plugins/{id}/profiles 列出 id、name、revision、values、configured（已配置密钥名）及 outdated。声明文件字节变化时旧配置只可删除。每插件每库最多 64 份。
 - POST /plugins/{id}/profiles 新建使用 {"op":"save","fingerprint":"…","name":"常用","values":{"limit":20}}。更新另传 id 和 revision，全量替换普通字段，密钥省略保留，null 清除。删除传 op=delete、fingerprint、id、revision。保存返回 id 和 revision。过期操作返回 409。
-- POST /plugins/{id}/start 和 reload 除授权参数外可传 profile（配置 ID）、profileRevision、stepOverrides、overrides。按默认值、配置、步骤、本次参数的顺序逐层覆盖，仅后两层不接受密钥。配置内的密钥使用当前 Windows 用户的 DPAPI 保护，启动时经标准输入传入。SDK 的 client.settings() 返回快照副本。外部客户端得到空字典。声明设置的文件导入器需提供必填 path 以及带默认值的 recursive、hash、watch 布尔字段，启动时无需另传 scan。
+- POST /plugins/{id}/start 和 reload 除授权参数外可传 profile（配置 ID）、profileRevision、stepOverrides、overrides。按默认值、配置、步骤、本次参数的顺序逐层覆盖，仅后两层不接受密钥。配置内的密钥使用当前 Windows 用户的 DPAPI 保护，启动时经标准输入传入。SDK 的 client.settings() 返回快照副本。外部客户端得到空字典。索引插件由宿主根据设置生成任务信息，调用方无需传 scan。
 - 任务只记录配置引用、非密钥覆盖和扫描参数。重试检查配置版本。宿主屏蔽结构化日志和进度中的原样密钥，插件仍须避免在输出和收藏中写入敏感信息。卸载保留配置。
 
 ## 单次能力调用（Alpha.13）

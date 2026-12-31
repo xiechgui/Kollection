@@ -192,6 +192,8 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           $PSNativeCommandUseErrorActionPreference = $true
+          python -B -X utf8 -m unittest -v test_index
+          if ($LASTEXITCODE) { throw 'Index tests failed' }
           python package_plugins.py
           Copy-Item tools/sample.mp4 .
           npm install --no-save --ignore-scripts playwright-core@1.55.0
@@ -206,6 +208,12 @@ jobs:
         with:
           name: Kollection-${{ env.BUILD_TAG }}-win-x64
           path: dist/
+          retention-days: 14
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Kollection-plugin-file-index-${{ env.BUILD_TAG }}-win-x64
+          path: plugin-dist/file-index/
+          if-no-files-found: error
           retention-days: 14
       - uses: actions/upload-artifact@v4
         with:

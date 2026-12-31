@@ -143,6 +143,9 @@ func(s *Shelf) v1(w http.ResponseWriter,r *http.Request){
         result,err=l.workflows(sess.db,filepath.Join(s.root,"plugins"),token,path,r)
     case path=="capabilities"||strings.HasPrefix(path,"capabilities/"):
         result,err=l.capabilities(sess.db,filepath.Join(s.root,"plugins"),token,path,r,g)
+    case path=="preferences/disks"||path=="files/open":
+        if g!=nil{err=forbidden;break}
+        result,err=fileDesktop(sess.db,path,r)
     case path=="preferences/view":
         if g!=nil{err=forbidden;break}
         var pref struct{View string `json:"view"`}

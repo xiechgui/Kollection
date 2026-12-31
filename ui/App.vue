@@ -8,6 +8,8 @@ import {useStore} from './store'
 import Plugins from './Plugins.vue'
 import Library from './Library.vue'
 import TagsPage from './TagsPage.vue'
+import Files from './Files.vue'
+import {HardDrive} from 'lucide-vue-next'
 import Items from './Items.vue'
 declare const __VERSION__:string
 const version=__VERSION__
@@ -31,6 +33,7 @@ onUnmounted(()=>window.removeEventListener('pagehide',leave))
     <nav>
       <button :class="{active:s.page==='items'}" @click="s.page='items';s.filter='';s.term=''"><Bookmark/>全部收藏 <small>{{s.state.total}}</small></button>
       <button :class="{active:s.page==='tags'}" @click="s.page='tags'"><Tags/>标签管理 <small>{{s.state.tags.length}}</small></button>
+      <button v-if="s.fileTags.locations" :class="{active:s.page==='files'}" @click="s.page='files'"><HardDrive/>文件中心</button>
       <button :class="{active:s.page==='plugins'}" @click="s.page='plugins'"><Puzzle/>插件管理</button>
       <button :class="{active:s.page==='workflows'}" @click="s.page='workflows'"><Workflow/>工作流</button>
       <button :class="{active:s.page==='tasks'}" @click="s.page='tasks'"><ListChecks/>任务中心</button>
@@ -40,6 +43,7 @@ onUnmounted(()=>window.removeEventListener('pagehide',leave))
   <main>
     <button v-if="s.stale" class="accent" @click="s.run(()=>s.update({op:'read'}))"><RefreshCw/>库有新变更，点击刷新</button>
     <TagsPage v-if="s.page==='tags'"/>
+    <Files v-else-if="s.page==='files'"/>
     <Plugins v-else-if="s.page==='plugins'"/>
     <Workflows v-else-if="s.page==='workflows'"/>
     <Tasks v-else-if="s.page==='tasks'"/>
@@ -53,6 +57,7 @@ onUnmounted(()=>window.removeEventListener('pagehide',leave))
 
 <style>
 @media(max-width:800px){
+  .shell nav:has(button:nth-child(6)){display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
   .shell nav button{padding:8px 1px;gap:4px;font-size:13px;flex-direction:column}
   .shell nav small{display:none}
 }

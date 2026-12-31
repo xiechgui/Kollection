@@ -41,7 +41,7 @@ function save(){
       </label>
       <small v-if="!s.tree.length">可先保存，再到标签管理中创建标签。</small>
     </div>
-    <div v-for="p in available" :key="p.id" class="row">
+    <div v-for="p in available.filter(x=>x.id!==s.fileTags.locations&&x.id!==s.fileTags.pending)" :key="p.id" class="row">
       <div class="line"><div class="grow"><b>{{p.name}}</b><small>{{s.path(p.owner)}} · {{kinds[p.kind]}} · {{modes[p.mode]}}</small></div>
         <small v-if="p.readOnly">只读</small>
         <button type="button" v-else-if="p.mode!=='single'||!draft.values[p.id]?.length" @click="add(p)" :aria-label="'添加'+p.name"><Plus/>填写</button>

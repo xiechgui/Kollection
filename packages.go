@@ -42,7 +42,7 @@ type referenceDefault struct{
     Extras []string `json:"extras"`
 }
 type importSpec struct{
-    Hash bool `json:"hash"`
+    Kind string `json:"kind"`
     References []referenceDefault `json:"references"`
 }
 type manifest struct{
@@ -67,9 +67,11 @@ type candidate struct{
 }
 type approvedManifest struct{
     manifest
+    AutoStart bool `json:"autoStart,omitempty"`
     Shared bool `json:"shared,omitempty"`
 }
 type installation struct{
+    AutoStart bool `json:"autoStart,omitempty"`
     Shared bool `json:"shared,omitempty"`
     Mapping mapping `json:"mapping,omitempty"`
     NeedsMapping bool `json:"needsMapping,omitempty"`
@@ -89,6 +91,7 @@ type inventory struct{
     Directory string `json:"directory"`
 }
 type pluginAction struct{
+    AutoStart bool `json:"autoStart,omitempty"`
     Shared bool `json:"shared,omitempty"`
     call *invocation
     launchOptions
@@ -107,7 +110,8 @@ var errReview=errors.New("review required")
 
 func validImport(m manifest)bool{
     if m.FileImport==nil{return true}
-    if len(m.Bindings)!=2||m.Bindings[0].Key!="file"||m.Bindings[1].Key!="media"||
+    if m.FileImport.Kind=="index"{return len(m.Bindings)==1&&m.Bindings[0].Key=="file"&&len(m.FileImport.References)==0}
+    if m.FileImport.Kind!="media"||len(m.Bindings)!=2||m.Bindings[0].Key!="file"||m.Bindings[1].Key!="media"||
         len(m.FileImport.References)>16{return false}
     for _,r:=range m.FileImport.References{
         if strings.TrimSpace(r.Name)==""||len([]rune(r.Name))>128||
@@ -164,9 +168,10 @@ func readPackage(dir,id string)(*candidate,error){
     for _,f:=range fields{
         if f.Type=="path"&&f.Default!=nil&&f.Default!=""&&!validLocator("local",f.Default.(string)){return nil,invalid}
     }
-    if m.FileImport!=nil && definition!=nil{
+    if m.FileImport!=nil && m.FileImport.Kind=="index"{
+        if fields["mode"].Type!="enum"||fields["mode"].Default==nil||fields["interval"].Type!="integer"||fields["interval"].Default==nil{return nil,invalid}
         if fields["path"].Type!="path"||!fields["path"].Required{return nil,invalid}
-        for _,k:=range []string{"recursive","hash","watch"}{
+        for _,k:=range []string{"recursive","auto","startup"}{
             if fields[k].Type!="boolean"||fields[k].Default==nil{return nil,invalid}
         }
     }
@@ -198,7 +203,7 @@ func installed(db *sql.DB)(map[string]*installation,error){
         if e=rows.Scan(&id,&meta,&p.Fingerprint,&grants,&selected);e!=nil{return nil,e}
         var stored approvedManifest
         if json.Unmarshal(meta,&stored)!=nil{return nil,invalid}
-        p.manifest,p.Shared=stored.manifest,stored.Shared
+        p.manifest,p.Shared,p.AutoStart=stored.manifest,stored.Shared,stored.AutoStart
         if !capdef.Valid(p.Capabilities)||json.Unmarshal(grants,&p.Approved)!=nil||
             json.Unmarshal(selected,&p.Mapping)!=nil||!validSpecs(p.Bindings)||p.ID!=id||!validScopes(p.Approved,p.Permissions){return nil,invalid}
         out[id]=&p
@@ -280,11 +285,12 @@ func(l *Library) changePlugin(db *sql.DB,dir,api,owner,id,op string,a pluginActi
         parent:=map[string]string{}
         for _,tag:=range schema.Tags{parent[tag.ID]=tag.Parent}
         tag:=media.Tag
+        if p.FileImport.Kind=="index"{tag=file.Tag}
         for tag!=""&&tag!=file.Tag{tag=parent[tag]}
         if tag==""{return errMapping}
         for _,prop:=range schema.Properties{
             if prop.ID==file.Fields["status"]{
-                for _,v:=range []string{"正常","丢失","重复","读取失败"}{if !slices.Contains(prop.Options,v){return errMapping}}
+                for _,v:=range []string{"正常","丢失","重复","读取失败","待处理","离线"}{if !slices.Contains(prop.Options,v){return errMapping}}
             }
         }
         for _,other:=range all{
@@ -295,6 +301,7 @@ func(l *Library) changePlugin(db *sql.DB,dir,api,owner,id,op string,a pluginActi
     case "install","approve":
         if (old==nil)!=(op=="install")||old!=nil&&a.Previous!=old.Fingerprint{return errReview}
         if !validScopes(a.Permissions,p.Permissions)||a.Shared&&len(p.Capabilities)==0{return invalid}
+        if a.AutoStart&&(p.FileImport==nil||p.FileImport.Kind!="index"){return invalid}
         if e=saveApproval(db,p,a);e!=nil{return e}
         l.stopPlugin(id)
         l.record(id,"info","已保存授权 · "+p.Version+" · "+strings.Join(a.Permissions,", "))
@@ -315,16 +322,35 @@ func(l *Library) changePlugin(db *sql.DB,dir,api,owner,id,op string,a pluginActi
             }
             if !match{return invalid}
         }
-        options,e:=p.resolve(db,a.launchOptions)
-        if e!=nil{return e}
-        if p.FileImport!=nil && p.Settings!=nil{
+        var options resolvedSettings
+        if a.Plan{
+            if !old.AutoStart||p.FileImport==nil||p.FileImport.Kind!="index"||a.Profile!=""||a.Revision!=0||len(a.Step)+len(a.Overrides)>0{return forbidden}
+            profiles,err:=listProfiles(db,p)
+            if err!=nil{return err}
+            var plans []cfg.Values
+            a.Scan=&scanInput{Path:"自动启动方案"}
+            for _,q:=range profiles{
+                if q.Outdated||q.Values["startup"]!=true{continue}
+                v,err:=p.resolve(db,launchOptions{Profile:q.ID,Revision:q.Revision})
+                if err!=nil{return err}
+                plans=append(plans,v.values)
+                options.redact=append(options.redact,v.redact...)
+                if v.values["mode"]!="手动"{a.Scan.Watch=true}
+            }
+            if len(plans)==0{return nil}
+            options.values=cfg.Values{"plans":plans}
+        }else{
+            options,e=p.resolve(db,a.launchOptions)
+            if e!=nil{return e}
             if a.Scan!=nil&&a.retryOf==""{return invalid}
-            v:=options.values
-            a.Scan=&scanInput{Path:v["path"].(string),Recursive:v["recursive"].(bool),Hash:v["hash"].(bool),Watch:v["watch"].(bool)}
+            if p.FileImport!=nil{
+                a.Scan=&scanInput{Path:"库内已索引文件"}
+                if p.FileImport.Kind=="index"{
+                    v:=options.values
+                    a.Scan=&scanInput{Path:v["path"].(string),Recursive:v["recursive"].(bool),Watch:v["mode"]!="手动"}
+                }
+            }else if a.Scan!=nil{return invalid}
         }
-        if p.FileImport!=nil{
-            if a.Scan==nil||!validLocator("local",a.Scan.Path){return invalid}
-        }else if a.Scan!=nil{return invalid}
         if pythonPath()==""{return errPython}
         l.stopPlugin(id)
         if e=l.startPlugin(owner,api,p,old.Approved,old.Mapping,a.retryOf,a.Scan,a.launchOptions,options,a.call);e!=nil{l.record(id,"error","启动失败，请检查 Python 3 环境")}

@@ -22,7 +22,7 @@ def build(source, tools, destination):
             json.loads(settings.read_text(encoding="utf-8"))
             copyfile(settings, out / settings.name)
         entry = (folder / "main.py").read_bytes()
-        if config.get("fileImport"):
+        if config.get("fileImport", {}).get("kind") == "media":
             entry = Path("sdk/file_import.py").read_bytes() + b"\n" + entry
         compile(entry, str(folder / "main.py"), "exec")
         (out / "main.py").write_bytes(entry)

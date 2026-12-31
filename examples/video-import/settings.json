@@ -2,47 +2,14 @@
   "version": 1,
   "groups": [
     {
-      "name": "扫描范围",
+      "name": "处理范围",
       "fields": [
         {
-          "key": "path",
-          "label": "扫描位置",
-          "type": "path",
-          "required": true,
-          "help": "填写本机文件夹或单个文件的绝对路径。原文件会保留在磁盘上。"
-        },
-        {
-          "key": "recursive",
-          "label": "包含子文件夹",
-          "type": "boolean",
-          "default": true
-        },
-        {
-          "key": "hash",
-          "label": "计算完整 SHA-256，识别重复内容",
-          "type": "boolean",
-          "default": false
-        }
-      ]
-    },
-    {
-      "name": "定期检查",
-      "fields": [
-        {
-          "key": "watch",
-          "label": "持续检查文件变更",
+          "key": "refresh",
+          "label": "重新提取已有元信息",
           "type": "boolean",
           "default": false,
-          "help": "每批变更都需要在任务中心确认。"
-        },
-        {
-          "key": "interval",
-          "label": "检查间隔（秒）",
-          "type": "integer",
-          "min": 15,
-          "max": 86400,
-          "default": 60,
-          "help": "开启持续检查后生效，可填 15 到 86400。"
+          "help": "默认只处理新文件、内容变化或上次读取失败的文件。"
         }
       ]
     }

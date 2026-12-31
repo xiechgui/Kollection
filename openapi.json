@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Kollection API",
-    "version": "1.0.0-alpha.14",
+    "version": "1.0.0-alpha.15",
     "description": "桌面密钥仅用于库管理。X-Session 管理已打开的库，插件使用单库 Bearer 凭证。"
   },
   "servers": [
@@ -3164,6 +3164,116 @@
           }
         }
       }
+    },
+    "/preferences/disks": {
+      "get": {
+        "security": [
+          {
+            "Session": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "string",
+                    "maxLength": 256
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "security": [
+          {
+            "Session": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "string",
+                    "maxLength": 256
+                  }
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "string",
+                  "maxLength": 256
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/files/open": {
+      "post": {
+        "security": [
+          {
+            "Session": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "id",
+                  "path"
+                ],
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "path": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -4241,9 +4351,6 @@
           "mapping": {
             "$ref": "#/components/schemas/Mapping"
           },
-          "scan": {
-            "$ref": "#/components/schemas/Scan"
-          },
           "profile": {
             "type": "string"
           },
@@ -4271,6 +4378,12 @@
             }
           },
           "shared": {
+            "type": "boolean"
+          },
+          "autoStart": {
+            "type": "boolean"
+          },
+          "plan": {
             "type": "boolean"
           }
         }
@@ -4534,6 +4647,9 @@
                 }
               }
             }
+          },
+          "plan": {
+            "type": "boolean"
           }
         }
       },
@@ -4546,9 +4662,6 @@
           "path": {
             "type": "string"
           },
-          "hash": {
-            "type": "boolean"
-          },
           "watch": {
             "type": "boolean"
           },
@@ -4560,9 +4673,6 @@
       "FileImport": {
         "type": "object",
         "properties": {
-          "hash": {
-            "type": "boolean"
-          },
           "references": {
             "type": "array",
             "maxItems": 16,
@@ -4595,8 +4705,18 @@
                 "mode"
               ]
             }
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "index",
+              "media"
+            ]
           }
-        }
+        },
+        "required": [
+          "kind"
+        ]
       },
       "PluginSettings": {
         "type": "object",

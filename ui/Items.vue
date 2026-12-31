@@ -24,6 +24,17 @@ async function copyPath(path:string){
   try{await navigator.clipboard.writeText(path);copied.value=path}
   catch{s.error='请手动复制上方路径'}
 }
+function canOpen(path:string){
+  return /^[a-z]:\\/i.test(path)&&/\.(png|jpe?g|webp|gif|bmp|mp4|m4v|mkv|avi|mov|webm|wmv|flv|ts|m2ts|mpg|mpeg|mp3|flac|wav|ogg|m4a|txt|pdf)$/i.test(path)
+}
+function locationState(path:string){
+  for(const entry of item.value?.values[s.fileTags.locations]||[]){
+    try{const loc=JSON.parse(entry.text);if(loc.path===path)return loc.state}catch{}
+  }
+}
+function openFile(path:string){
+  void s.run(async()=>{await s.request('files/open','POST',{id:item.value?.id,path})})
+}
 function notes(p:Field,v:Value){return v.extras.map((x,k)=>x?p.extras[k]+' · '+x:'').filter(Boolean).join('  /  ')}
 </script>
 <template>
@@ -58,11 +69,13 @@ function notes(p:Field,v:Value){return v.extras.map((x,k)=>x?p.extras[k]+' · '+
     <img v-if="item.cover" class="detailCover" :src="'data:image/jpeg;base64,'+item.cover" alt="收藏封面">
     <div class="chips"><span v-for="t in item.tags" class="badge">{{s.path(t)}}</span></div>
     <template v-for="p in s.fields(item.tags)" :key="p.id">
-      <div v-if="item.values[p.id]?.length" class="row">
+      <div v-if="item.values[p.id]?.length&&p.id!==s.fileTags.locations&&p.id!==s.fileTags.pending" class="row">
         <small>{{s.path(p.owner)}} · {{p.name}}</small>
         <div v-for="v in item.values[p.id]">
           <button class="link" v-if="v.target" @click="show(v.target)">{{s.display(v,p)}}<ArrowUpRight/></button>
           <div class="text" v-else>{{s.display(v,p)}}</div>
+          <small v-if="p.id===s.fileTags.path">{{locationState(v.text)}} </small>
+          <button v-if="p.id===s.fileTags.path&&canOpen(v.text)&&locationState(v.text)==='正常'" class="link" @click="openFile(v.text)">打开此文件</button>
           <button class="link" v-if="p.id===s.fileTags.path" @click="copyPath(v.text)">{{copied===v.text?'已复制':'复制路径'}}</button>
           <small v-if="notes(p,v)">{{notes(p,v)}}</small>
         </div>

@@ -26,6 +26,7 @@ var errProfile=errors.New("plugin profile changed")
 var errSecret=errors.New("plugin credential unavailable")
 
 type launchOptions struct {
+    Plan bool `json:"plan,omitempty"`
     Profile string `json:"profile,omitempty"`
     Revision int `json:"profileRevision,omitempty"`
     Step cfg.Values `json:"stepOverrides,omitempty"`
