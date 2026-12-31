@@ -204,6 +204,14 @@ jobs:
           }
           Set-Location dist
           Get-FileHash *.exe | ForEach-Object { "$($_.Hash)  $(Split-Path $_.Path -Leaf)" } | Set-Content SHA256SUMS.txt
+      - name: Verify and assemble portable bundle
+        run: python -X utf8 -B package_bundle.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Kollection-${{ env.BUILD_TAG }}-win-x64-bundle
+          path: bundle-dist/
+          if-no-files-found: error
+          retention-days: 14
       - uses: actions/upload-artifact@v4
         with:
           name: Kollection-${{ env.BUILD_TAG }}-win-x64
