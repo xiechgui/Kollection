@@ -11,7 +11,7 @@ interface Field {
 export interface Definition {version:number;groups:{name:string;fields:Field[]}[]}
 type Values=Record<string,string|number|boolean|null>
 interface Profile {name:string;id:string;revision:number;values:Values;configured:string[];outdated:boolean}
-const props=defineProps<{schema:Definition;plugin:string;fingerprint:string;manage:boolean}>()
+const props=defineProps<{schema:Definition;plugin:string;fingerprint:string;manage:boolean;step?:{profile?:string;profileRevision?:number;stepOverrides?:Values}}>()
 const emit=defineEmits<{close:[]}>()
 const s=useStore(),url='plugins/'+props.plugin+'/profiles'
 const list=ref<Profile[]>([]),id=ref(''),name=ref(''),draft=ref<Values>({})
@@ -86,7 +86,14 @@ async function update(op:'save'|'delete'){
   }catch(e){error.value=(e as Error).message}finally{busy.value=false}
 }
 onMounted(async()=>{
-  try{await load()}catch(e){error.value=(e as Error).message}finally{busy.value=false}
+  try{
+    await load(props.step?.profile)
+    if(props.step){
+      if((props.step.profile||'')!==id.value||(props.step.profileRevision||0)!==(current.value?.revision||0)){
+        error.value='所选方案已变更，请重新核对本步骤的设置'
+      }else Object.assign(draft.value,props.step.stepOverrides||{})
+    }
+  }catch(e){error.value=(e as Error).message}finally{busy.value=false}
 })
 </script>
 
@@ -98,7 +105,7 @@ onMounted(async()=>{
       <option v-for="p in list" :key="p.id" :value="p.id" :disabled="!manage&&p.outdated">{{p.name}}{{p.outdated?'（声明已变更）':''}}</option>
     </select>
   </label>
-  <p v-if="!manage">以下修改仅用于本次运行。</p>
+  <p v-if="!manage">{{step?'仅覆盖此步骤的参数，不会修改原配置。':'以下修改仅用于本次运行。'}}</p>
   <p v-if="current?.outdated" role="alert">插件的设置声明已变更。请新建配置，或删除这份旧配置。</p>
   <form v-if="manage" id="profile-form" @submit.prevent="update('save')">
     <label v-if="!current?.outdated">配置名称<input aria-label="配置名称" v-model.trim="name" placeholder="例如，每周归档" maxlength="64" required></label>

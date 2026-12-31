@@ -162,6 +162,7 @@ func(l *Library) startPlugin(owner,api string,p *candidate,permissions []string,
         delete(l.running,id)
         windows.CloseHandle(job)
         l.finishTask(db,run.task)
+        if l.flow!=nil&&call!=nil{go l.flowChildDone(run.task)}
     }
     started=true
     l.record(id,"info","已启动 · "+p.Version)

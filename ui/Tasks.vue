@@ -4,7 +4,8 @@ import {ListChecks,Pause,Play,Square,RotateCcw} from 'lucide-vue-next'
 import {useStore} from './store'
 const s=useStore()
 const states={review:'等待确认',running:'运行中',pausing:'等待暂停',paused:'已暂停',completed:'已完成',failed:'失败',cancelled:'已取消',interrupted:'意外中断'}
-interface Task{capability?:string;output?:string;result?:Record<string,unknown>;scan?:{path:string;watch:boolean};id:string;plugin:string;name:string;version:string;started:string;ended?:string;status:keyof typeof states;done:number;total:number;message:string;cooperative:boolean;retryOf?:string}
+const stepNames:Record<string,string>={pending:'待执行',review:'待确认',skipped:'已跳过',running:'运行中',completed:'已完成',failed:'失败',cancelled:'已取消'}
+interface Task{workflow?:string;trace?:{name:string;status:string;task?:string}[];capability?:string;output?:string;result?:Record<string,unknown>;scan?:{path:string;watch:boolean};id:string;plugin:string;name:string;version:string;started:string;ended?:string;status:keyof typeof states;done:number;total:number;message:string;cooperative:boolean;retryOf?:string}
 const tasks=ref<Task[]>([]),busy=ref(false),tab=ref('全部')
 function items(t:Task):{id:string;name:string}[]{
   const rows=t.result?.items
@@ -49,9 +50,16 @@ onUnmounted(()=>{seq++;window.clearInterval(timer)})
 </div>
 <p v-if="tasks.some(active)">离开此页不会影响任务。锁定或关闭启动任务的会话会取消任务。</p>
 <div class="panel empty" v-if="!rows.length"><ListChecks/><h3>{{tasks.length?'没有符合条件的任务':'还没有任务'}}</h3><p v-if="!tasks.length">在插件管理中启用插件，即可在这里查看进度。</p></div>
-<article v-for="t in rows" :key="t.id" class="panel">
+<article :data-workflow="t.workflow" :id="'task-'+t.id" v-for="t in rows" :key="t.id" class="panel">
   <div class="title"><b>{{t.name}}</b><small>v{{t.version}} {{t.retryOf?'· 重试':''}}</small><span class="grow"></span>
     <span class="badge" :class="{failed:failed(t),quiet:!active(t)&&!failed(t)}">{{states[t.status]}}</span></div>
+  <ol v-if="t.workflow" class="trace">
+    <li v-for="(step,i) in t.trace" :key="i">
+      <a v-if="step.task&&rows.some(row=>row.id===step.task)" :href="'#task-'+step.task">{{i+1}} · {{step.name}}</a>
+      <span v-else>{{i+1}} · {{step.name}}</span>
+      <small>{{t.status==='interrupted'&&step.status==='running'?'已中断':stepNames[step.status]}}</small>
+    </li>
+  </ol>
   <small v-if="t.capability">{{t.capability}} · {{t.output}}</small>
   <section class="outcome" v-if="t.result">
     <b v-if="typeof t.result.total==='number'">共 {{t.result.total}} 条</b>
@@ -65,11 +73,12 @@ onUnmounted(()=>{seq++;window.clearInterval(timer)})
   <div class="controls">
     <small class="grow">{{new Date(t.started).toLocaleString('zh-CN')}}<template v-if="t.ended"> · 耗时 {{Math.max(1,Math.round((Date.parse(t.ended)-Date.parse(t.started))/1000))}} 秒</template></small>
     <template v-if="active(t)">
-      <button v-if="t.status==='review'" class="primary" :disabled="busy" @click="action(t,'confirm')">确认导入</button>
+      <button v-if="t.status==='review'" class="primary" :disabled="busy" @click="action(t,'confirm')">{{t.workflow?'确认执行':'确认导入'}}</button>
       <button v-else-if="t.status!=='running'" :disabled="busy" @click="action(t,'resume')"><Play/>继续</button>
-      <button v-else-if="t.cooperative" :disabled="busy" @click="action(t,'pause')"><Pause/>暂停</button>
+      <button v-else-if="t.cooperative" :disabled="busy" @click="action(t,'pause')"><Pause/>{{t.workflow?'本步结束后暂停':'暂停'}}</button>
       <button class="danger" :disabled="busy" @click="action(t,'cancel')"><Square/>取消任务</button>
     </template>
+    <button v-else-if="t.workflow" @click="s.page='workflows'">返回工作流</button>
     <button v-else-if="t.status==='completed'&&t.scan" @click="s.run(async()=>{s.term='';s.filter='';await s.refresh();s.page='items'})">查看收藏</button>
     <button v-else-if="t.capability&&t.status!=='completed'" @click="s.page='plugins'">返回插件管理</button>
     <button v-else-if="t.status!=='completed'" :disabled="busy" @click="action(t,'retry')"><RotateCcw/>重新运行</button>
@@ -77,6 +86,10 @@ onUnmounted(()=>{seq++;window.clearInterval(timer)})
 </article>
 </template>
 <style scoped>
+.trace{background:var(--soft);border-radius:10px;padding:12px 16px;margin:14px 0}
+.trace li{display:flex;justify-content:space-between;gap:10px;align-items:center;font-size:14px;margin:5px 0}
+.trace a{color:var(--green)}.trace small{flex:none}
+article:target{outline:2px solid var(--green);scroll-margin:20px}
 .outcome{background:#f4f8f7;padding:14px;border-radius:10px;margin-top:12px;display:grid;gap:6px;grid-template-columns:minmax(0,1fr)}
 .outcome button{justify-content:flex-start;text-align:left;white-space:normal;overflow-wrap:anywhere}
 .outcome summary{cursor:pointer;font-size:13px;color:var(--green)}

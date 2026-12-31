@@ -22,6 +22,8 @@ type scanInput struct{
     Watch bool `json:"watch"`
 }
 type task struct{
+    Workflow string `json:"workflow,omitempty"`
+    Trace []stepTrace `json:"trace,omitempty"`
     Capability string `json:"capability,omitempty"`
     Output string `json:"output,omitempty"`
     Result json.RawMessage `json:"result,omitempty"`
@@ -67,16 +69,18 @@ func(l *Library) finishTask(db *sql.DB,t *task){
 // Running state always comes from the live process. A crash leaves only its
 // initial snapshot, which must never trigger automatic execution on reopen.
 func(l *Library) taskList(db *sql.DB)([]task,error){
-    rows,e:=db.Query("SELECT snapshot FROM tasks ORDER BY rowid DESC LIMIT 108")
+    rows,e:=db.Query("SELECT snapshot FROM tasks ORDER BY rowid DESC LIMIT 109")
     if e!=nil{return nil,e}
     defer rows.Close()
     active,history:=[]task{},[]task{}
+    if l.flow!=nil{active=append(active,l.flow.snapshot())}
     for _,run:=range l.running{active=append(active,*run.task)}
     for rows.Next(){
         var raw []byte
         var t task
         if e=rows.Scan(&raw);e!=nil{return nil,e}
         if strictJSON(raw,&t)!=nil{return nil,invalid}
+        if l.flow!=nil&&l.flow.parent.ID==t.ID{continue}
         if run:=l.running[t.Plugin];run!=nil&&run.task.ID==t.ID{
             continue
         }else if len(history)<100{
@@ -113,13 +117,14 @@ func(l *Library) tasks(db *sql.DB,dir,token,path string,r *http.Request,g *lease
     parts:=strings.Split(path,"/")
     if len(parts)!=3||r.Method!="POST"{return nil,c.Missing}
     id,op:=parts[1],parts[2]
+    if l.flow!=nil&&l.flow.parent.ID==id{return l.controlFlow(token,op)}
     if op=="retry"{
         var raw []byte
         var digest string
         var t task
         if e:=db.QueryRow("SELECT snapshot,config FROM tasks WHERE id=?",id).Scan(&raw,&digest);e!=nil{return nil,c.Missing}
         if strictJSON(raw,&t)!=nil{return nil,invalid}
-        if t.Capability!=""||t.Status=="completed"||l.running[t.Plugin]!=nil{return nil,errInUse}
+        if t.Workflow!=""||t.Capability!=""||t.Status=="completed"||l.running[t.Plugin]!=nil{return nil,errInUse}
         all,e:=installed(db)
         if e!=nil{return nil,e}
         p:=all[t.Plugin]

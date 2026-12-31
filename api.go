@@ -29,6 +29,8 @@ func reply(w http.ResponseWriter,status int,data any){
 func problem(w http.ResponseWriter,e error){
     status,code,msg:=500,"internal","数据库操作失败"
     switch e{
+    case errFlow:status,code,msg=400,"workflow","请检查工作流名称、输入、条件和步骤引用"
+    case errFlowBusy:status,code,msg=409,"workflow_busy","当前库已有工作流在执行，请先完成或取消"
     case errUpload:status,code,msg=413,"upload","附件不能为空，单个文件最大 16 MiB"
     case errMapping:status,code,msg=409,"mapping","字段映射缺失或不兼容，请重新选择当前库的标签和属性"
     case errPython:status,code,msg=409,"python","找不到 Python 3，请设置 KOLLECTION_PYTHON 或安装到 PATH"
@@ -136,6 +138,9 @@ func(s *Shelf) v1(w http.ResponseWriter,r *http.Request){
     var result any
     var err error
     switch {
+    case path=="workflows"||strings.HasPrefix(path,"workflows/"):
+        if g!=nil{err=forbidden;break}
+        result,err=l.workflows(sess.db,filepath.Join(s.root,"plugins"),token,path,r)
     case path=="capabilities"||strings.HasPrefix(path,"capabilities/"):
         result,err=l.capabilities(sess.db,filepath.Join(s.root,"plugins"),token,path,r,g)
     case path=="preferences/view":

@@ -29,6 +29,7 @@ var invalid=errors.New("invalid")
 
 type Session struct{ lan bool; db *sql.DB; until time.Time }
 type Library struct{
+    flow *execution
     sync.Mutex
     book *Book
     sessions map[string]Session
@@ -56,6 +57,7 @@ func strictJSON(raw []byte,out any)error{
     return nil
 }
 func(l *Library) lock(token string){
+    if l.flow!=nil&&l.flow.owner==token{l.endFlow("cancelled","会话已关闭")}
     for key,v:=range l.leases{if v.owner==token{l.revoke(key)}}
     l.closeStreams(token)
     if s,ok:=l.sessions[token];ok{delete(l.sessions,token);s.db.Close()}

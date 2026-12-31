@@ -1,4 +1,4 @@
-# Kollection 本机 API · 1.0.0-alpha.13
+# Kollection 本机 API · 1.0.0-alpha.14
 
 管理页「插件管理 → 访问凭证」显示当前服务地址。以下路径均相对于 /api/v1。[OpenAPI 3.1](openapi.json) 也可通过 GET /openapi.json 获取。
 
@@ -178,3 +178,15 @@ result = client.call(provider, "示例")
 ```
 
 异步调用使用 client.invoke(provider, value) 和 client.invocation_status(task_id)。调用方脚本应等子任务结束再退出。完整提供方示例见 examples/library-count 和 examples/field-check。
+
+## 工作流（Alpha.14）
+
+仅当前库的桌面会话可管理工作流。插件及外部凭证不能创建、读取和执行工作流。
+
+- GET /workflows 列出当前库的定义。POST /workflows 传 name 与 steps 新建，编辑时附上 id 和 revision。名称唯一，定义不超过 128 KiB，支持 1 至 16 步。
+- 步骤使用唯一 key，引用只能指向前面的步骤。plugin、fingerprint、approval 取自 GET /capabilities，capability 取其 id。可传 profile、profileRevision、stepOverrides，密钥只能由已有配置提供。声明 confirm=true 会在执行此步前暂停并等待确认。
+- input.source 可为 none、run、fixed 或之前步骤的 key。fixed 配合 value，引用结果时使用 field 指定对象字段或数组下标，例如 items.0.name。仅字符串、布尔值及数字可作为后续输入。引用缺失会停止执行。
+- 可选的 when 使用 source、field、op、value。支持 exists、missing、eq、ne、gt、lt。不存在的值仅匹配 missing，空数组存在。条件不成立时跳过此步，不产生输出。不会执行用户脚本表达式。
+- POST /workflows/{id}/run 传 revision 和可选的 value，返回工作流父任务。每库同时执行一条。GET /tasks 返回父任务的 workflow 和 trace。trace 含步骤状态和子任务 ID，输出在子任务 result 中。运行输入不直接记录，固定值、普通步骤配置、插件输出会保存在库中。
+- 发起会话可通过 POST /tasks/{id}/pause、resume、confirm、cancel 控制父任务。暂停在当前步骤完成后生效，取消将终止当前子进程。失败立即停止。锁库会取消，意外退出后不重放。已写入的变更不会回滚。
+- POST /workflows/{id}/delete 传 revision 删除定义，保留任务历史。工作流更新只影响下一次运行。插件文件、授权、绑定或配置版本变化后需复核。

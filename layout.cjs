@@ -16,6 +16,8 @@ const build=require('./ui/build.cjs')
   await page.route('http://127.0.0.1:5280/**',async route=>{
     const req=route.request(),path=new URL(req.url()).pathname
     if(path.startsWith('/api/v1/libraries'))return route.fulfill({json:req.method()==='GET'?[b]:{Book:b,Token:'test'}})
+    if(path==='/api/v1/workflows')return route.fulfill({json:[]})
+    if(path==='/api/v1/capabilities')return route.fulfill({json:[{plugin:'library-count',id:'catalog.search',provider:'收藏统计',name:'搜索收藏',input:'text',output:'items',fingerprint:'demo',approval:'demo'}]})
     if(path==='/api/v1/tasks')return route.fulfill({json:[{id:"one",plugin:"sample",name:"字段完整度",version:"1.0",done:340,total:500,message:"正在检查字段",status:"running",cooperative:true,started:"2026-12-27T01:00:00Z"}]})
     if(path==='/api/v1/plugins')return route.fulfill({json:{python:true,issues:[],directory:'C:/Kollection/data/v1/plugins',packages:[{id:'library-count',available:{name:'收藏统计',version:'1.0',description:'只读示例',permissions:['item.read'],fingerprint:'a'.repeat(64)}},{id:'field-check',available:{...JSON.parse(fs.readFileSync('examples/field-check/plugin.json','utf8')),fingerprint:'b'.repeat(64)}}]}})
     if(path==='/api/v1/resources/covers')return route.fulfill({json:{}})
@@ -72,6 +74,13 @@ const build=require('./ui/build.cjs')
     await page.getByRole('button',{name:'任务中心'}).click()
     await page.getByRole('button',{name:'暂停'}).waitFor()
     await shot(size+'-tasks')
+    await page.locator('nav').getByRole('button',{name:'工作流',exact:true}).click()
+    await page.getByRole('button',{name:'新建工作流'}).click()
+    await page.getByLabel('工作流名称').fill('查找已有收藏')
+    await page.getByRole('button',{name:'添加步骤'}).click()
+    await page.getByRole('button',{name:'添加条件'}).click()
+    await page.getByLabel('条件字段').waitFor()
+    await shot(size+'-workflow')
   }
   assert.deepEqual(errors,[])
  } finally {await browser.close()}

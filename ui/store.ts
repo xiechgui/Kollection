@@ -28,7 +28,7 @@ if(bootstrap){
 const messages:Record<string,string>={password:'密码错误或无法打开库',duplicate:'库名已存在',invalid:'请检查输入和密码长度',busy:'库不可用'}
 export const useStore=defineStore('library',()=>{
   const state=ref(blank()),book=ref<Book>(),busy=ref(false),error=ref(''),picker=ref(false)
-  const page=ref<'items'|'tags'|'plugins'|'tasks'>('items'),selected=ref(''),filter=ref(''),term=ref('')
+  const page=ref<'items'|'tags'|'plugins'|'tasks'|'workflows'>('items'),selected=ref(''),filter=ref(''),term=ref('')
   let token='',timer=0,epoch=0
   const tags=computed(()=>new Map(state.value.tags.map(t=>[t.id,t])))
   const preferred=ref(''),fileTags=ref<Record<string,string>>({})
