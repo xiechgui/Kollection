@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Kollection API",
-    "version": "1.0.0-alpha.15",
+    "version": "1.0.0-alpha.16",
     "description": "桌面密钥仅用于库管理。X-Session 管理已打开的库，插件使用单库 Bearer 凭证。"
   },
   "servers": [

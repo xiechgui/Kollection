@@ -123,16 +123,24 @@ var toolName=regexp.MustCompile("^[a-z0-9][a-z0-9_-]{0,47}[.]exe$")
 
 func readPackage(dir,id string)(*candidate,error){
     if !packageID.MatchString(id){return nil,invalid}
+    index,e:=discoverPackages(dir)
+    if e!=nil{return nil,e}
+    return index.load(dir,id)
+}
+
+// The path comes only from directory discovery. Recheck the identity and
+// fingerprint on every load, including profile access, start and reload.
+func readPackageAt(dir,folder,id string)(*candidate,error){
+    if !packageID.MatchString(id)||!filepath.IsLocal(folder){return nil,invalid}
     root,e:=os.OpenRoot(dir)
     if e!=nil{return nil,e}
     defer root.Close()
-    st,e:=root.Lstat(id)
-    if e!=nil||!st.IsDir(){return nil,invalid}
+    if !packageDirectory(root,folder){return nil,invalid}
     open:=func(name string,n int64)(*os.File,error){
-        if !fs.ValidPath(id+"/"+name){return nil,invalid}
-        path:=filepath.Join(id,name)
+        if !fs.ValidPath(name)||filepath.Base(name)!=name{return nil,invalid}
+        path:=filepath.Join(folder,name)
         st,e:=root.Lstat(path)
-        if e!=nil||!st.Mode().IsRegular()||st.Size()>n{return nil,invalid}
+        if e!=nil||!st.Mode().IsRegular()||isReparse(st)||st.Size()>n{return nil,invalid}
         return root.Open(path)
     }
     read:=func(name string,n int64)([]byte,error){
@@ -155,7 +163,7 @@ func readPackage(dir,id string)(*candidate,error){
     h.Write(script)
     var definition *cfg.Definition
     var digest string
-    if _,e=root.Lstat(filepath.Join(id,"settings.json"));e==nil{
+    if _,e=root.Lstat(filepath.Join(folder,"settings.json"));e==nil{
         data,e:=read("settings.json",64<<10)
         if e!=nil||strictJSON(data,&definition)!=nil||definition==nil{return nil,invalid}
         sum:=sha256.Sum256(data)
@@ -185,7 +193,7 @@ func readPackage(dir,id string)(*candidate,error){
         if e!=nil{return nil,e}
         h.Write(digest.Sum(nil))
     }
-    location,e:=filepath.Abs(filepath.Join(dir,id))
+    location,e:=filepath.Abs(filepath.Join(dir,folder))
     if e!=nil{return nil,e}
     return &candidate{manifest:m,Settings:definition,definition:digest,fields:fields,Fingerprint:hex.EncodeToString(h.Sum(nil)),script:script,directory:location},nil
 }
@@ -222,22 +230,23 @@ func(l *Library) catalogPlugins(db *sql.DB,dir string)(inventory,error){
         plugin.NeedsMapping=checkMapping(schema,plugin.Bindings,plugin.Mapping)!=nil
     }
     for id:=range active{ids[id]=true}
-    files,e:=os.ReadDir(dir)
-    if e!=nil&&!os.IsNotExist(e){return out,e}
-    for _,d:=range files{
-        if !d.IsDir(){continue}
-        if !packageID.MatchString(d.Name()){
-            out.Issues=append(out.Issues,d.Name()+" · 目录名无效")
-            continue
-        }
-        ids[d.Name()]=true
-    }
+    index,e:=discoverPackages(dir)
+    if e!=nil{return out,e}
+    out.Issues=append(out.Issues,index.issues...)
+    for id:=range index.paths{ids[id]=true}
     for id:=range ids{
-        p,e:=readPackage(dir,id)
-        if e!=nil{out.Issues=append(out.Issues,id+" · 请检查脚本、依赖工具、清单和设置声明")}
+        p,e:=index.load(dir,id)
+        if e!=nil{
+            switch paths:=index.paths[id];len(paths){
+            case 0: out.Issues=append(out.Issues,id+" · 未找到已安装插件的文件")
+            case 1: out.Issues=append(out.Issues,paths[0]+" · 请检查脚本、依赖工具、清单和设置声明")
+            default: out.Issues=append(out.Issues,id+" · 多个目录使用同一插件 ID，请只保留一个后重新扫描 · "+strings.Join(paths,"、"))
+            }
+        }
         if p==nil&&active[id]==nil{continue}
         out.Packages=append(out.Packages,pluginView{id,p,active[id],l.running[id]!=nil})
     }
+    slices.Sort(out.Issues)
     slices.SortFunc(out.Packages,func(a,b pluginView)int{return strings.Compare(a.ID,b.ID)})
     return out,nil
 }

@@ -166,3 +166,65 @@ func TestPluginRecordEncryption(t *testing.T){
     p=candidateFor(t,s,key,"library-count")
     if p.Installed==nil||p.Running||len(p.Installed.Approved)!=1{t.Fatal("missing approved scopes")}
 }
+
+func TestManifestIDSurvivesArchiveFolders(t *testing.T){
+    s,key:=apiTest(t)
+    file:=pluginFixture(t,s,key)
+    if err:=os.WriteFile(file,[]byte("print(1)"),0600);err!=nil{t.Fatal(err)}
+    dir:=filepath.Dir(file)
+    root:=filepath.Dir(dir)
+    p:=candidateFor(t,s,key,"sample")
+    a:=actionFor(p,"item.read")
+    call(t,s,key,"POST","plugins/sample/install",a,200)
+    versionDir:=filepath.Join(root,"Kollection-plugin-sample-v1.0.0-alpha.15-r75.1-win-x64")
+    if err:=os.Rename(dir,versionDir);err!=nil{t.Fatal(err)}
+    for _,target:=range []string{versionDir,filepath.Join(root,"我的解压目录 (1)","sample")}{
+        if target!=versionDir{
+            if err:=os.Mkdir(filepath.Dir(target),0700);err!=nil{t.Fatal(err)}
+            if err:=os.Rename(versionDir,target);err!=nil{t.Fatal(err)}
+        }
+        v:=candidateFor(t,s,key,"sample")
+        if v.Installed==nil||v.Available==nil||v.Available.Fingerprint!=p.Available.Fingerprint||v.Running{t.Fatal("identity or approval changed")}
+        resolved,err:=readPackage(root,"sample")
+        if err!=nil||resolved.directory!=target{t.Fatal("launch directory",target,err)}
+        if err:=os.WriteFile(filepath.Join(target,"main.py"),[]byte("print(2)"),0600);err!=nil{t.Fatal(err)}
+        call(t,s,key,"POST","plugins/sample/start",a,409)
+        if err:=os.WriteFile(filepath.Join(target,"main.py"),[]byte("print(1)"),0600);err!=nil{t.Fatal(err)}
+    }
+}
+
+func TestDuplicatePluginDirectoriesRequireResolution(t *testing.T){
+    s,key:=apiTest(t)
+    file:=pluginFixture(t,s,key)
+    if err:=os.WriteFile(file,[]byte("print(1)"),0600);err!=nil{t.Fatal(err)}
+    dir:=filepath.Dir(file)
+    root:=filepath.Dir(dir)
+    p:=candidateFor(t,s,key,"sample")
+    a:=actionFor(p,"item.read")
+    call(t,s,key,"POST","plugins/sample/install",a,200)
+    if err:=os.CopyFS(filepath.Join(root,"backup"),os.DirFS(dir));err!=nil{t.Fatal(err)}
+    var v inventory
+    if err:=json.Unmarshal([]byte(call(t,s,key,"GET","plugins","",200)),&v);err!=nil{t.Fatal(err)}
+    if len(v.Issues)!=1||!strings.Contains(v.Issues[0],"backup")||len(v.Packages)!=1||
+        v.Packages[0].Available!=nil||v.Packages[0].Installed==nil{t.Fatal("ambiguous plugin",v.Issues)}
+    if _,err:=readPackage(root,"sample");err==nil{t.Fatal("duplicate bypass")}
+    call(t,s,key,"POST","plugins/sample/start",a,409)
+}
+
+func TestDiscoveryBoundaries(t *testing.T){
+    s,key:=apiTest(t)
+    root:=filepath.Join(s.root,"plugins")
+    for _,d:=range []string{"empty","bad","wrapper/child/too-deep"}{
+        dir:=filepath.Join(root,d)
+        if err:=os.MkdirAll(dir,0700);err!=nil{t.Fatal(err)}
+        if d=="empty"{continue}
+        id:="ok"
+        if d=="bad"{id="../not-local"}
+        if err:=os.WriteFile(filepath.Join(dir,"plugin.json"),[]byte(`{"id":"`+id+`"}`),0600);err!=nil{t.Fatal(err)}
+    }
+    var v inventory
+    if err:=json.Unmarshal([]byte(call(t,s,key,"GET","plugins","",200)),&v);err!=nil{t.Fatal(err)}
+    if len(v.Issues)!=3||len(v.Packages)!=0{t.Fatal(v.Issues)}
+    index,err:=discoverPackages(root)
+    if err!=nil||len(index.paths)!=0{t.Fatal("invalid ID or excessive nesting",err)}
+}

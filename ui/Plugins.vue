@@ -250,10 +250,10 @@ onUnmounted(()=>{sequence++;window.clearInterval(timer);close()})
   <template v-if="tab==='local'&&data">
     <section class="path">
       <FolderOpen/><div><b>插件目录</b><code>{{data.directory}}</code>
-        <p>将插件压缩包解压到此目录，保留插件名子文件夹，再点击「重新扫描」。</p></div>
+        <p>将每个插件解压到单独的文件夹，再点击「重新扫描」。支持带版本号的目录和一层外包装目录。</p></div>
       <span class="badge" :class="{warn:!data.python}">{{data.python?'已找到 Python':'未找到 Python'}}</span>
     </section>
-    <section class="panel package" v-if="!data.packages.length&&!data.issues.length"><h2>尚未添加插件</h2><p>插件单独下载。每个子文件夹应直接包含 plugin.json 和 main.py。</p></section>
+    <section class="panel package" v-if="!data.packages.length&&!data.issues.length"><h2>尚未添加插件</h2><p>插件按需安装。请将 plugin.json 和 main.py 放在同一文件夹内。</p></section>
     <p class="warn" v-if="!data.python&&data.packages.length">运行插件需要 Python 3。请将 python.exe 加入 PATH，或设置 KOLLECTION_PYTHON 指向解释器完整路径后重启。</p>
     <p v-for="issue in data.issues" class="warn">{{issue}}</p>
     <section v-for="p in data.packages" class="panel package" :data-plugin="p.id" :key="p.id">

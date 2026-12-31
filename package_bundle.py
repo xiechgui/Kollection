@@ -65,7 +65,7 @@ def bundle(tag, run, commit):
 本地文件索引
 1. 插件需要 Python 3，推荐 3.12 或更高版本。将 python.exe 加入 PATH 后重启程序。
 2. 在「插件管理」查看插件目录。解压 optional-plugins 中带 file-index 的压缩包到该目录。
-   保留 file-index 子目录，确保其中能直接看到 plugin.json、main.py 和 settings.json。
+   保留独立子目录，名称可以带版本号。plugin.json、main.py 和 settings.json 应在同一文件夹内。
 3. 重新扫描并安装「本地文件索引」。点击「创建缺少的标签并映射」，核对后确认。
 4. 点击设置，为每个目录保存扫描方案。先试一个小目录，启用后在「任务中心」确认。
    自动运行需要插件授权与所选配置均允许。离开或锁定启动会话时任务停止。

@@ -1,4 +1,4 @@
-# Kollection 本机 API · 1.0.0-alpha.15
+# Kollection 本机 API · 1.0.0-alpha.16
 
 管理页「插件管理 → 访问凭证」显示当前服务地址。以下路径均相对于 /api/v1。[OpenAPI 3.1](openapi.json) 也可通过 GET /openapi.json 获取。
 
@@ -48,7 +48,7 @@ with client.open(Request(root + "/items?limit=5", headers=headers), timeout=10) 
 
 ## 本地 Python 运行器
 
-查看 [plugin.json](examples/library-count/plugin.json) 和 [main.py](examples/library-count/main.py)。自建包请换一个唯一 ID，同名目录放在插件管理页显示的路径下。插件 ID 不保留，候选包完全来自插件目录。清单和代码使用 UTF-8，分别不超过 16 KiB、512 KiB。仅加载单文件入口。运行器使用 Python 隔离模式，从已审核的内存副本执行。入口可直接访问 kollection 字典的 api、id、token、permissions 字段。
+查看 [plugin.json](examples/library-count/plugin.json) 和 [main.py](examples/library-count/main.py)。插件 ID 以 plugin.json 中的 id 为准。只查找插件目录下的第一层和第二层文件夹。找到清单后停止向下查找。遇到重复 ID 时暂停加载该 ID 的所有候选包，已授权的记录保留。移动目录后须保持清单、脚本、工具和设置声明的内容不变才能复用授权。插件 ID 不保留，候选包完全来自插件目录。清单和代码使用 UTF-8，分别不超过 16 KiB、512 KiB。仅加载单文件入口。运行器使用 Python 隔离模式，从已审核的内存副本执行。入口可直接访问 kollection 字典的 api、id、token、permissions 字段。
 
 GET /plugins 重新扫描目录并返回候选包、安装记录和运行状态。POST /plugins/{id}/install 使用 fingerprint 和 permissions 子集安装。approve 还需携带已安装的 previous 指纹，批准后停用旧进程。start、reload 使用当前指纹和已批准权限。stop 传空对象，uninstall 传 previous。GET /plugins/{id}/logs 返回按时间正序排列的日志。清单或代码内容变化后，启动前需要重新批准。现有进程仅执行启动时读取的版本。
 

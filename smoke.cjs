@@ -136,10 +136,15 @@ app.stderr.pipe(process.stderr)
  for(const id of ['library-count','field-check','file-index','image-import','video-import']){
    const pack=path.join('plugin-dist',id)
    assert.deepEqual(fs.readdirSync(pack),[id])
-   fs.cpSync(path.join(pack,id),path.join(pluginRoot,id),{recursive:true})
+   const outer=path.join(pluginRoot,'Kollection-plugin-'+id+'-'+process.env.BUILD_TAG+'-win-x64')
+   const target=id==='field-check'?path.join(pluginRoot,id):id==='video-import'?path.join(outer,id):outer
+   fs.cpSync(path.join(pack,id),target,{recursive:true})
  }
  await btn('重新扫描').click()
- console.log('PASS no default plugins, install packages without restarting')
+ await page.locator('[data-plugin]').nth(4).waitFor()
+ assert.equal(await page.locator('[data-plugin]').count(),5)
+ assert.equal(await page.getByText(/目录名无效|未找到 plugin\.json|多个目录使用同一插件 ID/).count(),0)
+ console.log('PASS scan five packages in native, versioned and nested directories without restarting')
  const pluginBtn=(id,name)=>page.locator('[data-plugin="'+id+'"]').getByRole('button',{name,exact:true})
  await pluginBtn('library-count','安装').click()
  assert.equal(await label('允许其他已授权的插件和客户端调用').isChecked(),false)
