@@ -100,7 +100,7 @@ onMounted(()=>s.run(load))
 <template>
 <header class="head">
   <div><h1>文件中心</h1><p>共 {{rows.length}} 个文件对象 · {{drives.length}} 个磁盘</p></div>
-  <button @click="s.run(refresh)" :disabled="s.busy"><RefreshCw/>刷新索引</button>
+  <button @click="s.run(refresh)" :disabled="s.busy"><RefreshCw/>刷新记录</button>
 </header>
 <div class="switcher">
   <button :class="{on:tab==='queue'}" @click="switchTo('queue')"><FolderSearch/>待处理 <b>{{queue.length}}</b></button>
@@ -119,7 +119,7 @@ onMounted(()=>s.run(load))
 </template>
 <template v-else>
   <div class="tools">
-    <input v-model="term" type="search" placeholder="搜索名称或完整路径" aria-label="搜索文件路径" @input="limit=50">
+    <input v-model="term" type="search" placeholder="搜索名称或完整路径" aria-label="搜索文件路径" @input="limit=50;selected=[]">
     <button v-if="tab==='queue'&&selected.length" :disabled="s.busy" @click="decide(filtered.filter(r=>selected.includes(r.item.id)),'split')">单独处理所选新内容 · {{selected.length}}</button>
   </div>
   <p v-if="tab==='queue'">重新定位时，先扫描新位置。无法验证旧文件的候选项会显示在这里，处理选择在下次扫描时生效。</p>
@@ -132,7 +132,7 @@ onMounted(()=>s.run(load))
     </div>
     <div v-for="loc in r.locs" :key="loc.path" class="location">
       <span :class="{warn:loc.state!=='正常'}">{{loc.state}}</span>
-      <div>{{loc.path}}<small>{{aliases[loc.vol]}} · {{bytes(loc.size)}}</small></div>
+      <div>{{loc.path}}<small>{{aliases[loc.vol]?aliases[loc.vol]+' · ':''}}{{bytes(loc.size)}}</small></div>
       <button v-if="['丢失','离线'].includes(loc.state)&&!r.issues.length" class="plain danger" :disabled="s.busy" @click="detach(r,loc)">移除路径</button>
     </div>
     <div v-for="x in r.issues" :key="x.path" class="issue">

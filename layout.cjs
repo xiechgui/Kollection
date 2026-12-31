@@ -12,6 +12,7 @@ const build=require('./ui/build.cjs')
   const errors=[]
   page.on('pageerror',e=>{errors.push(e);console.error(e)})
   const b={ID:'public',Name:'普通库'}
+  let files=false
   const state={revision:0,tags:[],properties:[],items:[]}
   await page.route('http://127.0.0.1:5280/**',async route=>{
     const req=route.request(),path=new URL(req.url()).pathname
@@ -19,6 +20,10 @@ const build=require('./ui/build.cjs')
     if(path==='/api/v1/workflows')return route.fulfill({json:[]})
     if(path==='/api/v1/capabilities')return route.fulfill({json:[{plugin:'library-count',id:'catalog.search',provider:'收藏统计',name:'搜索收藏',input:'text',output:'items',fingerprint:'demo',approval:'demo'}]})
     if(path==='/api/v1/tasks')return route.fulfill({json:[{id:"one",plugin:"sample",name:"字段完整度",version:"1.0",done:340,total:500,message:"正在检查字段",status:"running",cooperative:true,started:"2026-12-27T01:00:00Z"}]})
+    if(path==='/api/v1/preferences/disks')return route.fulfill({json:{demo:'资料盘'}})
+    if(files&&path==='/api/v1/plugins')return route.fulfill({json:{packages:[{installed:{
+      fileImport:{kind:'index'},mapping:{file:{tag:'files',fields:{locations:'loc',pending:'issues'}}}
+    }}]}})
     if(path==='/api/v1/plugins')return route.fulfill({json:{python:true,issues:[],directory:'C:/Kollection/data/v1/plugins',packages:[{id:'library-count',available:{name:'收藏统计',version:'1.0',description:'只读示例',permissions:['item.read'],fingerprint:'a'.repeat(64)}},{id:'field-check',available:{...JSON.parse(fs.readFileSync('examples/field-check/plugin.json','utf8')),fingerprint:'b'.repeat(64)}}]}})
     if(path==='/api/v1/resources/covers')return route.fulfill({json:{}})
     if(path==='/api/v1/items/item0')return route.fulfill({json:{...state.items[0],incoming:[],targets:{},revision:1}})
@@ -81,6 +86,22 @@ const build=require('./ui/build.cjs')
     await page.getByRole('button',{name:'添加条件'}).click()
     await page.getByLabel('条件字段').waitFor()
     await shot(size+'-workflow')
+    files=true
+    const name='冬日海岸 · 剪辑稿.mp4'
+    const loc={path:'D:\\旅行\\'+name,vol:'demo',state:'待处理',size:67108864}
+    const value=x=>({text:JSON.stringify(x)})
+    state.tags=[{id:'files',name:'文件',parent:''}]
+    state.properties=[]
+    state.items=[{id:'item1',name,tags:['files'],values:{loc:[value(loc)],issues:[value({...loc,reason:'同路径文件变化'})]},updatedAt:'2026-12-26'},
+      {id:'item2',name:'山谷.jpg',tags:['files'],values:{loc:[value({...loc,path:'D:\\相册\\'+'A'.repeat(128)+'.jpg',state:'丢失',size:217443})]},updatedAt:'2026-12-26'}]
+    await page.reload()
+    await page.getByRole('button',{name:'文件中心'}).click()
+    await page.getByRole('button',{name:'更新原对象'}).waitFor()
+    await shot(size+'-file-center')
+    await page.getByRole('button',{name:/磁盘.*1/}).click()
+    await page.getByRole('button',{name:'保存别名'}).waitFor()
+    await shot(size+'-volumes')
+    files=false
   }
   assert.deepEqual(errors,[])
  } finally {await browser.close()}

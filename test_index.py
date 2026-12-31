@@ -18,6 +18,7 @@ class Store:
         self.base = Binding(self, dict(tag="file", fields={x["key"]: dict(x, id=x["key"]) for x in fields}))
         self.rows = []
         self.rev = 1
+        self.cleared = []
 
     def binding(self, _):
         return self.base
@@ -31,7 +32,12 @@ class Store:
     def items(self, **kw):
         return self.rows
 
+    def preview(self, item_id, revision, content):
+        assert revision == self.rows[item_id]["revision"] and content is None
+        self.cleared.append(item_id)
+
     def commands(self, ops, revision):
+        changes = []
         assert self.rev == revision
         for op in ops:
             if "id" in op:
@@ -42,8 +48,9 @@ class Store:
                 self.rows.append(row)
             row.update(revision=self.rev, name=op.get("name", row.get("name")))
             row["values"].update(op["values"])
+            changes.append(dict(id=row["id"], revision=self.rev))
         self.rev += 1
-        return dict(revision=self.rev)
+        return dict(revision=self.rev, results=changes)
 
     def read(self, key, n=0):
         return self.base.read(self.rows[n], key)
@@ -114,6 +121,7 @@ class Tests(unittest.TestCase):
         entry["text"] = json.dumps(dict(json.loads(entry["text"]), choice="replace"))
         self.scan()
         self.assertEqual(self.db.read("fingerprint"), "5")
+        self.assertEqual(self.db.cleared, [0])
         self.assertFalse(self.db.read("pending"))
 
     def test_duplicate_changed(self):
@@ -146,3 +154,62 @@ class Tests(unittest.TestCase):
         self.scan(include="txt,jpg", exclude="jpg", pattern="^[a-z]", words="A,B", omit="B", folders="hidden")
         self.assertEqual(self.db.read("path"), [str(self.a)])
         self.assertEqual(len(self.db.rows), 1)
+
+    def test_separate_roots(self):
+        self.a.write_bytes(b"old")
+        self.scan(path=str(self.a))
+        self.a.unlink()
+        self.b.write_bytes(b"new")
+        self.scan(path=str(self.b))
+        self.assertIn("丢失", self.db.read("status"))
+        self.assertEqual(len(self.db.read("pending")), 1)
+        self.b.unlink()
+        self.scan(path=str(self.b))
+        self.assertFalse(self.db.read("pending"))
+
+    def test_stale_choice(self):
+        self.a.write_bytes(b"one")
+        self.scan()
+        self.a.write_bytes(b"two2")
+        self.scan()
+        entry = self.db.rows[0]["values"]["pending"][0]
+        entry["text"] = json.dumps(dict(json.loads(entry["text"]), choice="replace"))
+        self.a.write_bytes(b"three")
+        self.scan()
+        self.assertEqual(self.db.read("fingerprint"), "3")
+        self.assertNotIn("choice",json.loads(self.db.read("pending")[0]))
+
+    def test_offline_collision(self):
+        self.a.write_bytes(b"123")
+        self.scan()
+        self.a.unlink()
+        self.b.write_bytes(b"123")
+        self.scan()
+        entry = self.db.rows[0]["values"]["pending"][0]
+        entry["text"] = json.dumps(dict(json.loads(entry["text"]), choice="separate"))
+        self.scan()
+        self.assertEqual(len(self.db.rows), 2)
+        self.assertEqual(self.db.read("path"), [str(self.a)])
+        self.assertEqual(self.db.read("path", 1), [str(self.b)])
+        self.assertNotIn("待处理",self.db.read("status"))
+
+    def test_rename_and_copy(self):
+        self.a.write_bytes(b"a")
+        self.b.write_bytes(b"a")
+        self.scan()
+        self.a.rename(self.c)
+        self.b.unlink()
+        self.scan()
+        self.assertEqual(self.db.rows[0]["name"], self.c.name)
+        self.assertIn(str(self.c),self.db.read("path"))
+        self.assertIn("丢失",self.db.read("status"))
+
+    def test_missing_hash_changed(self):
+        self.a.write_bytes(b"a")
+        self.b.write_bytes(b"b")
+        self.scan()
+        first = self.db.read("fingerprint")
+        self.a.write_bytes(b"longer")
+        self.scan()
+        self.assertEqual(self.db.read("fingerprint"),first)
+        self.assertIn("待处理",self.db.read("status"))

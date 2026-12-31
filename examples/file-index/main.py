@@ -169,7 +169,9 @@ class Record:
 class Index:
     def __init__(self, client):
         self.client, self.base = client, client.binding("file")
-        self.records, self.lengths, self.paths, self.issues = [], defaultdict(list), {}, {}
+        self.records, self.lengths, self.paths, self.issues = [], defaultdict(set), {}, {}
+        self.verified, self.unverified = {}, defaultdict(set)
+        self.changed = set()
         self.guards, self.drives = {}, volumes()
         self.hashed = self.copies = self.added = 0
         self.revision = client.query(limit=1, select={"fields": ["id"]})["revision"]
@@ -187,12 +189,36 @@ class Index:
 
     def register(self, record):
         self.records.append(record)
-        self.lengths[record.size].append(record)
+        self.track(record)
+
+    def track(self, record):
+        self.lengths[record.size].add(record)
+        if ":" in record.fp:
+            self.verified[record.fp] = record
+        else:
+            self.unverified[record.size].add(record)
+
+    def untrack(self, record):
+        self.lengths[record.size].discard(record)
+        self.unverified[record.size].discard(record)
+        if self.verified.get(record.fp) is record:
+            del self.verified[record.fp]
 
     def volume(self, p):
         return self.drives.get(norm(p.anchor), norm(p.anchor))
 
     def check_locations(self, rules):
+        # Resolve stale candidates only inside a reachable, explicitly scanned scope.
+        for _, issue in list(self.issues.values()):
+            p = Path(issue["path"])
+            if not rules.contains(p) or not Path(p.anchor).is_dir():
+                continue
+            try:
+                p.lstat()
+            except (FileNotFoundError, NotADirectoryError):
+                self.dismiss(p)
+            except OSError:
+                pass
         for record, x in self.paths.values():
             p = Path(x["path"])
             # A volume GUID remains stable when Windows assigns a new drive letter.
@@ -249,14 +275,22 @@ class Index:
         for loc in record.locs:
             p = Path(loc["path"])
             if self.volume(p) != loc["vol"]:
+                loc["state"] = "离线"
                 continue
             try:
-                if signature(normal_file(p)) == loc["sig"]:
-                    record.fp = self.full(loc)
-                    loc["state"] = "正常"
-                    return True
+                if signature(normal_file(p)) != loc["sig"]:
+                    loc["state"] = "待处理"
+                    continue
+                fp = self.full(loc)
+                self.untrack(record)
+                record.fp = fp
+                self.track(record)
+                loc["state"] = "正常"
+                return True
+            except (FileNotFoundError, NotADirectoryError):
+                loc["state"] = "丢失" if Path(p.anchor).is_dir() else "离线"
             except (ValueError, OSError):
-                continue
+                loc["state"] = "读取失败"
         return False
 
     def visit(self, p, s):
@@ -283,21 +317,23 @@ class Index:
             if choice not in ("replace", "new") or (choice == "replace" and len(prev.locs) != 1):
                 self.defer(prev, loc, "同路径文件变化", fp)
                 return
-        candidates = [r for r in self.lengths[s.st_size] if r != prev or choice != "replace"]
+        candidates = self.lengths[s.st_size]
         match = unknown = None
-        if candidates:
+        if len(candidates) > int(choice == "replace" and prev in candidates):
             fp = fp or self.full(loc)
-            for other in candidates:
-                if not self.upgrade(other):
-                    if other != prev:
-                        unknown = other
-                elif other.fp == fp:
-                    match = other
-                    break
+            # Only records with missing digests require work, even in a large equal-size group.
+            for other in list(self.unverified[s.st_size]):
+                if other is not prev and not self.upgrade(other):
+                    unknown = other
+            match = self.verified.get(fp)
+            if match is prev:
+                match = None
         if not match and unknown and choice != "separate":
             if choice == "link" and owner == unknown and len(unknown.locs) == 1 and unknown.locs[0]["state"] in ("丢失", "离线"):
                 match = unknown
+                self.untrack(match)
                 match.fp = fp
+                self.track(match)
                 match.locs.clear()
             else:
                 self.defer(prev or unknown, loc, "旧文件无法校验" if not prev else "同路径文件变化", fp)
@@ -310,9 +346,10 @@ class Index:
         if prev:
             prev.locs.remove(slot)
             if choice == "replace":
-                self.lengths[prev.size].remove(prev)
+                self.untrack(prev)
+                self.changed.add(prev.row["id"])
                 prev.size, prev.fp = s.st_size, fp or f"{s.st_size:X}"
-                self.lengths[prev.size].append(prev)
+                self.track(prev)
                 match = prev
         if not match:
             match = Record(self.base, size=s.st_size)
@@ -325,6 +362,13 @@ class Index:
                              x["sig"] == loc["sig"] and x["vol"] == loc["vol"] and s.st_ino)]
         match.locs.append(loc)
         self.paths[key] = (match, loc)
+
+    def write(self, batch):
+        receipt = self.client.commands(batch, revision=self.revision)
+        self.revision = receipt["revision"]
+        for change in receipt["results"]:
+            if change["id"] in self.changed:
+                self.client.preview(change["id"], change["revision"], None)
 
     def commit(self, auto, skipped):
         ops = [op for r in self.records if (op := r.operation())]
@@ -341,12 +385,12 @@ class Index:
         for op in ops:
             length = len(json.dumps(op))
             if batch and (len(batch) >= 150 or size + length > 1400000):
-                self.revision = self.client.commands(batch, revision=self.revision)["revision"]
+                self.write(batch)
                 batch, size = [], 0
             batch.append(op)
             size += length
         if batch:
-            self.client.commands(batch, revision=self.revision)
+            self.write(batch)
         self.client.progress(len(ops), len(ops), summary)
         log(summary)
         return summary
