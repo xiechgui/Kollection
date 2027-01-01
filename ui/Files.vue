@@ -66,7 +66,7 @@ function decide(list:FileRow[],choice:string,only?:Issue){
   void s.run(async()=>{
     const operations=list.map(r=>({op:'item.update',id:r.item.id,revision:r.item.revision,
       values:{[m.pending]:r.issues.map(x=>({text:JSON.stringify(
-        only&&only!==x?x:{...x,choice:choice==='split'?(x.reason==='旧文件无法校验'?'separate':'new'):choice||undefined})}))}}))
+        (only?only!==x:!!x.choice||['等待原路径复核','盘符已被其他磁盘占用'].includes(x.reason))?x:{...x,choice:choice==='split'?(x.reason==='旧文件无法校验'?'separate':'new'):choice||undefined})}))}}))
     for(let i=0;i<operations.length;i+=100)
       await s.request('commands','POST',{atomic:true,operations:operations.slice(i,i+100)})
     await refresh()
@@ -137,8 +137,10 @@ onMounted(()=>s.run(load))
     </div>
     <div v-for="x in r.issues" :key="x.path" class="issue">
       <b>{{x.reason}}</b><p>{{x.path}}</p>
+      <small v-if="x.reason==='同路径文件变化'">若有同大小的旧文件无法校验，将保留其原记录，不自动关联。</small>
       <div v-if="x.choice" class="tools"><span>待复核 · {{labels[x.choice]}}</span><button @click="decide([r],'',x)">撤销选择</button></div>
       <div v-else-if="x.reason==='盘符已被其他磁盘占用'"><p>请重新连接原磁盘，或在其他盘符扫描。</p></div>
+      <div v-else-if="x.reason==='等待原路径复核'"><p>请先复核原文件或恢复读取权限，再重新扫描。</p></div>
       <div v-else class="tools">
         <button v-if="x.reason==='同路径文件变化'&&r.locs.length===1" @click="decide([r],'replace',x)">更新原对象</button>
         <button v-if="x.reason==='旧文件无法校验'&&r.locs.length===1&&['丢失','离线'].includes(r.locs[0].state)" @click="decide([r],'link',x)">关联到原对象</button>

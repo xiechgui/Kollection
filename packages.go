@@ -91,6 +91,7 @@ type inventory struct{
     Directory string `json:"directory"`
 }
 type pluginAction struct{
+    Repair []string `json:"repair,omitempty"`
     AutoStart bool `json:"autoStart,omitempty"`
     Shared bool `json:"shared,omitempty"`
     call *invocation
@@ -288,6 +289,8 @@ func(l *Library) changePlugin(db *sql.DB,dir,api,owner,id,op string,a pluginActi
     schema,e:=c.Definitions(db)
     if e!=nil{return e}
     if e=checkMapping(schema,p.Bindings,a.Mapping);e!=nil{return e}
+    if len(a.Repair)>0&&(op!="approve"||p.FileImport==nil){return invalid}
+    repairs:=map[string]mapping{}
     if p.FileImport!=nil{
         file,media:=a.Mapping["file"],a.Mapping["media"]
         if media.Tag==file.Tag||len(a.Permissions)!=len(p.Permissions){return invalid}
@@ -303,7 +306,20 @@ func(l *Library) changePlugin(db *sql.DB,dir,api,owner,id,op string,a pluginActi
             }
         }
         for _,other:=range all{
-            if other.ID!=id&&other.FileImport!=nil&&(!sameMapping(mapping{"file":other.Mapping["file"]},mapping{"file":file})||other.Mapping["media"].Tag==media.Tag){return errMapping}
+            if other.ID==id||other.FileImport==nil{continue}
+            if other.Mapping["media"].Tag==media.Tag{return errMapping}
+            current:=other.Mapping["file"]
+            if sameMapping(mapping{"file":current},mapping{"file":file}){continue}
+            // A deleted binding cannot veto a valid repair. Never change a
+            // healthy peer or approve code/permissions on another user's behalf.
+            if len(other.Bindings)==0||other.Bindings[0].Key!="file"||
+                checkMapping(schema,other.Bindings[:1],mapping{"file":current})==nil{return errMapping}
+            if !slices.Contains(a.Repair,other.ID){continue}
+            if old==nil||current.Tag!=file.Tag||!sameMapping(mapping{"file":old.Mapping["file"]},mapping{"file":current}){return errMapping}
+            next:=mapping{"file":file}
+            if other.FileImport.Kind=="media"{next["media"]=other.Mapping["media"]}
+            if checkMapping(schema,other.Bindings,next)!=nil{return errMapping}
+            repairs[other.ID]=next
         }
     }
     switch op{
@@ -311,7 +327,9 @@ func(l *Library) changePlugin(db *sql.DB,dir,api,owner,id,op string,a pluginActi
         if (old==nil)!=(op=="install")||old!=nil&&a.Previous!=old.Fingerprint{return errReview}
         if !validScopes(a.Permissions,p.Permissions)||a.Shared&&len(p.Capabilities)==0{return invalid}
         if a.AutoStart&&(p.FileImport==nil||p.FileImport.Kind!="index"){return invalid}
-        if e=saveApproval(db,p,a);e!=nil{return e}
+        if len(repairs)!=len(a.Repair){return errMapping}
+        if e=saveApproval(db,p,a,repairs);e!=nil{return e}
+        for peer:=range repairs{l.stopPlugin(peer)}
         l.stopPlugin(id)
         l.record(id,"info","已保存授权 · "+p.Version+" · "+strings.Join(a.Permissions,", "))
         return nil
@@ -337,16 +355,23 @@ func(l *Library) changePlugin(db *sql.DB,dir,api,owner,id,op string,a pluginActi
             profiles,err:=listProfiles(db,p)
             if err!=nil{return err}
             var plans []cfg.Values
-            a.Scan=&scanInput{Path:"自动启动方案"}
+            previous:=a.Scan
+        a.Scan=&scanInput{Path:"自动启动方案"}
             for _,q:=range profiles{
                 if q.Outdated||q.Values["startup"]!=true{continue}
                 v,err:=p.resolve(db,launchOptions{Profile:q.ID,Revision:q.Revision})
                 if err!=nil{return err}
-                plans=append(plans,v.values)
+                a.Scan.Profiles=append(a.Scan.Profiles,planVersion{ID:q.ID,Revision:q.Revision})
+            plans=append(plans,v.values)
                 options.redact=append(options.redact,v.redact...)
                 if v.values["mode"]!="手动"{a.Scan.Watch=true}
             }
-            if len(plans)==0{return nil}
+            // Opening a library with no startup jobs is a no-op. Retrying a task
+        // must never silently adopt a different set of directories or rules.
+        if a.retryOf!="" && (previous==nil||len(plans)==0||!slices.Equal(previous.Profiles,a.Scan.Profiles)){
+            return errProfile
+        }
+        if len(plans)==0{return nil}
             options.values=cfg.Values{"plans":plans}
         }else{
             options,e=p.resolve(db,a.launchOptions)

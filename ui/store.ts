@@ -196,9 +196,11 @@ export const useStore=defineStore('library',()=>{
   }
   async function refresh(){
     const meta=await request('schema')
-    if(meta.tags.length&&(!fileTags.value.file||!meta.tags.some((t:Tag)=>t.id===fileTags.value.file))){
+    if(!meta.tags.length)fileTags.value={}
+    else if(!fileTags.value.file||!meta.tags.some((t:Tag)=>t.id===fileTags.value.file)||
+      Object.entries(fileTags.value).some(([key,id])=>key!=='file'&&!meta.properties.some((p:Field)=>p.id===id))){
       const inv=await request('plugins')
-      const mapped=inv.packages?.find((x:{installed?:{fileImport?:unknown;mapping?:unknown}})=>x.installed?.fileImport&&x.installed.mapping)?.installed?.mapping?.file
+      const mapped=inv.packages?.find((x:{installed?:{fileImport?:unknown;mapping?:unknown;needsMapping?:boolean}})=>x.installed?.fileImport&&!x.installed.needsMapping&&x.installed.mapping)?.installed?.mapping?.file
       fileTags.value=mapped?{file:mapped.tag,...mapped.fields}:{}
     }
     state.value={...meta,items:[]}

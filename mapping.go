@@ -123,7 +123,7 @@ func runtimeMapping(specs []bindingSpec,m mapping)map[string]any{
     }
     return out
 }
-func saveApproval(db *sql.DB,p *candidate,a pluginAction)error{
+func saveApproval(db *sql.DB,p *candidate,a pluginAction,repairs map[string]mapping)error{
     tx,e:=db.Begin()
     if e!=nil{return e}
     defer tx.Rollback()
@@ -133,6 +133,13 @@ func saveApproval(db *sql.DB,p *candidate,a pluginAction)error{
     if _,e=tx.Exec("INSERT OR REPLACE INTO installed_plugins VALUES(?,?,?,?)",
         p.ID,string(meta),p.Fingerprint,string(rights));e!=nil{return e}
     if _,e=tx.Exec("INSERT OR REPLACE INTO plugin_mappings VALUES(?,?)",p.ID,string(raw));e!=nil{return e}
+    for id,m:=range repairs{
+        data,err:=json.Marshal(m)
+        if err!=nil{return err}
+        res,err:=tx.Exec("UPDATE plugin_mappings SET data=? WHERE plugin=?",string(data),id)
+        if err!=nil{return err}
+        if n,err:=res.RowsAffected();err!=nil||n!=1{return errMapping}
+    }
     return tx.Commit()
 }
 func(l *Library) invalidateBindings(changes []c.Change){

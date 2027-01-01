@@ -1,6 +1,7 @@
 """Run with python -B -m unittest test_index. Only temporary synthetic files."""
 import hashlib
 import json
+import os
 import sys
 import tempfile
 import unittest
@@ -78,7 +79,7 @@ class Tests(unittest.TestCase):
         for i, p in enumerate((self.a, self.b)):
             self.assertEqual(self.db.read("fingerprint", i), "1B:" + hashlib.sha256(p.read_bytes()).hexdigest().upper())
         self.c.write_bytes(self.a.read_bytes())
-        self.assertIn("完整校验 1", self.scan())
+        self.assertIn("完整校验 2", self.scan())
         rev = self.db.rev
         self.assertEqual(self.db.read("path"), [str(self.a), str(self.c)])
         self.assertIn("完整校验 0", self.scan())
@@ -213,3 +214,135 @@ class Tests(unittest.TestCase):
         self.scan()
         self.assertEqual(self.db.read("fingerprint"),first)
         self.assertIn("待处理",self.db.read("status"))
+
+    def decide(self, choice, n=0):
+        entry = self.db.rows[n]["values"]["pending"][0]
+        entry["text"] = json.dumps(dict(json.loads(entry["text"]), choice=choice))
+
+    def test_same_timestamp_overwrite(self):
+        self.a.write_bytes(b"aaa")
+        self.b.write_bytes(b"bbb")
+        self.scan()
+        old = self.a.stat()
+        self.a.write_bytes(b"xxx")
+        os.utime(self.a, ns=(old.st_atime_ns, old.st_mtime_ns))
+        self.c.write_bytes(b"aaa")
+        self.scan()
+        self.assertEqual(self.db.read("path"), [str(self.a)])
+        self.assertIn("待处理", self.db.read("status"))
+        self.scan()
+        self.assertEqual(self.db.read("path"), [str(self.a)])
+        self.decide("new")
+        self.scan()
+        self.scan()
+        self.assertEqual(self.db.read("path"), [str(self.c)])
+        self.assertEqual(self.db.read("path", 2), [str(self.a)])
+        self.assertFalse(self.db.read("pending"))
+
+    def test_missing_directory_retains_decisions(self):
+        folder = self.root / "photos"
+        folder.mkdir()
+        p = folder / "one"
+        p.write_bytes(b"x")
+        self.scan(path=str(folder))
+        p.write_bytes(b"two")
+        self.scan(path=str(folder))
+        self.decide("replace")
+        before = json.dumps(self.db.rows)
+        folder.rename(self.root / "moved")
+        with self.assertRaises(OSError):
+            self.scan(path=str(folder), auto=False)
+        self.assertEqual(before, json.dumps(self.db.rows))
+
+    def test_incomplete_walk_never_commits(self):
+        self.a.touch()
+        self.scan()
+        self.a.unlink()
+        rev = self.db.rev
+        def broken(path, onerror, **kw):
+            onerror(PermissionError("denied"))
+            return []
+        with patch.object(index.os, "walk", broken), self.assertRaises(OSError):
+            self.scan()
+        self.assertEqual(self.db.rev, rev)
+
+    def test_root_lost_during_review(self):
+        folder = self.root / "photos"
+        folder.mkdir()
+        (folder / "one").touch()
+        self.scan(path=str(folder))
+        (folder / "one").unlink()
+        def review(*args):
+            folder.rename(self.root / "gone")
+            return {"paused": False}
+        with patch.object(self.db, "_request", review, create=True), self.assertRaises(OSError):
+            self.scan(path=str(folder), auto=False)
+        self.assertEqual(self.db.read("status"), ["正常"])
+
+    def test_interrupted_transfer(self):
+        files = [self.root / f"{i:03d}" for i in range(151)]
+        for n, p in enumerate(files):
+            p.write_bytes(b"x" * (n + 1))
+        self.scan()
+        files[-1].write_bytes(files[0].read_bytes())
+        self.scan()
+        self.decide("new", 150)
+        for p in files[1:-1]:
+            p.unlink()
+        calls = []
+        write = self.db.commands
+        def cut(batch, revision):
+            calls.append([op["id"] for op in batch])
+            if len(calls) == 2:
+                raise InterruptedError()
+            return write(batch, revision)
+        with patch.object(self.db, "commands", cut), self.assertRaises(InterruptedError):
+            self.scan()
+        self.assertTrue({0, 150}.issubset(calls[0]))
+        self.scan()
+        rev = self.db.rev
+        self.scan()
+        self.assertEqual(self.db.rev, rev)
+        paths = [p for n in range(151) for p in self.db.read("path", n)]
+        self.assertEqual(paths.count(str(files[-1])), 1)
+        self.assertEqual(self.db.read("path"), [str(files[0]), str(files[-1])])
+
+    def test_repair_duplicate_paths(self):
+        self.a.write_bytes(b"aaa")
+        self.b.write_bytes(b"bbbb")
+        self.scan()
+        self.b.write_bytes(self.a.read_bytes())
+        self.scan()
+        self.decide("new", 1)
+        # Older partial commit: both the previous owner and a matching digest
+        # already have a location; the target also has a duplicated slot.
+        vals = self.db.rows[0]["values"]
+        vals["fingerprint"][0]["text"] = "3:" + hashlib.sha256(b"aaa").hexdigest().upper()
+        loc = dict(json.loads(self.db.read("locations")[0]), path=str(self.b), **index.stamp(self.b.stat()))
+        vals["locations"].extend([dict(text=json.dumps(loc))] * 2)
+        self.scan()
+        self.assertEqual(self.db.read("path"), [str(self.a), str(self.b)])
+        self.assertFalse(self.db.read("path", 1))
+        self.assertFalse(self.db.read("pending", 1))
+
+    def test_unreadable_same_size_after_path_decision(self):
+        for choice in ("new", "replace"):
+            with self.subTest(choice=choice):
+                self.db = Store()
+                self.a.write_bytes(b"4444")
+                self.b.write_bytes(b"55555")
+                self.scan()
+                self.b.unlink()
+                self.a.write_bytes(b"hello")
+                self.scan()
+                self.decide(choice)
+                self.scan()
+                owner = 0 if choice == "replace" else 2
+                self.assertEqual(self.db.read("size", owner), 5)
+                self.assertEqual(self.db.read("path", owner), [str(self.a)])
+                self.assertEqual(self.db.read("path", 1), [str(self.b)])
+                self.assertTrue(self.db.read("fingerprint", owner).startswith("5:"))
+                self.assertFalse(self.db.read("pending"))
+                rev = self.db.rev
+                self.scan()
+                self.assertEqual(self.db.rev, rev)

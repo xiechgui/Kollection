@@ -137,49 +137,51 @@ func(s *Shelf) v1(w http.ResponseWriter,r *http.Request){
     }
     var result any
     var err error
-    switch {
-    case path=="workflows"||strings.HasPrefix(path,"workflows/"):
-        if g!=nil{err=forbidden;break}
-        result,err=l.workflows(sess.db,filepath.Join(s.root,"plugins"),token,path,r)
-    case path=="capabilities"||strings.HasPrefix(path,"capabilities/"):
-        result,err=l.capabilities(sess.db,filepath.Join(s.root,"plugins"),token,path,r,g)
-    case path=="preferences/disks"||path=="files/open":
-        if g!=nil{err=forbidden;break}
-        result,err=fileDesktop(sess.db,path,r)
-    case path=="preferences/view":
-        if g!=nil{err=forbidden;break}
-        var pref struct{View string `json:"view"`}
-        switch r.Method{
-        case "GET":
-            err=sess.db.QueryRow("SELECT COALESCE((SELECT value FROM preferences WHERE key='view'),'')").Scan(&pref.View)
-        case "POST":
-            if body(r,&pref)!=nil||len(pref.View)>100{err=invalid;break}
-            _,err=sess.db.Exec("INSERT OR REPLACE INTO preferences VALUES('view',?)",pref.View)
-        default:err=c.Missing
+    func(){
+        defer l.Unlock()
+        switch {
+        case path=="workflows"||strings.HasPrefix(path,"workflows/"):
+            if g!=nil{err=forbidden;break}
+            result,err=l.workflows(sess.db,filepath.Join(s.root,"plugins"),token,path,r)
+        case path=="capabilities"||strings.HasPrefix(path,"capabilities/"):
+            result,err=l.capabilities(sess.db,filepath.Join(s.root,"plugins"),token,path,r,g)
+        case path=="preferences/disks"||path=="files/open":
+            if g!=nil{err=forbidden;break}
+            result,err=fileDesktop(sess.db,path,r)
+        case path=="preferences/view":
+            if g!=nil{err=forbidden;break}
+            var pref struct{View string `json:"view"`}
+            switch r.Method{
+            case "GET":
+                err=sess.db.QueryRow("SELECT COALESCE((SELECT value FROM preferences WHERE key='view'),'')").Scan(&pref.View)
+            case "POST":
+                if body(r,&pref)!=nil||len(pref.View)>100{err=invalid;break}
+                _,err=sess.db.Exec("INSERT OR REPLACE INTO preferences VALUES('view',?)",pref.View)
+            default:err=c.Missing
+            }
+            result=pref
+        case strings.HasPrefix(path,"resources/"):
+            result,err=resources(sess.db,path,r,g,file)
+        case path=="tasks"||strings.HasPrefix(path,"tasks/"):
+            result,err=l.tasks(sess.db,filepath.Join(s.root,"plugins"),token,path,r,g)
+        case path=="plugins"||strings.HasPrefix(path,"plugins/"):
+            if g!=nil{err=forbidden}else{
+                result,err=l.plugins(sess.db,filepath.Join(s.root,"plugins"),token,path,r)
+            }
+        case path=="credentials"||strings.HasPrefix(path,"credentials/"):
+            if g!=nil{err=forbidden}else{result,err=l.credentials(r,token,path)}
+        default:
+            result,err=resource(sess.db,r,path,g)
         }
-        result=pref
-    case strings.HasPrefix(path,"resources/"):
-        result,err=resources(sess.db,path,r,g,file)
-    case path=="tasks"||strings.HasPrefix(path,"tasks/"):
-        result,err=l.tasks(sess.db,filepath.Join(s.root,"plugins"),token,path,r,g)
-    case path=="plugins"||strings.HasPrefix(path,"plugins/"):
-        if g!=nil{err=forbidden}else{
-            result,err=l.plugins(sess.db,filepath.Join(s.root,"plugins"),token,path,r)
+        if err==nil{
+            if receipt,ok:=result.(*c.Receipt);ok{
+                source:=r.Header.Get("X-Kollection-Client")
+                if g!=nil{source="plugin:"+g.ID}
+                l.invalidateBindings(receipt.Results)
+                l.publish(receipt,source)
+            }
         }
-    case path=="credentials"||strings.HasPrefix(path,"credentials/"):
-        if g!=nil{err=forbidden}else{result,err=l.credentials(r,token,path)}
-    default:
-        result,err=resource(sess.db,r,path,g)
-    }
-    if err==nil{
-        if receipt,ok:=result.(*c.Receipt);ok{
-            source:=r.Header.Get("X-Kollection-Client")
-            if g!=nil{source="plugin:"+g.ID}
-            l.invalidateBindings(receipt.Results)
-            l.publish(receipt,source)
-        }
-    }
-    l.Unlock()
+    }()
     if err!=nil{problem(w,err);return}
     if file,ok:=result.(resourceBytes);ok{
         w.Header().Set("Content-Type",file.Mime)

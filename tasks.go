@@ -15,7 +15,12 @@ import (
 const taskDDL=`CREATE TABLE IF NOT EXISTS tasks(
     id TEXT PRIMARY KEY, config TEXT NOT NULL, snapshot TEXT NOT NULL, finished INTEGER NOT NULL
 );`
+type planVersion struct{
+    ID string `json:"id"`
+    Revision int `json:"revision"`
+}
 type scanInput struct{
+    Profiles []planVersion `json:"profiles,omitempty"`
     Path string `json:"path"`
     Recursive bool `json:"recursive"`
     Watch bool `json:"watch"`
@@ -130,7 +135,9 @@ func(l *Library) tasks(db *sql.DB,dir,token,path string,r *http.Request,g *lease
         if p==nil||configID(p.Fingerprint,p.Approved,p.Mapping)!=digest{return nil,errReview}
         a:=pluginAction{launchOptions:t.launchOptions,Fingerprint:p.Fingerprint,Permissions:p.Approved,Mapping:p.Mapping,retryOf:t.ID,Scan:t.Scan}
         if e=l.changePlugin(db,dir,"http://"+r.Host+"/api/v1",token,t.Plugin,"start",a);e!=nil{return nil,e}
-        return *l.running[t.Plugin].task,nil
+        run:=l.running[t.Plugin]
+        if run==nil||run.task==nil{return nil,errProfile}
+        return *run.task,nil
     }
     for plugin,run:=range l.running{
         t:=run.task

@@ -1,7 +1,7 @@
 {
   "id": "file-index",
   "name": "本地文件索引",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "为任意文件建立索引。默认记录十六进制长度，同长度才计算 SHA-256。内容相同的副本共用一个文件对象，原文件不变。",
   "permissions": [
     "item.read",

@@ -36,6 +36,18 @@ const logID=ref(''),logs=ref<Log[]>([]),loading=ref(false)
 const requested=computed(()=>selected.value?.available?.permissions||Object.keys(labels))
 const roles=computed(()=>selected.value?.available?.bindings||[])
 const mapping=ref<Mapping>({})
+const repairTogether=ref(false)
+const repairPeers=computed(()=>{
+  const original=selected.value?.installed?.mapping?.file
+  if(!importing.value||!original||original.tag!==mapping.value.file?.tag||
+     !Object.values(original.fields).some(id=>!s.state.properties.some(p=>p.id===id)))return []
+  return (data.value?.packages||[]).filter(q=>{
+    const old=q.installed?.mapping?.file
+    return q.id!==selected.value?.id&&q.installed?.needsMapping&&q.installed.fileImport&&
+      old?.tag===original.tag&&Object.keys(old.fields).length===Object.keys(original.fields).length&&
+      Object.entries(original.fields).every(([k,id])=>old.fields[k]===id)
+  })
+})
 function choices(role:Role,f:Requirement){
   const tag=mapping.value[role.key].tag
   if(!tag)return []
@@ -54,6 +66,7 @@ function prune(){
   }
 }
 function initMapping(p?:Entry){
+  repairTogether.value=false
   mapping.value={}
   for(const r of roles.value){
     const old=p?.installed?.mapping?.[r.key]
@@ -64,7 +77,7 @@ function initMapping(p?:Entry){
 }
 function suggest(){
   const map=mapping.value
-  const shared=data.value?.packages.find(q=>q.installed?.fileImport&&q.installed?.mapping?.file)?.installed?.mapping?.file
+  const shared=data.value?.packages.find(q=>q.installed?.fileImport&&!q.installed.needsMapping&&q.installed.mapping?.file)?.installed?.mapping?.file
   for(const r of roles.value){
     const m=map[r.key]
     const old=r.key==='file'?shared:undefined
@@ -173,6 +186,7 @@ async function perform(p:Entry,action:string,rights=p.installed?.approved||[]){
     autoStart:p.available?.fileImport?.kind==='index'&&autoStart.value&&['approve','install'].includes(action),
     shared:!!p.available?.capabilities?.length&&sharing.value&&['approve','install'].includes(action),
     fingerprint:p.available?.fingerprint,previous:p.installed?.fingerprint,permissions:rights,
+    repair:action==='approve'&&repairTogether.value?repairPeers.value.map(q=>q.id):undefined,
     mapping:action==='approve'||action==='install'?cleanMapping():p.installed?.mapping
   })
 }
@@ -356,6 +370,10 @@ onUnmounted(()=>{sequence++;window.clearInterval(timer);close()})
         <template v-if="roles.length">
           <div v-if="importing" class="mapping">
             <h3>初始化文件标签</h3>
+            <label v-if="repairPeers.length" class="check share">
+              <input type="checkbox" v-model="repairTogether">
+              同时修复以下插件的文件映射（不更改授权，也无法恢复已删除的属性值） · {{repairPeers.map(q=>q.installed?.name).join('、')}}
+            </label>
             <p>索引与元信息插件共用文件属性。新建的技术属性在编辑器中只读。</p>
             <label v-if="importing.kind==='index'" class="check share"><input type="checkbox" v-model="autoStart">允许打开库时运行已勾选自动启动的配置</label>
             <label v-else class="check share"><input type="checkbox" v-model="workFields">同时创建作品引用属性</label>

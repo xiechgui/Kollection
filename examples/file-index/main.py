@@ -88,8 +88,8 @@ class Rules:
                    for p in (parent, *parent.parents) if p.parts)
 
     def files(self):
-        def error(_):
-            self.errors += 1
+        def error(exc):
+            raise exc
         if not self.root.is_dir():
             if self.root.exists():
                 yield self.root
@@ -137,6 +137,8 @@ class Record:
         self.locs = [json.loads(s) for s in base.read(row, "locations")] if row else []
         self.pending = [json.loads(s) for s in base.read(row, "pending")] if row else []
         self.before = self.snapshot() if row else None
+        self.original_keys = {norm(x["path"]) for x in self.locs + self.pending}
+        self.locs = list({norm(x["path"]): x for x in self.locs}.values())
 
     def snapshot(self):
         return (self.fp, encode(self.locs), encode(self.pending))
@@ -172,6 +174,7 @@ class Index:
         self.records, self.lengths, self.paths, self.issues = [], defaultdict(set), {}, {}
         self.verified, self.unverified = {}, defaultdict(set)
         self.changed = set()
+        self.checked = {}
         self.guards, self.drives = {}, volumes()
         self.hashed = self.copies = self.added = 0
         self.revision = client.query(limit=1, select={"fields": ["id"]})["revision"]
@@ -182,8 +185,22 @@ class Index:
                 continue
             record = Record(self.base, row)
             self.register(record)
-            for x in record.locs:
-                self.paths[norm(x["path"])] = (record, x)
+            for x in record.locs[:]:
+                key = norm(x["path"])
+                if key in self.paths:
+                    # Replay an interrupted move from the original decision.
+                    other, old = self.paths[key]
+                    def moving(r):
+                        return any(norm(i["path"]) == key and i.get("choice") == "new"
+                                   for i in r.pending)
+                    if moving(record) == moving(other):
+                        log("路径归属冲突，请先复核重复的文件对象")
+                        raise ValueError("ambiguous path ownership")
+                    if moving(other):
+                        record.locs.remove(x)
+                        continue
+                    other.locs.remove(old)
+                self.paths[key] = (record, x)
             for x in record.pending:
                 self.issues[norm(x["path"])] = (record, x)
 
@@ -207,7 +224,28 @@ class Index:
     def volume(self, p):
         return self.drives.get(norm(p.anchor), norm(p.anchor))
 
+    def root_identity(self):
+        p = self.root
+        try:
+            s = p.lstat()
+        except (FileNotFoundError, NotADirectoryError):
+            # Only an explicitly indexed single file may be missing here.
+            if not self.single_file:
+                raise
+            parent = p.parent.stat()
+            return ("missing", parent.st_dev, parent.st_ino)
+        if stat.S_ISLNK(s.st_mode) or getattr(s, "st_file_attributes", 0) & 0x400:
+            raise ValueError("reparse root")
+        return (stat.S_IFMT(s.st_mode), s.st_dev, s.st_ino)
+
+    def check_root(self):
+        if self.root_identity() != self.origin:
+            raise OSError("scan root changed")
+
     def check_locations(self, rules):
+        self.root = rules.root
+        self.single_file = norm(self.root) in self.paths or norm(self.root) in self.issues
+        self.origin = self.root_identity()
         # Resolve stale candidates only inside a reachable, explicitly scanned scope.
         for _, issue in list(self.issues.values()):
             p = Path(issue["path"])
@@ -240,7 +278,9 @@ class Index:
             if not rules.contains(p):
                 continue
             try:
-                if signature(normal_file(p)) == x["sig"]:
+                if norm(p) in self.issues:
+                    x["state"] = "待处理"
+                elif signature(normal_file(p)) == x["sig"]:
                     x["state"] = "正常"
                     self.dismiss(p)
                 else:
@@ -264,10 +304,39 @@ class Index:
 
     def full(self, loc):
         path = Path(loc["path"])
+        key = (norm(path), loc["sig"])
+        if key in self.checked:
+            return self.checked[key]
         sha = digest(path, loc["sig"], self.client)
         self.hashed += 1
         self.guards[path] = loc["sig"]
-        return f"{loc['size']:X}:{sha}"
+        self.checked[key] = f"{loc['size']:X}:{sha}"
+        return self.checked[key]
+
+    def confirm_match(self, record):
+        # An unchanged timestamp is not proof when attaching a new copy.
+        for slot in record.locs:
+            path = Path(slot["path"])
+            if self.volume(path) != slot["vol"]:
+                slot["state"] = "离线"
+                continue
+            try:
+                s = normal_file(path)
+                if signature(s) != slot["sig"] or norm(path) in self.issues:
+                    slot["state"] = "待处理"
+                    return False
+                actual = self.full(slot)
+                if actual != record.fp:
+                    slot["state"] = "待处理"
+                    self.defer(record, slot, "同路径文件变化", actual)
+                    return False
+                slot["state"] = "正常"
+            except (FileNotFoundError, NotADirectoryError):
+                slot["state"] = "丢失"
+            except (ValueError, OSError):
+                slot["state"] = "读取失败"
+                return False
+        return True
 
     def upgrade(self, record):
         if ":" in record.fp:
@@ -300,12 +369,14 @@ class Index:
         owner, issue = self.issues.get(key, (None, {}))
         agreed = issue.get("sig") == loc["sig"]
         choice = issue.get("choice") if agreed else None
-        fp = issue.get("fp") if agreed else None
+        fp = self.full(loc) if agreed and issue.get("fp") else None
+        if fp and fp != issue["fp"]:
+            choice = None
         if prev:
             if slot["vol"] != loc["vol"]:
                 self.defer(prev, loc, "盘符已被其他磁盘占用")
                 return
-            if slot["sig"] == loc["sig"]:
+            if slot["sig"] == loc["sig"] and not issue:
                 return
             if prev.size == s.st_size and ":" in prev.fp:
                 fp = fp or self.full(loc)
@@ -323,12 +394,18 @@ class Index:
             fp = fp or self.full(loc)
             # Only records with missing digests require work, even in a large equal-size group.
             for other in list(self.unverified[s.st_size]):
-                if other is not prev and not self.upgrade(other):
+                if other is not prev and other.locs and not self.upgrade(other):
                     unknown = other
             match = self.verified.get(fp)
             if match is prev:
                 match = None
-        if not match and unknown and choice != "separate":
+        if match and not self.confirm_match(match):
+            if not prev:
+                self.defer(match, loc, "等待原路径复核", fp)
+            return
+        # An explicit path decision never authorizes linking an unreadable
+        # third object. Keep it independent and use the fresh full digest.
+        if not match and unknown and not prev and choice != "separate":
             if choice == "link" and owner == unknown and len(unknown.locs) == 1 and unknown.locs[0]["state"] in ("丢失", "离线"):
                 match = unknown
                 self.untrack(match)
@@ -336,7 +413,7 @@ class Index:
                 self.track(match)
                 match.locs.clear()
             else:
-                self.defer(prev or unknown, loc, "旧文件无法校验" if not prev else "同路径文件变化", fp)
+                self.defer(unknown, loc, "旧文件无法校验", fp)
                 return
         if choice == "replace" and match:
             self.defer(prev, loc, "内容已在其他对象中", fp)
@@ -360,38 +437,76 @@ class Index:
             self.copies += 1
             match.locs[:] = [x for x in match.locs if not (x["state"] == "丢失" and
                              x["sig"] == loc["sig"] and x["vol"] == loc["vol"] and s.st_ino)]
+        match.locs[:] = [x for x in match.locs if norm(x["path"]) != key]
         match.locs.append(loc)
         self.paths[key] = (match, loc)
 
     def write(self, batch):
+        self.check_root()
         receipt = self.client.commands(batch, revision=self.revision)
         self.revision = receipt["revision"]
         for change in receipt["results"]:
             if change["id"] in self.changed:
                 self.client.preview(change["id"], change["revision"], None)
 
+    def batches(self):
+        # Connect all edits touching the same path, including pending claims.
+        # No transaction boundary may cut an ownership transfer or a chain.
+        parent, claims, final, edits = {}, {}, set(), {}
+        def find(r):
+            while parent[r] is not r:
+                parent[r] = parent[parent[r]]
+                r = parent[r]
+            return r
+        for r in self.records:
+            for loc in r.locs:
+                key = norm(loc["path"])
+                if key in final:
+                    raise ValueError("duplicate path")
+                final.add(key)
+            op = r.operation()
+            if not op:
+                continue
+            edits[r] = op
+            parent[r] = r
+            keys = r.original_keys | {norm(x["path"]) for x in r.locs + r.pending}
+            for key in keys:
+                parent[find(r)] = find(claims.setdefault(key, r))
+        groups = defaultdict(list)
+        for r, op in edits.items():
+            groups[find(r)].append(op)
+        batch, size = [], 0
+        for group in groups.values():
+            length = len(json.dumps(group))
+            if len(group) > 200 or length > 2000000:
+                log("关联路径变更超出单次事务上限，请缩小扫描范围后重试")
+                raise ValueError("transfer exceeds atomic batch")
+            if batch and (len(batch) + len(group) > 150 or size + length > 1400000):
+                yield batch
+                batch, size = [], 0
+            batch.extend(group)
+            size += length
+        if batch:
+            yield batch
+
     def commit(self, auto, skipped):
-        ops = [op for r in self.records if (op := r.operation())]
+        batches = list(self.batches())
+        count = sum(map(len, batches))
         summary = (f"新增 {self.added} · 合并路径 {self.copies} · 完整校验 {self.hashed} · "
                    f"待处理 {len(self.issues)} · 跳过 {skipped}")
-        if ops and not auto and self.guards:
-            message = f"共 {len(ops)} 个对象 · {summary}"
+        missing = any(x["state"] == "丢失" for r in self.records
+                      if r.before and r.snapshot() != r.before for x in r.locs)
+        if count and not auto and (self.guards or missing):
+            message = f"共 {count} 个对象 · {summary}"
             while self.client._request("POST", "tasks/progress", {"review": True, "message": message})["paused"]:
                 time.sleep(.5)
+        self.check_root()
         for p, sig in self.guards.items():
             if signature(normal_file(p)) != sig:
                 raise ValueError("changed after review")
-        batch, size = [], 0
-        for op in ops:
-            length = len(json.dumps(op))
-            if batch and (len(batch) >= 150 or size + length > 1400000):
-                self.write(batch)
-                batch, size = [], 0
-            batch.append(op)
-            size += length
-        if batch:
+        for batch in batches:
             self.write(batch)
-        self.client.progress(len(ops), len(ops), summary)
+        self.client.progress(count, count, summary)
         log(summary)
         return summary
 
@@ -410,8 +525,7 @@ def scan(client, conf):
                 index.visit(p, s)
         except (OSError, ValueError, OverflowError):
             rules.errors += 1
-    if not rules.root.exists():
-        log("扫描位置不可访问，已保留原记录")
+    index.check_root()
     return index.commit(conf.get("auto"), rules.errors)
 
 
