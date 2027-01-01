@@ -19,7 +19,13 @@ type planVersion struct{
     ID string `json:"id"`
     Revision int `json:"revision"`
 }
+type planProgress struct{
+    Name string `json:"name"`
+    State string `json:"state"`
+    Message string `json:"message"`
+}
 type scanInput struct{
+    Progress []planProgress `json:"progress,omitempty"`
     Profiles []planVersion `json:"profiles,omitempty"`
     Path string `json:"path"`
     Recursive bool `json:"recursive"`
@@ -97,11 +103,23 @@ func(l *Library) taskList(db *sql.DB)([]task,error){
 func(l *Library) progress(token string,r *http.Request)(any,error){
     for _,run:=range l.running{
         if run.key!=token{continue}
-        var input struct{Review bool `json:"review"`; Done int `json:"done"`; Total int `json:"total"`; Message string `json:"message"`}
+        var input struct{Plan int `json:"plan"`; State string `json:"state"`; Review bool `json:"review"`; Done int `json:"done"`; Total int `json:"total"`; Message string `json:"message"`}
         if body(r,&input)!=nil||input.Done<0||input.Total<0||input.Total>0&&input.Done>input.Total||
             len([]rune(input.Message))>160{return nil,invalid}
         t:=run.task
         t.Cooperative=true
+        if input.Plan!=0{
+            if !t.Plan||t.Scan==nil||input.Plan<1||input.Plan>len(t.Scan.Progress){return nil,invalid}
+            row:=&t.Scan.Progress[input.Plan-1]
+            if row.State=="confirmed"&&input.State=="review"{
+                row.State="running"
+                return map[string]bool{"confirmed":true},nil
+            }
+            switch input.State{case "review","running","failed","completed":default:return nil,invalid}
+            row.State=input.State
+            row.Message=maskOutput(input.Message,token,run.redact)
+            return map[string]bool{"confirmed":false},nil
+        }
         t.Done,t.Total=input.Done,input.Total
         t.Message=strings.Join(strings.Fields(maskOutput(input.Message,token,run.redact))," ")
         if t.Status=="pausing"{t.Status="paused"}
@@ -143,6 +161,12 @@ func(l *Library) tasks(db *sql.DB,dir,token,path string,r *http.Request,g *lease
         t:=run.task
         if t.ID!=id{continue}
         switch{
+        case op=="confirm-plan"&&t.Plan&&t.Scan!=nil&&t.Status=="running":
+            var choice struct{Plan int `json:"plan"`}
+            if body(r,&choice)!=nil||choice.Plan<1||choice.Plan>len(t.Scan.Progress){return nil,invalid}
+            row:=&t.Scan.Progress[choice.Plan-1]
+            if row.State!="review"{return nil,errInUse}
+            row.State="confirmed"
         case op=="confirm"&&t.Status=="review":run.approved=true;t.Status="running"
         case op=="cancel":l.stopPlugin(plugin)
         case op=="pause"&&t.Cooperative&&t.Status=="running":t.Status="pausing"

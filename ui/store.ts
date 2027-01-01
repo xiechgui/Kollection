@@ -74,7 +74,28 @@ export const useStore=defineStore('library',()=>{
     if(v.target)return detail.value?.targets[v.target]||'找不到对象'
     return p.kind==='boolean'?(v.text==='true'?'是':'否'):v.text
   }
+  const idleWarning=ref(false)
+  let warnTimer=0,deadline=0,lastActivity=0
+  function syncIdle(response:Response,session:string){
+    if(!session||session!==token||!(book.value?.Hidden||book.value?.Encrypted))return
+    const end=Number(response.headers.get('X-Idle-Until'))
+    if(!end||end<=deadline)return
+    deadline=end
+    idleWarning.value=false
+    window.clearTimeout(timer)
+    window.clearTimeout(warnTimer)
+    warnTimer=window.setTimeout(()=>idleWarning.value=true,Math.max(0,end-Date.now()-60000))
+    timer=window.setTimeout(lock,Math.max(0,end-Date.now()))
+  }
+  function activity(force=false){
+    if(!(book.value?.Hidden||book.value?.Encrypted)||document.hidden)return
+    if(deadline&&Date.now()>=deadline){lock();return}
+    if(!force&&Date.now()-lastActivity<20000)return
+    lastActivity=Date.now()
+    void request('activity','POST',{}).catch(()=>{lastActivity=0})
+  }
   function clear(){
+    window.clearTimeout(warnTimer);idleWarning.value=false;deadline=lastActivity=0
     window.clearTimeout(timer)
     epoch++;serial++;detailSeq++
     window.clearTimeout(debounce);stream?.abort()
@@ -91,6 +112,7 @@ export const useStore=defineStore('library',()=>{
     }
     if(revision!==undefined)headers['X-Revision']=String(revision)
     const response=await fetch('/api/v1/'+path,{method,headers,keepalive:path==='lock',body:data?JSON.stringify(data):undefined})
+    syncIdle(response,session)
     if(response.status===204)return
     const result=await response.json().catch(()=>({}))
     if(!response.ok){
@@ -111,6 +133,7 @@ export const useStore=defineStore('library',()=>{
       headers['Content-Type']='application/octet-stream'
     }
     const r=await fetch('/api/v1/resources/'+path,{method:file?'PUT':'GET',headers,body:file})
+    syncIdle(r,session)
     if(!r.ok){
       const data=await r.json().catch(()=>({}))
       if(r.status===403&&session===token)clear()
@@ -207,8 +230,6 @@ export const useStore=defineStore('library',()=>{
     stale.value=false
     if(!tags.value.has(selected.value))selected.value=meta.tags[0]?.id||''
     if(filter.value!=='-'&&!views.value.some(v=>v.id===filter.value)&&!tags.value.has(filter.value))filter.value=''
-    window.clearTimeout(timer)
-    if(book.value?.Hidden||book.value?.Encrypted)timer=window.setTimeout(lock,600000)
     await browse()
   }
   async function update(data:{op:string;id?:string;revision?:number;tag?:Tag;property?:object}){
@@ -260,5 +281,5 @@ export const useStore=defineStore('library',()=>{
       }catch{error.value='自动启动未完成，请检查索引插件授权和运行环境'}
     }
   }
-  return {views,preferred,setDefault,fileTags,state,book,busy,error,picker,page,selected,filter,term,tags,tree,detail,total,next,sort,stale,where,show,browse,save,path,ancestors,display,fields,request,attachment,refresh,run,lock,update,list,enter}
+  return {activity,idleWarning,views,preferred,setDefault,fileTags,state,book,busy,error,picker,page,selected,filter,term,tags,tree,detail,total,next,sort,stale,where,show,browse,save,path,ancestors,display,fields,request,attachment,refresh,run,lock,update,list,enter}
 })

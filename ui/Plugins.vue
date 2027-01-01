@@ -142,16 +142,22 @@ let timer=0,sequence=0
 function different(p:Entry){return p.installed&&p.available&&p.installed.fingerprint!==p.available.fingerprint}
 function status(p:Entry){return p.running?'运行中':p.installed?'已停用':'未安装'}
 function format(date:string){return new Date(date).toLocaleString('zh-CN',{hour12:false})}
-async function refresh(){
+async function refresh(statusOnly=false){
   const id=++sequence
   try{
     if(tab.value==='keys'){
       const list=await s.request('credentials')
       if(id===sequence)keys.value=list
     }else{
-      const inventory=await s.request('plugins')
-      if(id!==sequence)return
-      data.value=inventory
+      if(statusOnly&&data.value){
+        const running:string[]=await s.request('plugins/status')
+        if(id!==sequence)return
+        for(const p of data.value.packages)p.running=running.includes(p.id)
+      }else{
+        const inventory=await s.request('plugins')
+        if(id!==sequence)return
+        data.value=inventory
+      }
       if(tab.value==='capabilities'){
         const rows=await s.request('capabilities')
         if(id===sequence)providers.value=rows
@@ -244,7 +250,7 @@ async function copy(){
 }
 onMounted(()=>{
   void refresh()
-  timer=window.setInterval(()=>{if(!loading.value&&!dialog.value&&tab.value==='local'&&!document.hidden)void refresh()},3000)
+  timer=window.setInterval(()=>{if(!loading.value&&!dialog.value&&tab.value==='local'&&!document.hidden)void refresh(true)},3000)
 })
 onUnmounted(()=>{sequence++;window.clearInterval(timer);close()})
 </script>
@@ -253,7 +259,7 @@ onUnmounted(()=>{sequence++;window.clearInterval(timer);close()})
 <div class="plugins">
   <header>
     <div><h1>插件管理</h1><p>{{s.book?.Name}} · 当前库的授权与配置</p></div>
-    <button v-if="tab!=='keys'" @click="refresh"><RefreshCw/>重新扫描</button>
+    <button v-if="tab!=='keys'" @click="refresh()"><RefreshCw/>重新扫描</button>
     <button v-else class="primary" @click="review()"><Plus/>创建凭证</button>
   </header>
   <div class="tabs">

@@ -168,6 +168,7 @@ func(l *Library) startPlugin(owner,api string,p *candidate,permissions []string,
     l.record(id,"info","已启动 · "+p.Version)
     config:=map[string]any{"settings":settings.values,"mapping":runtimeMapping(p.Bindings,m),"api":api,"token":key,"id":id,"permissions":permissions}
     if call!=nil{config["invocation"]=call.Request}
+    if len(settings.derived)>0{config["derived"]=settings.derived}
     if len(p.Tools)>0{config["tools"]=p.directory}
     if inputData!=nil{
         config["tools"]=p.directory
@@ -183,7 +184,10 @@ func(l *Library) startPlugin(owner,api string,p *candidate,permissions []string,
         defer l.Unlock()
         if l.running[id]!=run{return}
         run.task.Status="completed"
-        if err!=nil{run.task.Status="failed";run.task.Message="进程异常退出 · "+cmd.ProcessState.String()}
+        if err!=nil{
+            run.task.Status="failed"
+            if run.task.Scan==nil||run.task.Message==""{run.task.Message="进程异常退出 · "+cmd.ProcessState.String()}
+        }
         if err==nil&&call!=nil{
             if run.pending==nil{
                 run.task.Status="failed"

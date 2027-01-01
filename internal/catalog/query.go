@@ -24,6 +24,8 @@ type Expansion struct {
     Extras bool `json:"extras"`
 }
 type Query struct {
+    Stream bool `json:"stream,omitempty"`
+    Live bool `json:"live,omitempty"`
     Where *Filter `json:"where,omitempty"`
     Select *Selection `json:"select,omitempty"`
     Expand []Expansion `json:"expand,omitempty"`
@@ -118,7 +120,18 @@ func QueryItems(db *sql.DB,q Query)(*Page,error){
         for _,k:=range x.Fields{if !slices.Contains(fields,k){return nil,Invalid}}
     }
     offset:=0
-    if q.Cursor!=""{
+    after:=""
+    if q.Live&&!q.Stream{return nil,Invalid}
+    if q.Stream{
+        if len(q.OrderBy)>0{return nil,Invalid}
+        if q.Cursor!=""{
+            a,id,ok:=strings.Cut(q.Cursor,":")
+            v,err:=strconv.ParseInt(a,10,64)
+            if !ok||err!=nil||len(id)==0||len(id)>128{return nil,Invalid}
+            if !q.Live&&v!=s.Revision{return nil,Conflict}
+            after=id
+        }
+    }else if q.Cursor!=""{
         a,c,ok:=strings.Cut(q.Cursor,".")
         v,err:=strconv.ParseInt(a,10,64)
         if err!=nil||!ok{return nil,Invalid}
@@ -133,19 +146,34 @@ func QueryItems(db *sql.DB,q Query)(*Page,error){
     }
     out:=&Page{Revision:s.Revision,Items:[]map[string]any{}}
     base:=" FROM items i WHERE "+where
-    if e=tx.QueryRow("SELECT count(*)"+base,b.args...).Scan(&out.Total);e!=nil{return nil,e}
+    limit:=q.Limit
+    if q.Stream{
+        base+=" AND i.id>"+b.bind(after)
+        out.Total=-1
+        limit++
+    }else if e=tx.QueryRow("SELECT count(*)"+base,b.args...).Scan(&out.Total);e!=nil{return nil,e}
     sorting,e:=order(b,q.OrderBy)
     if e!=nil{return nil,e}
+    if q.Stream{sorting="i.id"}
     var ids []string
     e=each(tx,"SELECT i.id"+base+" ORDER BY "+sorting+" LIMIT ? OFFSET ?",func(r *sql.Rows)error{
         var id string
         if err:=r.Scan(&id);err!=nil{return err}
         ids=append(ids,id)
         return nil
-    },append(b.args,q.Limit,offset)...)
+    },append(b.args,limit,offset)...)
     if e!=nil{return nil,e}
     if offset+len(ids)<out.Total{out.Next=fmt.Sprintf("%d.%d",s.Revision,offset+len(ids))}
-    items,e:=load(tx,ids)
+    if q.Stream&&len(ids)>q.Limit{
+        ids=ids[:q.Limit]
+        out.Next=fmt.Sprintf("%d:%s",s.Revision,ids[len(ids)-1])
+    }
+    var props []string
+    if q.Select!=nil{
+        props=append([]string{},q.Select.Properties...)
+        for _,x:=range q.Expand{props=append(props,x.Property)}
+    }
+    items,e:=loadSelected(tx,ids,props,slices.Contains(names,"tags"))
     if e!=nil{return nil,e}
     targets:=map[string]*Item{}
     var linked []string
@@ -157,7 +185,9 @@ func QueryItems(db *sql.DB,q Query)(*Page,error){
         }
     }
     if len(linked)>2000{return nil,Invalid}
-    details,e:=load(tx,linked)
+    linkedTags:=false
+    for _,x:=range q.Expand{linkedTags=linkedTags||slices.Contains(x.Fields,"tags")}
+    details,e:=loadSelected(tx,linked,[]string{},linkedTags)
     if e!=nil{return nil,e}
     for _,i:=range details{targets[i.ID]=i}
     for _,i:=range items{

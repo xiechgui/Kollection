@@ -118,6 +118,9 @@ func schemaState(tx *sql.Tx) (*State,error) {
 
 // Load only the requested rows and their directly assigned data.
 func load(tx *sql.Tx,ids []string)([]*Item,error){
+    return loadSelected(tx,ids,nil,true)
+}
+func loadSelected(tx *sql.Tx,ids,props []string,tags bool)([]*Item,error){
     if len(ids)==0{return []*Item{},nil}
     index:=map[string]*Item{}
     selection:=" IN (SELECT value FROM json_each(?))"
@@ -129,6 +132,7 @@ func load(tx *sql.Tx,ids []string)([]*Item,error){
         return nil
     },arg)
     if err!=nil{return nil,err}
+    if tags{
     err=each(tx,"SELECT item,tag FROM item_tags WHERE item"+selection+" ORDER BY rowid",func(r *sql.Rows)error{
         var id,tag string
         if e:=r.Scan(&id,&tag);e!=nil{return e}
@@ -138,8 +142,13 @@ func load(tx *sql.Tx,ids []string)([]*Item,error){
         return nil
     },arg)
     if err!=nil{return nil,err}
+    }
+    if props==nil||len(props)>0{
+    clause:=""
+    args:=[]any{arg}
+    if props!=nil{clause=" AND property"+selection;args=append(args,encoded(props))}
     err=each(tx,`SELECT item,property,IFNULL(scalar,''),IFNULL(target,''),extras
-        FROM entries WHERE item`+selection+` ORDER BY item,property,position`,func(r *sql.Rows)error{
+        FROM entries WHERE item`+selection+clause+` ORDER BY item,property,position`,func(r *sql.Rows)error{
         var id,p string
         var v Value
         var extras []byte
@@ -148,8 +157,9 @@ func load(tx *sql.Tx,ids []string)([]*Item,error){
         if i==nil||json.Unmarshal(extras,&v.Extras)!=nil{return Invalid}
         i.Values[p]=append(i.Values[p],v)
         return nil
-    },arg)
+    },args...)
     if err!=nil{return nil,err}
+    }
     items:=make([]*Item,0,len(ids))
     for _,id:=range ids{
         if index[id]==nil{return nil,Missing}

@@ -20,6 +20,11 @@ const build=require('./ui/build.cjs')
     if(path==='/api/v1/workflows')return route.fulfill({json:[]})
     if(path==='/api/v1/capabilities')return route.fulfill({json:[{plugin:'library-count',id:'catalog.search',provider:'收藏统计',name:'搜索收藏',input:'text',output:'items',fingerprint:'demo',approval:'demo'}]})
     if(path==='/api/v1/tasks')return route.fulfill({json:[{id:"one",plugin:"sample",name:"字段完整度",version:"1.0",done:340,total:500,message:"正在检查字段",status:"running",cooperative:true,started:"2026-12-27T01:00:00Z"}]})
+    if(path==='/api/v1/plugins/status')return route.fulfill({json:[]})
+    if(path==='/api/v1/files/page')return route.fulfill({json:{
+      count:2,queue:2,copies:0,revision:1,drives:[{id:'demo',mounts:'D:',count:2,active:2,bytes:67326307}],
+      items:state.items.map(x=>({...x,locations:x.values.loc.map(v=>v.text),pending:(x.values.issues||[]).map(v=>v.text)}))
+    }})
     if(path==='/api/v1/preferences/disks')return route.fulfill({json:{demo:'资料盘'}})
     if(files&&path==='/api/v1/plugins')return route.fulfill({json:{packages:[{installed:{
       fileImport:{kind:'index'},mapping:{file:{tag:'files',fields:{locations:'loc',pending:'issues'}}}
@@ -88,7 +93,7 @@ const build=require('./ui/build.cjs')
     await shot(size+'-workflow')
     files=true
     const name='冬日海岸 · 剪辑稿.mp4'
-    const loc={path:'D:\\旅行\\'+name,vol:'demo',state:'待处理',size:67108864}
+    const loc={path:'D:\\旅行\\'+name,vol:'demo',sig:'sample',created:'today',modified:'today',state:'待处理',size:67108864}
     const value=x=>({text:JSON.stringify(x)})
     state.tags=[{id:'files',name:'文件',parent:''}]
     state.properties=[]

@@ -1,7 +1,7 @@
 {
   "id": "video-import",
   "name": "视频元信息",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "description": "读取已索引的视频文件，补充技术属性和缩略图。请先用本地文件索引扫描。",
   "permissions": [
     "item.read",

@@ -5,7 +5,7 @@ import {useStore} from './store'
 const s=useStore()
 const states={review:'等待确认',running:'运行中',pausing:'等待暂停',paused:'已暂停',completed:'已完成',failed:'失败',cancelled:'已取消',interrupted:'意外中断'}
 const stepNames:Record<string,string>={pending:'待执行',review:'待确认',skipped:'已跳过',running:'运行中',completed:'已完成',failed:'失败',cancelled:'已取消'}
-interface Task{workflow?:string;trace?:{name:string;status:string;task?:string}[];capability?:string;output?:string;result?:Record<string,unknown>;scan?:{path:string;watch:boolean};id:string;plugin:string;name:string;version:string;started:string;ended?:string;status:keyof typeof states;done:number;total:number;message:string;cooperative:boolean;retryOf?:string}
+interface Task{workflow?:string;trace?:{name:string;status:string;task?:string}[];capability?:string;output?:string;result?:Record<string,unknown>;scan?:{path:string;watch:boolean;progress?:{name:string;state:string;message:string}[]};id:string;plugin:string;name:string;version:string;started:string;ended?:string;status:keyof typeof states;done:number;total:number;message:string;cooperative:boolean;retryOf?:string}
 const tasks=ref<Task[]>([]),busy=ref(false),tab=ref('全部')
 function items(t:Task):{id:string;name:string}[]{
   const rows=t.result?.items
@@ -28,12 +28,12 @@ async function refresh(){
   try{const next=await s.request('tasks');if(seq===id)tasks.value=next}
   catch(e){if(id===seq)s.error=(e as Error).message}
 }
-async function action(t:Task,op:string){
+async function action(t:Task,op:string,plan?:number){
   if(busy.value)return
   if(op==='retry'&&!confirm('将从头运行「'+t.name+'」，可能重复写入。仅在信任此脚本并确认可重复执行时继续。'))return
   if(op==='cancel'&&!confirm('取消「'+t.name+'」并结束进程？已经保存的更改会保留。'))return
   busy.value=true
-  try{await s.request('tasks/'+t.id+'/'+op,'POST',{});if(op==='retry')tab.value='全部'}
+  try{await s.request('tasks/'+t.id+'/'+op,'POST',{plan});if(op==='retry')tab.value='全部'}
   catch(e){s.error=(e as Error).message}
   finally{busy.value=false;await refresh()}
 }
@@ -67,7 +67,13 @@ onUnmounted(()=>{seq++;window.clearInterval(timer)})
     <details :open="!items(t).length&&typeof t.result.total!=='number'"><summary>查看返回数据</summary><pre>{{JSON.stringify(t.result,null,2)}}</pre></details>
   </section>
   <small v-if="t.scan">{{t.scan.path}} {{t.scan.watch?' · 持续检查':''}}</small>
-  <p v-if="t.message">{{t.message}}</p>
+  <ol v-if="t.scan?.progress" class="trace">
+        <li v-for="(job,i) in t.scan.progress" :key="i">
+          <b>{{job.name}}</b> · {{stepNames[job.state]||'已确认'}} · {{job.message}}
+          <button v-if="job.state==='review'&&t.status==='running'" :disabled="busy" @click="action(t,'confirm-plan',i+1)">确认此方案</button>
+        </li>
+      </ol>
+      <p v-if="t.message">{{t.message}}</p>
   <div v-if="t.total" class="meter"><progress :value="t.done" :max="t.total"></progress><small>{{t.done}} / {{t.total}}</small></div>
   <small v-else-if="t.done">已处理 {{t.done}} 项</small>
   <div class="controls">

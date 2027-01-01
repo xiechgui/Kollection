@@ -199,3 +199,10 @@ result = client.call(provider, "示例")
 - 自动启动任务的 scan.profiles 保存按执行顺序排列的配置 ID 和 revision。重试要求列表非空，且与当前启用的配置逐项相同。历史快照缺失、配置增删或版本变化返回 409，请重新核对后启动。
 - POST /plugins/{id}/approve 可选 repair 字段为插件 ID 数组。只允许同步同一文件标签、原文件映射相同且已失效的插件。所有映射一起校验和提交，保留其他插件的媒体属性、授权、程序指纹及配置。不提供 repair 时逐个复核，已有有效映射仍须一致。
 - 文件索引器只在出现新副本准备合并时复核已缓存的候选内容。同一路径的明确处理不会关联其他不可校验的旧文件。跨对象转移以关联路径分组提交，超过单事务限制时终止并提示缩小范围。扫描根不可访问、身份变更或目录枚举失败时停止提交。
+
+## Alpha 18 · 文件与会话
+
+- GET /plugins/status 仅返回运行中的插件 ID。GET /plugins 重新读取完整清单与指纹。POST /activity 由桌面交互触发续期，X-Idle-Until 为服务器到期时间的 Unix 毫秒数。任务与插件轮询不续期。
+- POST /query 的 stream=true 按 ID 顺序读取，total 为 -1，禁止自定义排序。默认游标绑定库版本。live=true 允许写入期间继续向后读取，可能漏掉游标之前的新增对象，适合下一轮可补齐的元信息提取。
+- POST /files/page 限桌面会话，接受 tag、tab（queue、copies、disks）、term、summary、after 和 revision。首次传 summary=true 取得统计，后续传上一页的 next 作为 after。最多 50 项。
+- 批量启动的索引插件通过 tasks/progress 提交 plan（从 1 开始）、state 与 message。桌面通过 POST /tasks/{id}/confirm-plan 和 plan 序号确认。重新扫描后变更内容不同会再次要求确认。

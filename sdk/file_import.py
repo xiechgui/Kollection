@@ -60,46 +60,55 @@ def normal_file(p):
 
 def run_import(extensions, inspect):
     fields = [base.field("locations"), media.field("source")]
-    rows = list(base.items(select={"fields": ["id", "revision", "tags"], "properties": fields}, limit=200))
-    done = failed = no_thumb = 0
+    rows = base.items(select={"fields": ["id", "revision", "tags"], "properties": fields},
+                      limit=200, stream=True, live=True)
+    processed = 0
+    done = failed = no_thumb = retried = 0
     for i, row in enumerate(rows):
+        processed = i + 1
         if i % 20 == 0:
-            client.progress(i, len(rows), "正在检查已索引文件")
+            client.progress(i, 0, "正在检查已索引文件")
         for raw in base.read(row, "locations"):
             try:
                 loc = json.loads(raw)
                 path = Path(loc["path"])
                 if loc["state"] != "正常" or path.suffix.lower() not in extensions:
                     continue
-                if not settings["refresh"] and media.read(row, "source") == loc["sig"]:
+                marker = media.read(row, "source")
+                retry = not settings["refresh"] and marker == "pending:" + loc["sig"]
+                if not settings["refresh"] and marker == "ready:" + loc["sig"]:
                     break
                 if signature(normal_file(path)) != loc["sig"]:
                     continue
                 metadata, thumb = inspect(path)
                 if signature(normal_file(path)) != loc["sig"]:
                     raise ValueError("changed")
-            except (ValueError, KeyError, OSError, IndexError, OverflowError, subprocess.SubprocessError):
+            except (ValueError, TypeError, KeyError, OSError, IndexError, OverflowError, subprocess.SubprocessError):
                 failed += 1
                 continue
-            metadata["source"] = loc["sig"]
-            tags = [tag for tag in row["tags"] if tag != base.tag]
-            if media.tag not in tags:
-                tags.append(media.tag)
-            values = media.values({k: metadata.get(k) for k in media._fields})
-            receipt = client.commands([dict(op="item.update", id=row["id"], revision=row["revision"],
-                                            tags=tags, values=values)])
-            change = receipt["results"][0]
-            done += 1
+            change = row
+            if not retry:
+                metadata["source"] = "pending:" + loc["sig"]
+                tags = [tag for tag in row["tags"] if tag != base.tag]
+                if media.tag not in tags:
+                    tags.append(media.tag)
+                values = media.values({k: metadata.get(k) for k in media._fields})
+                change = client.update(row["id"], row["revision"], tags=tags, values=values)
+                done += 1
+            else:
+                retried += 1
             try:
-                client.preview(change["id"], change["revision"], thumb or None)
-                if not thumb:
+                if thumb:
+                    client.preview(change["id"], change["revision"], thumb)
+                    client.update(change["id"], change["revision"],
+                                  values=media.values({"source": "ready:" + loc["sig"]}))
+                else:
                     no_thumb += 1
             except APIError as e:
                 if e.status not in (400, 413):
                     raise
-                client.preview(change["id"], change["revision"], None)
                 no_thumb += 1
             break
-    result = f"已写入 {done} · 读取异常 {failed} · 无缩略图 {no_thumb}"
+    result = f"已写入 {done} · 读取异常 {failed} · 无缩略图 {no_thumb} · 预览重试 {retried}"
     log(result)
-    client.progress(len(rows), len(rows), result)
+    client.progress(processed, processed, result)

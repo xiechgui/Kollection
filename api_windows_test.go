@@ -115,3 +115,35 @@ func TestContractAndOrigin(t *testing.T){
         if w.Code!=403{t.Fatal(path)}
     }
 }
+
+func TestStreamProjectionAndInternalSearch(t *testing.T){
+    s,key:=apiTest(t)
+    ids:=mappingFixture(t,s,key,"books")
+    app:=s.find("public").app
+    db:=app.sessions[key].db
+    if _,e:=db.Exec("INSERT INTO search_exclusions VALUES(?)",ids["text"]);e!=nil{t.Fatal(e)}
+    for _,name:=range []string{"one","two","three"}{
+        call(t,s,key,"POST","items",fmt.Sprintf(`{"name":"%s","tags":["%s"],"values":{"%s":[{"text":"sig"}],"%s":[{"text":"visible"}]}}`,name,ids["book"],ids["text"],ids["tags"]),200)
+    }
+    for word,n:=range map[string]int{"sig":0,"visible":3}{
+        var page c.Page
+        raw:=call(t,s,key,"POST","query",fmt.Sprintf(`{"where":{"search":"%s"}}`,word),200)
+        if json.Unmarshal([]byte(raw),&page)!=nil||page.Total!=n{t.Fatal(raw)}
+    }
+    var page c.Page
+    raw:=call(t,s,key,"POST","query",fmt.Sprintf(`{"limit":2,"stream":true,"select":{"fields":["id"],"properties":[%q]}}`,ids["tags"]),200)
+    if json.Unmarshal([]byte(raw),&page)!=nil||page.Next==""||len(page.Items)!=2||strings.Contains(raw,"sig")||!strings.Contains(raw,"visible"){t.Fatal(raw)}
+    call(t,s,key,"POST","items",`{"name":"new"}`,200)
+    call(t,s,key,"POST","query",fmt.Sprintf(`{"stream":true,"cursor":%q}`,page.Next),409)
+    call(t,s,key,"POST","query",fmt.Sprintf(`{"stream":true,"live":true,"cursor":%q}`,page.Next),200)
+}
+
+func TestPollDoesNotRenewSession(t *testing.T){
+    s,key:=apiTest(t)
+    l:=s.find("public").app
+    before:=l.sessions[key].until
+    for _,p:=range []string{"plugins/status","tasks"}{call(t,s,key,"GET",p,"",200)}
+    if !l.sessions[key].until.Equal(before){t.Fatal("passive refresh")}
+    call(t,s,key,"POST","activity","{}",200)
+    if !l.sessions[key].until.After(before){t.Fatal("no renewal")}
+}

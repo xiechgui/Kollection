@@ -33,6 +33,7 @@ type launchOptions struct {
     Overrides cfg.Values `json:"overrides,omitempty"`
 }
 type resolvedSettings struct {
+    derived []string
     values cfg.Values
     redact []string
 }

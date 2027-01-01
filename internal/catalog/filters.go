@@ -83,7 +83,7 @@ func (b *builder) compile(f Filter,depth int)(string,error){
               SELECT t.parent FROM tags t JOIN labels l ON t.id=l.id WHERE t.parent IS NOT NULL
             ) SELECT 1 FROM tags WHERE id IN labels AND instr(lower(name),lower(?))>0)
             OR EXISTS(SELECT 1 FROM entries e LEFT JOIN items r ON r.id=e.target
-              WHERE e.item=i.id AND (instr(lower(e.scalar),lower(?))>0 OR instr(lower(r.name),lower(?))>0
+              WHERE e.item=i.id AND e.property NOT IN (SELECT property FROM search_exclusions) AND (instr(lower(e.scalar),lower(?))>0 OR instr(lower(r.name),lower(?))>0
                OR EXISTS(SELECT 1 FROM json_each(e.extras) WHERE instr(lower(value),lower(?))>0))))`,nil
     }
     p,ok:=b.defs[f.Property]

@@ -133,6 +133,16 @@ func saveApproval(db *sql.DB,p *candidate,a pluginAction,repairs map[string]mapp
     if _,e=tx.Exec("INSERT OR REPLACE INTO installed_plugins VALUES(?,?,?,?)",
         p.ID,string(meta),p.Fingerprint,string(rights));e!=nil{return e}
     if _,e=tx.Exec("INSERT OR REPLACE INTO plugin_mappings VALUES(?,?)",p.ID,string(raw));e!=nil{return e}
+    if p.FileImport!=nil{
+        for _,field:=range []string{"locations","pending","fingerprint","source"}{
+            role:="file"
+            if field=="source"{role="media"}
+            id:=a.Mapping[role].Fields[field]
+            if id!=""{
+                if _,e=tx.Exec("INSERT OR IGNORE INTO search_exclusions(property) VALUES(?)",id);e!=nil{return e}
+            }
+        }
+    }
     for id,m:=range repairs{
         data,err:=json.Marshal(m)
         if err!=nil{return err}

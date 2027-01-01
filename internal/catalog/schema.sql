@@ -66,3 +66,7 @@ CREATE TABLE IF NOT EXISTS previews (
 CREATE TABLE IF NOT EXISTS preferences (
  key TEXT PRIMARY KEY, value TEXT NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS search_exclusions (
+ property TEXT PRIMARY KEY REFERENCES properties(id) ON DELETE CASCADE
+);

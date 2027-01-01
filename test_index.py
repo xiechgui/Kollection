@@ -346,3 +346,52 @@ class Tests(unittest.TestCase):
                 rev = self.db.rev
                 self.scan()
                 self.assertEqual(self.db.rev, rev)
+
+    def test_independent_plans(self):
+        self.a.write_bytes(b"foo")
+        self.b.write_bytes(b"text")
+        def plan(path, **kw):
+            return dict(mode="手动", interval=60, path=str(path), **kw)
+        self.db.settings = lambda: dict(plans=[plan(self.a), plan(self.b, auto=True), plan(self.c, pattern="[")])
+        states = {}
+        def post(method, route, data):
+            i = data["plan"]
+            confirm = states.get(i) == "review" and data["state"] == "review"
+            if confirm:
+                self.assertEqual(self.db.read("path"), [str(self.b)])
+                self.assertEqual(states[3], "failed")
+            states[i] = data["state"]
+            return dict(confirmed=confirm)
+        self.db._request = post
+        with patch.object(index.time, "sleep", return_value=None), self.assertRaises(ValueError):
+            index.run(self.db)
+        self.assertEqual(states, {1:"completed", 2:"completed", 3:"failed"})
+        self.assertEqual(len(self.db.rows), 2)
+
+    def test_detached_relink(self):
+        self.a.write_bytes(b"one")
+        self.scan()
+        for field in ("locations","path"):
+            self.db.rows[0]["values"][field] = []
+        self.a.rename(self.c)
+        self.b.write_bytes(b"two")
+        self.scan(path=str(self.b))
+        self.assertEqual(self.db.read("fingerprint", 1), "3")
+        self.db.rows[0]["values"]["pending"] = [dict(text=json.dumps(
+            dict(path=str(self.c), reason="relink", choice="relink")))]
+        self.scan()
+        self.assertEqual(self.db.read("path"), [str(self.c)])
+        self.assertFalse(self.db.read("pending"))
+
+    def test_corrupt_row_isolated(self):
+        self.a.write_bytes(b"one")
+        self.scan()
+        x = self.db.rows[0]["values"]["locations"][0]
+        for invalid in ["bad", "{}", "[1]"]:
+            x["text"] = invalid
+            self.b.write_bytes(b"two")
+            self.c.write_bytes(b"four")
+            self.scan()
+            self.assertEqual(len(self.db.rows), 2)
+            self.assertEqual(x["text"], invalid)
+            self.assertEqual(self.db.read("path", 1), [str(self.c)])

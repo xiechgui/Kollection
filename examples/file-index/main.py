@@ -129,13 +129,28 @@ def encode(entries):
     return [json.dumps(x, ensure_ascii=False, separators=(",", ":")) for x in entries]
 
 
+def decode_record(raw, pending=False):
+    x = json.loads(raw)
+    def strings(*keys):
+        return all(isinstance(x.get(k), str) and x[k] for k in keys)
+    if not isinstance(x, dict) or not strings("path") or not Path(x["path"]).is_absolute():
+        raise ValueError("bad path record")
+    if pending:
+        if not strings("reason") or (x.get("choice") != "relink" and not strings("sig")):
+            raise ValueError("bad decision")
+    elif (not strings("vol", "state", "sig", "created", "modified")
+          or type(x.get("size")) is not int or x["size"] < 0):
+        raise ValueError("bad location")
+    return x
+
+
 class Record:
     def __init__(self, base, row=None, size=None):
         self.base, self.row = base, row
         self.size = base.read(row, "size") if row else size
         self.fp = base.read(row, "fingerprint") if row else f"{size:X}"
-        self.locs = [json.loads(s) for s in base.read(row, "locations")] if row else []
-        self.pending = [json.loads(s) for s in base.read(row, "pending")] if row else []
+        self.locs = [decode_record(s) for s in base.read(row, "locations")] if row else []
+        self.pending = [decode_record(s, True) for s in base.read(row, "pending")] if row else []
         self.before = self.snapshot() if row else None
         self.original_keys = {norm(x["path"]) for x in self.locs + self.pending}
         self.locs = list({norm(x["path"]): x for x in self.locs}.values())
@@ -175,15 +190,22 @@ class Index:
         self.verified, self.unverified = {}, defaultdict(set)
         self.changed = set()
         self.checked = {}
+        self.blocked, self.damaged = set(), set()
         self.guards, self.drives = {}, volumes()
         self.hashed = self.copies = self.added = 0
         self.revision = client.query(limit=1, select={"fields": ["id"]})["revision"]
-        fields = [self.base.field(k) for k in self.base._fields]
+        fields = [self.base.field(k) for k in ("path","filename","size","fingerprint","locations","pending")]
         for row in self.base.items(select={"fields": ["id", "name", "revision", "tags"],
-                                           "properties": fields}, limit=200):
+                                           "properties": fields}, limit=200, stream=True):
             if not self.base.read(row, "fingerprint") or self.base.read(row, "size") is None:
                 continue
-            record = Record(self.base, row)
+            try:
+                record = Record(self.base, row)
+            except (ValueError, TypeError, KeyError, RecursionError):
+                self.damaged.add(self.base.read(row, "size"))
+                self.blocked.update(norm(x) for x in self.base.read(row, "path"))
+                log(f"路径记录异常，已保留原值 · 对象 {row['id']}")
+                continue
             self.register(record)
             for x in record.locs[:]:
                 key = norm(x["path"])
@@ -209,6 +231,8 @@ class Index:
         self.track(record)
 
     def track(self, record):
+        if record.row and not record.locs and ":" not in record.fp:
+            return
         self.lengths[record.size].add(record)
         if ":" in record.fp:
             self.verified[record.fp] = record
@@ -249,7 +273,7 @@ class Index:
         # Resolve stale candidates only inside a reachable, explicitly scanned scope.
         for _, issue in list(self.issues.values()):
             p = Path(issue["path"])
-            if not rules.contains(p) or not Path(p.anchor).is_dir():
+            if issue.get("choice") == "relink" or not rules.contains(p) or not Path(p.anchor).is_dir():
                 continue
             try:
                 p.lstat()
@@ -367,6 +391,23 @@ class Index:
         loc = dict(path=str(p), state="正常", vol=self.volume(p), **stamp(s))
         prev, slot = self.paths.get(key, (None, None))
         owner, issue = self.issues.get(key, (None, {}))
+        if key in self.blocked or s.st_size in self.damaged:
+            raise ValueError("isolated damaged record")
+        if issue.get("choice") == "relink" and not owner.locs:
+            if prev or owner.size != s.st_size:
+                issue["reason"] = "路径已占用或大小不符，请撤销后重新选择"
+                return
+            fp = self.full(loc)
+            if (":" in owner.fp and fp != owner.fp) or self.verified.get(fp, owner) is not owner:
+                issue["reason"] = "内容不符或已有相同对象，请撤销后重新选择"
+                return
+            self.dismiss(p)
+            self.untrack(owner)
+            owner.fp = fp
+            owner.locs.append(loc)
+            self.track(owner)
+            self.paths[key] = (owner, loc)
+            return
         agreed = issue.get("sig") == loc["sig"]
         choice = issue.get("choice") if agreed else None
         fp = self.full(loc) if agreed and issue.get("fp") else None
@@ -426,7 +467,6 @@ class Index:
                 self.untrack(prev)
                 self.changed.add(prev.row["id"])
                 prev.size, prev.fp = s.st_size, fp or f"{s.st_size:X}"
-                self.track(prev)
                 match = prev
         if not match:
             match = Record(self.base, size=s.st_size)
@@ -439,6 +479,8 @@ class Index:
                              x["sig"] == loc["sig"] and x["vol"] == loc["vol"] and s.st_ino)]
         match.locs[:] = [x for x in match.locs if norm(x["path"]) != key]
         match.locs.append(loc)
+        if choice == "replace":
+            self.track(match)
         self.paths[key] = (match, loc)
 
     def write(self, batch):
@@ -467,6 +509,9 @@ class Index:
             op = r.operation()
             if not op:
                 continue
+            if r.row and r.row["id"] in self.changed:
+                for field in globals().get("kollection", {}).get("derived", []):
+                    op["values"][field] = []
             edits[r] = op
             parent[r] = r
             keys = r.original_keys | {norm(x["path"]) for x in r.locs + r.pending}
@@ -489,7 +534,7 @@ class Index:
         if batch:
             yield batch
 
-    def commit(self, auto, skipped):
+    def commit(self, auto, skipped, review=None):
         batches = list(self.batches())
         count = sum(map(len, batches))
         summary = (f"新增 {self.added} · 合并路径 {self.copies} · 完整校验 {self.hashed} · "
@@ -498,7 +543,11 @@ class Index:
                       if r.before and r.snapshot() != r.before for x in r.locs)
         if count and not auto and (self.guards or missing):
             message = f"共 {count} 个对象 · {summary}"
-            while self.client._request("POST", "tasks/progress", {"review": True, "message": message})["paused"]:
+            if review:
+                digest = hashlib.sha256(json.dumps(batches, sort_keys=True).encode()).hexdigest()
+                if not review(digest, message):
+                    return None
+            while not review and self.client._request("POST", "tasks/progress", {"review": True, "message": message})["paused"]:
                 time.sleep(.5)
         self.check_root()
         for p, sig in self.guards.items():
@@ -511,7 +560,7 @@ class Index:
         return summary
 
 
-def scan(client, conf):
+def scan(client, conf, review=None):
     rules = Rules(conf)
     client.progress(message="正在读取已有文件索引")
     index = Index(client)
@@ -526,7 +575,7 @@ def scan(client, conf):
         except (OSError, ValueError, OverflowError):
             rules.errors += 1
     index.check_root()
-    return index.commit(conf.get("auto"), rules.errors)
+    return index.commit(conf.get("auto"), rules.errors, review)
 
 
 class Watch:
@@ -557,30 +606,66 @@ class Watch:
 
 def run(client):
     conf = client.settings()
-    jobs = [Watch(c) for c in conf.get("plans", [conf])]
+    planned = "plans" in conf
+    jobs = {i: Watch(c) for i, c in enumerate(conf.get("plans", [conf]), 1)}
+    waiting, failures, finished = {}, set(), set()
+
+    def report(i, state, message):
+        if planned:
+            return client._request("POST", "tasks/progress", dict(
+                plan=i, state=state, message=message[:160])).get("confirmed", False)
+
     try:
         while jobs:
-            for job in jobs[:]:
-                if not job.ready():
+            for i, job in list(jobs.items()):
+                prior = waiting.get(i)
+                if prior:
+                    if not report(i, "review", prior[1]):
+                        continue
+                    del waiting[i]
+                elif not job.ready():
                     continue
+
+                def review(digest, message):
+                    if prior and prior[0] == digest:
+                        return True
+                    waiting[i] = (digest, message)
+                    report(i, "review", message)
+                    return False
+
                 try:
-                    scan(client, job.conf)
-                except (OSError, ValueError, re.error) as e:
-                    log("文件已变化、路径或筛选规则无效，请复查后重试")
-                    if len(jobs) == 1 and job.conf["mode"] == "手动":
+                    report(i, "running", "正在扫描")
+                    result = scan(client, job.conf, review if planned else None)
+                    if result is None:
+                        continue
+                    report(i, "completed", result)
+                    failures.discard(i)
+                    finished.add(i)
+                except (OSError, ValueError, re.error, APIError) as err:
+                    if isinstance(err, APIError) and err.status != 409:
                         raise
-                except APIError as e:
-                    if e.status != 409 or job.conf["mode"] == "手动":
+                    reason = ("库已修改，请重新扫描" if isinstance(err, APIError) else
+                              "正则表达式无效" if isinstance(err, re.error) else
+                              "扫描位置不可访问或目录读取失败" if isinstance(err, OSError) else
+                              "文件发生变化或筛选规则无效")
+                    failures.add(i)
+                    finished.discard(i)
+                    log(f"方案 {i} · {reason}")
+                    report(i, "failed", reason)
+                    if not planned and job.conf["mode"] == "手动":
+                        client.progress(message=reason)
                         raise
-                    log("库已修改，将在下轮重新扫描")
                 if job.conf["mode"] == "手动":
-                    jobs.remove(job)
+                    jobs.pop(i).close()
                 job.due = time.monotonic() + job.conf["interval"]
+            if planned or jobs:
+                client.progress(message=f"成功 {len(finished)} · 失败 {len(failures)} · 等待确认 {len(waiting)} · 活动方案 {len(jobs)}")
             if jobs:
-                client.progress(message=f"监控中 · {len(jobs)} 个方案")
                 time.sleep(1)
+        if failures:
+            raise ValueError("incomplete scan")
     finally:
-        for job in jobs:
+        for job in jobs.values():
             job.close()
 
 

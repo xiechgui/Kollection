@@ -2,6 +2,41 @@
 import struct
 
 
+def reduced_png(path, w, h):
+    # Windows' built-in GDI+ handles palette, interlacing and alpha. No new
+    # plugin dependency. The original never travels through the preview API.
+    import ctypes as ct
+    import tempfile
+    import uuid
+    if w*h > 100_000_000 or max(w,h) > 32768:
+        return None
+    lib = ct.WinDLL("gdiplus.dll", winmode=0x800)
+    class Startup(ct.Structure):
+        _fields_ = [("version", ct.c_uint), ("callback", ct.c_void_p),
+                    ("thread", ct.c_int), ("codecs", ct.c_int)]
+    token, src, dst = ct.c_void_p(), ct.c_void_p(), ct.c_void_p()
+    if lib.GdiplusStartup(ct.byref(token), ct.byref(Startup(1)), None):
+        return None
+    try:
+        if lib.GdipLoadImageFromFile(str(path), ct.byref(src)):
+            return None
+        scale = min(1, 384/max(w, h))
+        if lib.GdipGetImageThumbnail(src, max(1, round(w*scale)), max(1, round(h*scale)),
+                                     ct.byref(dst), None, None):
+            return None
+        encoder = ct.create_string_buffer(uuid.UUID("557cf406-1a04-11d3-9a73-0000f81ef32e").bytes_le)
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp)/"preview.png"
+            if lib.GdipSaveImageToFile(dst, str(out), encoder, None):
+                return None
+            return out.read_bytes()
+    finally:
+        for obj in (dst, src):
+            if obj.value:
+                lib.GdipDisposeImage(obj)
+        lib.GdiplusShutdown(token)
+
+
 def inspect_image(path):
     with path.open("rb") as source:
         head = source.read(32)
@@ -25,7 +60,12 @@ def inspect_image(path):
                     meta["frames"]=int.from_bytes(source.read(4),"big")
                     size-=4
                 source.seek(size+4,1)
-            return meta, path.read_bytes() if path.stat().st_size<=16*1024*1024 else None
+            if max(w,h)<=2048 and path.stat().st_size<=4*1024*1024:
+                return meta, path.read_bytes()
+            try:
+                return meta, reduced_png(path,w,h)
+            except OSError:
+                return meta,None
     v,_,_ = probe(path)
     color = v.get("pix_fmt","")
     meta = dict(width=int(v["width"]),height=int(v["height"]),
@@ -33,7 +73,7 @@ def inspect_image(path):
                 depth=int(v.get("bits_per_raw_sample") or 8),
                 frames=int(v["nb_frames"]) if v.get("nb_frames","").isdigit() else (None if path.suffix.lower()==".gif" else 1),
                 transparency=("rgba" in color or "yuva" in color or "bgra" in color))
-    if path.suffix.lower() in (".jpg",".jpeg",".gif") and path.stat().st_size<=16*1024*1024:
+    if max(meta["width"],meta["height"])<=2048 and path.suffix.lower() in (".jpg",".jpeg",".gif") and path.stat().st_size<=4*1024*1024:
         return meta,path.read_bytes()
     try:
         return meta,frame(path)

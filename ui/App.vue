@@ -21,6 +21,10 @@ onMounted(()=>s.run(async()=>{
     else s.picker=true
   }catch(e){s.picker=true;throw e}
 }))
+function interact(e:Event){if(e.isTrusted)s.activity()}
+const signals=['pointerdown','keydown','input','wheel','touchmove','visibilitychange']
+for(const name of signals)document.addEventListener(name,interact,{passive:true})
+onUnmounted(()=>{for(const name of signals)document.removeEventListener(name,interact)})
 function leave(){if(s.book)s.lock()}
 window.addEventListener('pagehide',leave)
 onUnmounted(()=>window.removeEventListener('pagehide',leave))
@@ -52,6 +56,7 @@ onUnmounted(()=>window.removeEventListener('pagehide',leave))
 </div>
 <Library v-else-if="s.picker"/>
 <div v-else class="gate">正在打开收藏库…</div>
+<button v-if="s.idleWarning" class="notice" @click="s.activity(true)">收藏库将在一分钟内锁定，点击延长会话</button>
 <div v-if="s.error" role="alert" @click="s.error=''" class="notice">{{s.error}}<X/></div>
 </template>
 

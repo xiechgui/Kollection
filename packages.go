@@ -220,7 +220,23 @@ func installed(db *sql.DB)(map[string]*installation,error){
     return out,rows.Err()
 }
 
+type packageScan struct{
+    index packageIndex
+    available map[string]*candidate
+}
+func scanPackages(dir string)(*packageScan,error){
+    index,e:=discoverPackages(dir)
+    if e!=nil{return nil,e}
+    scan:=&packageScan{index:index,available:map[string]*candidate{}}
+    for id:=range index.paths{scan.available[id],_=index.load(dir,id)}
+    return scan,nil
+}
 func(l *Library) catalogPlugins(db *sql.DB,dir string)(inventory,error){
+    scan,e:=scanPackages(dir)
+    if e!=nil{return inventory{},e}
+    return l.inventoryFrom(db,dir,scan)
+}
+func(l *Library) inventoryFrom(db *sql.DB,dir string,scan *packageScan)(inventory,error){
     out:=inventory{Packages:[]pluginView{},Issues:[]string{},Directory:dir,Python:pythonPath()!=""}
     active,e:=installed(db)
     if e!=nil{return out,e}
@@ -231,13 +247,12 @@ func(l *Library) catalogPlugins(db *sql.DB,dir string)(inventory,error){
         plugin.NeedsMapping=checkMapping(schema,plugin.Bindings,plugin.Mapping)!=nil
     }
     for id:=range active{ids[id]=true}
-    index,e:=discoverPackages(dir)
-    if e!=nil{return out,e}
+    index:=scan.index
     out.Issues=append(out.Issues,index.issues...)
     for id:=range index.paths{ids[id]=true}
     for id:=range ids{
-        p,e:=index.load(dir,id)
-        if e!=nil{
+        p:=scan.available[id]
+        if p==nil{
             switch paths:=index.paths[id];len(paths){
             case 0: out.Issues=append(out.Issues,id+" · 未找到已安装插件的文件")
             case 1: out.Issues=append(out.Issues,paths[0]+" · 请检查脚本、依赖工具、清单和设置声明")
@@ -362,6 +377,7 @@ func(l *Library) changePlugin(db *sql.DB,dir,api,owner,id,op string,a pluginActi
                 v,err:=p.resolve(db,launchOptions{Profile:q.ID,Revision:q.Revision})
                 if err!=nil{return err}
                 a.Scan.Profiles=append(a.Scan.Profiles,planVersion{ID:q.ID,Revision:q.Revision})
+            a.Scan.Progress=append(a.Scan.Progress,planProgress{Name:q.Name,State:"pending"})
             plans=append(plans,v.values)
                 options.redact=append(options.redact,v.redact...)
                 if v.values["mode"]!="手动"{a.Scan.Watch=true}
@@ -385,6 +401,17 @@ func(l *Library) changePlugin(db *sql.DB,dir,api,owner,id,op string,a pluginActi
                 }
             }else if a.Scan!=nil{return invalid}
         }
+        if p.FileImport!=nil&&p.FileImport.Kind=="index"{
+            for _,peer:=range all{
+                if peer.FileImport==nil||peer.FileImport.Kind!="media"||peer.Mapping["file"].Tag!=a.Mapping["file"].Tag{continue}
+                media:=peer.Mapping["media"]
+                for _,prop:=range schema.Properties{
+                    if prop.ReadOnly&&prop.Owner==media.Tag&&(mapping{"media":media}).uses(prop.ID){
+                        options.derived=append(options.derived,prop.ID)
+                    }
+                }
+            }
+        }
         if pythonPath()==""{return errPython}
         l.stopPlugin(id)
         if e=l.startPlugin(owner,api,p,old.Approved,old.Mapping,a.retryOf,a.Scan,a.launchOptions,options,a.call);e!=nil{l.record(id,"error","启动失败，请检查 Python 3 环境")}
@@ -394,6 +421,11 @@ func(l *Library) changePlugin(db *sql.DB,dir,api,owner,id,op string,a pluginActi
 }
 
 func(l *Library) plugins(db *sql.DB,dir,owner,path string,r *http.Request)(any,error){
+    if path=="plugins/status"&&r.Method=="GET"{
+        ids:=[]string{}
+        for id:=range l.running{ids=append(ids,id)}
+        return ids,nil
+    }
     if path=="plugins"&&r.Method=="GET"{return l.catalogPlugins(db,dir)}
     parts:=strings.Split(path,"/")
     if len(parts)!=3||!packageID.MatchString(parts[1]){return nil,c.Missing}

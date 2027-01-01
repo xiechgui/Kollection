@@ -31,6 +31,7 @@ func problem(w http.ResponseWriter,e error){
     switch e{
     case errFlow:status,code,msg=400,"workflow","请检查工作流名称、输入、条件和步骤引用"
     case errFlowBusy:status,code,msg=409,"workflow_busy","当前库已有工作流在执行，请先完成或取消"
+    case errRescan:status,code,msg=409,"rescan","磁盘或文件已变化，请重新扫描后再打开"
     case errUpload:status,code,msg=413,"upload","附件不能为空，单个文件最大 16 MiB"
     case errMapping:status,code,msg=409,"mapping","字段映射缺失或不兼容，请重新选择当前库的标签和属性"
     case errPython:status,code,msg=409,"python","找不到 Python 3，请设置 KOLLECTION_PYTHON 或安装到 PATH"
@@ -106,6 +107,16 @@ func(s *Shelf) v1(w http.ResponseWriter,r *http.Request){
         l.Unlock()
         problem(w,forbidden);return
     }
+    var scan *packageScan
+    if path=="plugins"&&r.Method=="GET"&&g==nil{
+        l.Unlock()
+        var scanErr error
+        scan,scanErr=scanPackages(filepath.Join(s.root,"plugins"))
+        if scanErr!=nil{problem(w,scanErr);return}
+        l.Lock()
+        sess,g,ok=l.access(token)
+        if !ok||g!=nil{l.Unlock();problem(w,forbidden);return}
+    }
     var file *upload
     if r.Method=="PUT"&&strings.HasPrefix(path,"resources/"){
         l.Unlock()
@@ -134,18 +145,21 @@ func(s *Shelf) v1(w http.ResponseWriter,r *http.Request){
         sess.until=time.Now().Add(idle)
         if !b.Encrypted&&!b.Hidden{sess.until=time.Now().Add(24*time.Hour)}
         l.sessions[token]=sess
+        w.Header().Set("X-Idle-Until",strconv.FormatInt(sess.until.UnixMilli(),10))
     }
     var result any
     var err error
     func(){
         defer l.Unlock()
         switch {
+        case path=="activity"&&r.Method=="POST"&&g==nil:
+            result=map[string]bool{"ok":true}
         case path=="workflows"||strings.HasPrefix(path,"workflows/"):
             if g!=nil{err=forbidden;break}
             result,err=l.workflows(sess.db,filepath.Join(s.root,"plugins"),token,path,r)
         case path=="capabilities"||strings.HasPrefix(path,"capabilities/"):
             result,err=l.capabilities(sess.db,filepath.Join(s.root,"plugins"),token,path,r,g)
-        case path=="preferences/disks"||path=="files/open":
+        case path=="preferences/disks"||path=="files/open"||path=="files/page":
             if g!=nil{err=forbidden;break}
             result,err=fileDesktop(sess.db,path,r)
         case path=="preferences/view":
@@ -164,6 +178,8 @@ func(s *Shelf) v1(w http.ResponseWriter,r *http.Request){
             result,err=resources(sess.db,path,r,g,file)
         case path=="tasks"||strings.HasPrefix(path,"tasks/"):
             result,err=l.tasks(sess.db,filepath.Join(s.root,"plugins"),token,path,r,g)
+        case scan!=nil:
+            result,err=l.inventoryFrom(sess.db,filepath.Join(s.root,"plugins"),scan)
         case path=="plugins"||strings.HasPrefix(path,"plugins/"):
             if g!=nil{err=forbidden}else{
                 result,err=l.plugins(sess.db,filepath.Join(s.root,"plugins"),token,path,r)
