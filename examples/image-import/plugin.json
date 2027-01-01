@@ -1,0 +1,175 @@
+{
+  "id": "image-import",
+  "name": "图片元信息",
+  "version": "2.1.0",
+  "description": "读取已索引的图片文件，补充技术属性和缩略图。请先用本地文件索引扫描。",
+  "permissions": [
+    "item.read",
+    "item.update",
+    "resource.write"
+  ],
+  "bindings": [
+    {
+      "key": "file",
+      "label": "文件",
+      "fields": [
+        {
+          "key": "filename",
+          "label": "文件名",
+          "kind": "text",
+          "mode": "single",
+          "required": true
+        },
+        {
+          "key": "path",
+          "label": "文件路径",
+          "kind": "text",
+          "mode": "list",
+          "required": true
+        },
+        {
+          "key": "size",
+          "label": "文件大小",
+          "kind": "integer",
+          "mode": "single",
+          "required": true
+        },
+        {
+          "key": "extension",
+          "label": "扩展名",
+          "kind": "text",
+          "mode": "single",
+          "required": true
+        },
+        {
+          "key": "created",
+          "label": "创建时间",
+          "kind": "datetime",
+          "mode": "single",
+          "required": true
+        },
+        {
+          "key": "modified",
+          "label": "修改时间",
+          "kind": "datetime",
+          "mode": "single",
+          "required": true
+        },
+        {
+          "key": "fingerprint",
+          "label": "文件指纹",
+          "kind": "text",
+          "mode": "single",
+          "required": true
+        },
+        {
+          "key": "status",
+          "label": "文件状态",
+          "kind": "enum",
+          "mode": "set",
+          "required": true
+        },
+        {
+          "key": "locations",
+          "label": "路径记录",
+          "kind": "long",
+          "mode": "list",
+          "required": true
+        },
+        {
+          "key": "pending",
+          "label": "待处理记录",
+          "kind": "long",
+          "mode": "list",
+          "required": true
+        }
+      ]
+    },
+    {
+      "key": "media",
+      "label": "图片文件",
+      "fields": [
+        {
+          "key": "width",
+          "label": "宽度",
+          "kind": "integer",
+          "mode": "single",
+          "required": true
+        },
+        {
+          "key": "height",
+          "label": "高度",
+          "kind": "integer",
+          "mode": "single",
+          "required": true
+        },
+        {
+          "key": "format",
+          "label": "格式",
+          "kind": "text",
+          "mode": "single",
+          "required": true
+        },
+        {
+          "key": "depth",
+          "label": "位深",
+          "kind": "integer",
+          "mode": "single",
+          "required": true
+        },
+        {
+          "key": "color",
+          "label": "色彩空间",
+          "kind": "text",
+          "mode": "single",
+          "required": true
+        },
+        {
+          "key": "frames",
+          "label": "帧数",
+          "kind": "integer",
+          "mode": "single",
+          "required": true
+        },
+        {
+          "key": "transparency",
+          "label": "透明通道",
+          "kind": "boolean",
+          "mode": "single",
+          "required": true
+        },
+        {
+          "key": "source",
+          "label": "元信息版本",
+          "kind": "text",
+          "mode": "single",
+          "required": true
+        }
+      ]
+    }
+  ],
+  "tools": [
+    "ffmpeg.exe",
+    "ffprobe.exe"
+  ],
+  "fileImport": {
+    "kind": "media",
+    "references": [
+      {
+        "name": "封面",
+        "mode": "single",
+        "cover": true,
+        "extras": []
+      },
+      {
+        "name": "收录图片",
+        "mode": "list",
+        "cover": false,
+        "extras": [
+          "页码",
+          "用途"
+        ]
+      }
+    ]
+  }
+}

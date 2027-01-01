@@ -1,0 +1,117 @@
+{
+  "version": 1,
+  "groups": [
+    {
+      "name": "扫描范围",
+      "fields": [
+        {
+          "key": "path",
+          "label": "扫描位置",
+          "type": "path",
+          "required": true,
+          "help": "文件夹或单文件的绝对路径。每个目录可单独保存为配置方案。"
+        },
+        {
+          "key": "recursive",
+          "label": "包含子文件夹",
+          "type": "boolean",
+          "default": true
+        },
+        {
+          "key": "auto",
+          "label": "自动入库",
+          "type": "boolean",
+          "default": false,
+          "help": "关闭时需在任务中心确认正常变更。异常会保留到文件中心。"
+        }
+      ]
+    },
+    {
+      "name": "文件筛选",
+      "fields": [
+        {
+          "key": "include",
+          "label": "扩展名白名单",
+          "type": "text",
+          "help": "例如 jpg,png,mp4。留空包含全部。"
+        },
+        {
+          "key": "exclude",
+          "label": "扩展名黑名单",
+          "type": "text",
+          "help": "多项用逗号分隔，黑名单优先。"
+        },
+        {
+          "key": "folders",
+          "label": "排除子目录",
+          "type": "text",
+          "help": "子目录名称或相对路径，逗号分隔。"
+        },
+        {
+          "key": "minMiB",
+          "label": "最小体积（MiB）",
+          "type": "integer",
+          "default": 0,
+          "min": 0
+        },
+        {
+          "key": "maxMiB",
+          "label": "最大体积（MiB，0 不限）",
+          "type": "integer",
+          "default": 0,
+          "min": 0
+        },
+        {
+          "key": "words",
+          "label": "文件名包含",
+          "type": "text",
+          "help": "多个关键词用逗号分隔，命中任一即可。"
+        },
+        {
+          "key": "omit",
+          "label": "文件名排除",
+          "type": "text",
+          "help": "命中任一关键词即排除。"
+        },
+        {
+          "key": "pattern",
+          "label": "文件名正则表达式",
+          "type": "text",
+          "help": "可选，忽略大小写。"
+        }
+      ]
+    },
+    {
+      "name": "运行计划",
+      "fields": [
+        {
+          "key": "mode",
+          "label": "扫描方式",
+          "type": "enum",
+          "options": [
+            "手动",
+            "定时",
+            "实时"
+          ],
+          "default": "手动",
+          "help": "实时模式使用 Windows 目录变更通知，并定时复查。"
+        },
+        {
+          "key": "interval",
+          "label": "检查间隔（秒）",
+          "type": "integer",
+          "min": 15,
+          "max": 86400,
+          "default": 60
+        },
+        {
+          "key": "startup",
+          "label": "打开当前库时启动",
+          "type": "boolean",
+          "default": false,
+          "help": "需保存配置并额外授权自动启动。关闭启动会话时停止。"
+        }
+      ]
+    }
+  ]
+}

@@ -163,8 +163,7 @@ jobs:
           name: core-${{ env.BUILD_TAG }}-win-x64
           path: |
             Kollection-*-win-x64.exe
-            README.md
-            example.py
+            QUICKSTART.md
             go.sum
             native/LICENSE.md
             node_modules/vue/LICENSE
@@ -188,23 +187,65 @@ jobs:
         with:
           name: FFprobe-8.0.4-${{ env.BUILD_TAG }}
           path: tools
-      - name: Test bundled tools and offline UI
+      - name: Test portable web extraction and external plugins
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
           $PSNativeCommandUseErrorActionPreference = $true
-          Copy-Item tools/ffmpeg.exe,tools/ffprobe.exe,tools/COPYING.LGPLv2.1,tools/ffprobe.sh dist/
+          python -B -X utf8 -m unittest -v test_index
+          if ($LASTEXITCODE) { throw 'Index tests failed' }
+          python package_plugins.py
           Copy-Item tools/sample.mp4 .
           npm install --no-save --ignore-scripts playwright-core@1.55.0
-          ./dist/ffprobe.exe -version
+          ./tools/ffprobe.exe -version
           node smoke.cjs
-          if (Test-Path -LiteralPath 'dist/data') { throw 'Refusing to package library data' }
+          foreach ($entry in 'data','plugins','web','ffprobe.exe','ffmpeg.exe') {
+            if (Test-Path -LiteralPath (Join-Path 'dist' $entry)) { throw "Unexpected distribution entry $entry" }
+          }
           Set-Location dist
           Get-FileHash *.exe | ForEach-Object { "$($_.Hash)  $(Split-Path $_.Path -Leaf)" } | Set-Content SHA256SUMS.txt
+      - name: Verify and assemble portable bundle
+        run: python -X utf8 -B package_bundle.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Kollection-${{ env.BUILD_TAG }}-win-x64-bundle
+          path: bundle-dist/
+          if-no-files-found: error
+          retention-days: 14
       - uses: actions/upload-artifact@v4
         with:
           name: Kollection-${{ env.BUILD_TAG }}-win-x64
           path: dist/
+          retention-days: 14
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Kollection-plugin-file-index-${{ env.BUILD_TAG }}-win-x64
+          path: plugin-dist/file-index/
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Kollection-plugin-image-import-${{ env.BUILD_TAG }}-win-x64
+          path: plugin-dist/image-import/
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Kollection-plugin-video-import-${{ env.BUILD_TAG }}-win-x64
+          path: plugin-dist/video-import/
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Kollection-plugin-library-count-${{ env.BUILD_TAG }}-win-x64
+          path: plugin-dist/library-count/
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Kollection-plugin-field-check-${{ env.BUILD_TAG }}-win-x64
+          path: plugin-dist/field-check/
+          if-no-files-found: error
           retention-days: 14
   layout:
     needs: version

@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "groups": [
+    {
+      "name": "处理范围",
+      "fields": [
+        {
+          "key": "refresh",
+          "label": "重新提取已有元信息",
+          "type": "boolean",
+          "default": false,
+          "help": "默认只处理新文件、内容变化或上次读取失败的文件。"
+        }
+      ]
+    }
+  ]
+}

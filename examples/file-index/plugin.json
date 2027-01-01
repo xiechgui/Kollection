@@ -1,0 +1,94 @@
+{
+  "id": "file-index",
+  "name": "本地文件索引",
+  "version": "1.1.0",
+  "description": "为任意文件建立索引。默认记录十六进制长度，同长度才计算 SHA-256。内容相同的副本共用一个文件对象，原文件不变。",
+  "permissions": [
+    "item.read",
+    "item.create",
+    "item.update",
+    "resource.write"
+  ],
+  "fileImport": {
+    "kind": "index",
+    "references": []
+  },
+  "bindings": [
+    {
+      "key": "file",
+      "label": "文件",
+      "fields": [
+        {
+          "key": "filename",
+          "label": "文件名",
+          "kind": "text",
+          "mode": "single",
+          "required": true
+        },
+        {
+          "key": "path",
+          "label": "文件路径",
+          "kind": "text",
+          "mode": "list",
+          "required": true
+        },
+        {
+          "key": "size",
+          "label": "文件大小",
+          "kind": "integer",
+          "mode": "single",
+          "required": true
+        },
+        {
+          "key": "extension",
+          "label": "扩展名",
+          "kind": "text",
+          "mode": "single",
+          "required": true
+        },
+        {
+          "key": "created",
+          "label": "创建时间",
+          "kind": "datetime",
+          "mode": "single",
+          "required": true
+        },
+        {
+          "key": "modified",
+          "label": "修改时间",
+          "kind": "datetime",
+          "mode": "single",
+          "required": true
+        },
+        {
+          "key": "fingerprint",
+          "label": "文件指纹",
+          "kind": "text",
+          "mode": "single",
+          "required": true
+        },
+        {
+          "key": "status",
+          "label": "文件状态",
+          "kind": "enum",
+          "mode": "set",
+          "required": true
+        },
+        {
+          "key": "locations",
+          "label": "路径记录",
+          "kind": "long",
+          "mode": "list",
+          "required": true
+        },
+        {
+          "key": "pending",
+          "label": "待处理记录",
+          "kind": "long",
+          "mode": "list",
+          "required": true
+        }
+      ]
+    }
+  ]
+}

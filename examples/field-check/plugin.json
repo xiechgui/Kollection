@@ -1,0 +1,44 @@
+{
+  "id": "field-check",
+  "name": "字段完整度",
+  "version": "1.1.0",
+  "description": "按映射统计各属性的填写数量。包含子标签，只读取收藏，不写入数据。",
+  "permissions": [
+    "item.read"
+  ],
+  "bindings": [
+    {
+      "key": "record",
+      "label": "统计对象",
+      "fields": [
+        {
+          "key": "description",
+          "label": "文本字段",
+          "kind": "text",
+          "mode": "single",
+          "required": true
+        },
+        {
+          "key": "released",
+          "label": "日期字段",
+          "kind": "date",
+          "mode": "single"
+        },
+        {
+          "key": "credits",
+          "label": "关联对象",
+          "kind": "reference",
+          "mode": "list"
+        }
+      ]
+    }
+  ],
+  "capabilities": [
+    {
+      "id": "catalog.coverage",
+      "name": "检查字段完整度",
+      "input": "none",
+      "output": "summary"
+    }
+  ]
+}

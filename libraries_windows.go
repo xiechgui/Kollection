@@ -5,7 +5,6 @@ import (
  "encoding/json"
  "errors"
  "io"
- "net/http"
  "os"
  "path/filepath"
  "regexp"
@@ -28,12 +27,13 @@ type Book struct {
  bookLabel
  Encrypted,Unavailable,Busy bool
  Bytes int64
- file,backups string
+ file string
  app *Library
 }
 type Shelf struct {
  sync.Mutex
  root string
+ desktopKey string
  guard syscall.Handle
  books []*Book
 }
@@ -54,18 +54,13 @@ func(s *Shelf) find(id string)*Book{
 func(s *Shelf) entry(label bookLabel)(*Book,error){
  b:=&Book{bookLabel:label}
  switch label.ID{
- case "public","store":b.file=filepath.Join(s.root,b.ID+".db")
+ case "public":b.file=filepath.Join(s.root,b.ID+".db")
  default:
   if !bookID.MatchString(b.ID){return nil,invalid}
   b.file=filepath.Join(s.root,"libraries",b.ID,"library.db")
  }
- b.app=&Library{book:b,folder:filepath.Dir(b.file),sessions:map[string]Session{}}
+ b.app=&Library{book:b,sessions:map[string]Session{}}
  return b,nil
-}
-func(b *Book) paths(){
- dir:=filepath.Join(filepath.Dir(b.file),"backups")
- if b.ID=="public"&&b.Encrypted||b.ID=="store"&&!b.Encrypted{dir=filepath.Join(dir,b.ID)}
- b.backups=dir
 }
 func detectEncryption(path string)(bool,error){
  f,e:=os.Open(path);if e!=nil{return false,e};defer f.Close()
@@ -95,7 +90,8 @@ func openShelf(root string)(*Shelf,error){
  name,e:=syscall.UTF16PtrFromString(filepath.Join(root,".kollection.lock"));if e!=nil{return nil,e}
  guard,e:=syscall.CreateFile(name,syscall.GENERIC_READ|syscall.GENERIC_WRITE,0,nil,syscall.OPEN_ALWAYS,syscall.FILE_ATTRIBUTE_NORMAL,0)
  if e!=nil{return nil,e}
- s:=&Shelf{root:root,guard:guard}
+ if e=os.MkdirAll(filepath.Join(root,"plugins"),0700);e!=nil{syscall.CloseHandle(guard);return nil,e}
+ s:=&Shelf{root:root,guard:guard,desktopKey:randomKey(32)}
  success:=false
  defer func(){if !success{s.close()}}()
  if e=s.loadCatalog();e!=nil{return nil,e}
@@ -133,24 +129,11 @@ func(b *Book) connect(key string)(*sql.DB,error){
  if e!=nil{db.Close();return nil,e}
  return db,nil
 }
-func(b *Book) startBackground()error{
- if b.Hidden||b.Encrypted{return nil}
- db,e:=b.connect("");if e!=nil{return e}
- b.app.public=db
- return nil
-}
-// Hold the app mutex when invalidating access. An in-flight API invocation
-// that released this mutex must revalidate its token before returning data.
 func(b *Book) stop(){
- l:=b.app
- l.bridge=pairing{}
- for token:=range l.sessions{l.lock(token)}
- if j:=l.running;j!=nil{l.stopHarvest(j.db,j.id,"")}
- if l.public!=nil{l.public.Close();l.public=nil}
+ for token:=range b.app.sessions{b.app.lock(token)}
 }
 func(b *Book) enter(key string,lan bool)(string,error){
  db,e:=b.connect(key);if e!=nil{return "",e}
- if !lan&&mediaActive(db)&&b.app.worker==""&&b.app.cancel==nil{reconnect(db)}
  t:=b.ID+"."+randomKey(32)
  until:=time.Now().Add(idle)
  if !b.Encrypted&&!b.Hidden{until=time.Now().Add(24*time.Hour)}
@@ -158,7 +141,7 @@ func(b *Book) enter(key string,lan bool)(string,error){
  return t,nil
 }
 func(b *Book) convert(next bool,key,old string)error{
- if len([]rune(key))<12{return invalid}
+ if (next&&len([]rune(key))<12)||key==""{return invalid}
  current,target:="",key
  if b.Encrypted{current,target=key,""}
  if next==b.Encrypted{
@@ -173,7 +156,7 @@ func(b *Book) convert(next bool,key,old string)error{
  tmp,e:=os.CreateTemp(filepath.Dir(b.file),".convert-*");if e!=nil{return e}
  path:=tmp.Name();tmp.Close();defer os.Remove(path)
  dst,e:=open(path,target);if e!=nil{return e}
- if e=schema(dst);e==nil{e=transferLibrary(src,dst,true)}
+ if e=schema(dst);e==nil{e=transferLibrary(src,dst)}
  if err:=dst.Close();e==nil{e=err}
  if e!=nil{return e}
  encrypted,e:=detectEncryption(path);if e!=nil||encrypted!=next{return invalid}
@@ -210,10 +193,9 @@ func(s *Shelf) apply(r bookRequest,lan bool)(any,error){
   if r.Encrypted!=(r.Password!=""){return nil,invalid}
   b,e:=s.entry(bookLabel{ID:randomKey(16),Name:r.Name,Hidden:r.Hidden});if e!=nil{return nil,e}
   if e=b.create(r.Password);e!=nil{return nil,e}
-  b.Encrypted=r.Encrypted;b.paths()
+  b.Encrypted=r.Encrypted
   s.books=append(s.books,b)
   if e=s.save();e!=nil{s.books=s.books[:len(s.books)-1];os.Remove(b.file);return nil,e}
-  if e=b.startBackground();e!=nil{return nil,e}
   return b,nil
  }
  b:=s.find(r.ID);if b==nil||b.Hidden&&!r.Reveal{return nil,invalid}
@@ -224,17 +206,10 @@ func(s *Shelf) apply(r bookRequest,lan bool)(any,error){
   t,e:=b.enter(r.Password,lan);if e!=nil{return nil,e}
   return map[string]any{"Book":b,"Token":t},nil
  }
- if l.worker!=""||l.cancel!=nil||l.running!=nil||len(l.extensionJobs)>0{return nil,errInUse}
  switch r.Op{
  case "encrypt":
-  // The per-library mutex protects the rewrite. Other libraries remain usable.
-  b.Busy=true
-  s.Unlock()
   err:=b.convert(r.Encrypted,r.Password,r.OldPassword)
-  s.Lock()
-  b.Busy=false
-  if err==nil{b.Encrypted=r.Encrypted;b.paths()}
-  if l.public==nil{if e:=b.startBackground();e!=nil{b.Unavailable=true;return nil,e}}
+  if err==nil{b.Encrypted=r.Encrypted}
   if err!=nil{return nil,err}
  case "edit":
   if b.Encrypted{
@@ -247,42 +222,14 @@ func(s *Shelf) apply(r bookRequest,lan bool)(any,error){
   if b.Startup{for _,x:=range s.books{if x!=b{x.Startup=false}}}
   if e:=s.save();e!=nil{for i,x:=range s.books{x.bookLabel=prev[i]};return nil,e}
   b.stop()
-  if e:=b.startBackground();e!=nil{return nil,e}
  default:return nil,invalid
  }
  return b,nil
-}
-func(s *Shelf) manage(w http.ResponseWriter,r *http.Request){
- origin:="http://";if r.TLS!=nil{origin="https://"}
- if r.Method!="POST"||r.Header.Get("Origin")!=origin+r.Host||r.Header.Get("Content-Type")!="application/json"{w.WriteHeader(403);return}
- raw,e:=limited(r.Body,8192);var in bookRequest
- if e!=nil||strictJSON(raw,&in)!=nil{w.WriteHeader(400);return}
- s.Lock();defer s.Unlock()
- w.Header().Set("Content-Type","application/json")
- result,e:=s.apply(in,r.TLS!=nil)
- if e!=nil{
-  code:="invalid"
-  switch e{case errInUse:code="busy";case errCredentials:code="password";case errDuplicate:code="duplicate"}
-  w.WriteHeader(409);json.NewEncoder(w).Encode(map[string]string{"code":code});return
- }
- json.NewEncoder(w).Encode(result)
-}
-func(s *Shelf) route(w http.ResponseWriter,r *http.Request){
- id,_,ok:=strings.Cut(r.Header.Get("X-Session"),".")
- s.Lock();b:=s.find(id);s.Unlock()
- if !ok||b==nil{w.WriteHeader(403);return}
- b.app.api(w,r)
-}
-func(s *Shelf) capture(w http.ResponseWriter,r *http.Request){
- s.Lock();defer s.Unlock()
- b:=s.find("public")
- if b==nil||b.Busy||b.Encrypted||b.Hidden||b.app.public==nil{w.WriteHeader(403);return}
- b.app.capture(w,r)
 }
 func(s *Shelf) tick(){
  s.Lock()
  var list []*Book
  for _,b:=range s.books{if !b.Busy&&!b.Unavailable{list=append(list,b)}}
  s.Unlock()
- for _,b:=range list{b.app.expire();b.app.pollHarvest()}
+ for _,b:=range list{b.app.expire()}
 }

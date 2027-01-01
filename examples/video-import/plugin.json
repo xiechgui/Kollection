@@ -1,0 +1,205 @@
+{
+  "id": "video-import",
+  "name": "视频元信息",
+  "version": "2.1.0",
+  "description": "读取已索引的视频文件，补充技术属性和缩略图。请先用本地文件索引扫描。",
+  "permissions": [
+    "item.read",
+    "item.update",
+    "resource.write"
+  ],
+  "bindings": [
+    {
+      "key": "file",
+      "label": "文件",
+      "fields": [
+        {
+          "key": "filename",
+          "label": "文件名",
+          "kind": "text",
+          "mode": "single",
+          "required": true
+        },
+        {
+          "key": "path",
+          "label": "文件路径",
+          "kind": "text",
+          "mode": "list",
+          "required": true
+        },
+        {
+          "key": "size",
+          "label": "文件大小",
+          "kind": "integer",
+          "mode": "single",
+          "required": true
+        },
+        {
+          "key": "extension",
+          "label": "扩展名",
+          "kind": "text",
+          "mode": "single",
+          "required": true
+        },
+        {
+          "key": "created",
+          "label": "创建时间",
+          "kind": "datetime",
+          "mode": "single",
+          "required": true
+        },
+        {
+          "key": "modified",
+          "label": "修改时间",
+          "kind": "datetime",
+          "mode": "single",
+          "required": true
+        },
+        {
+          "key": "fingerprint",
+          "label": "文件指纹",
+          "kind": "text",
+          "mode": "single",
+          "required": true
+        },
+        {
+          "key": "status",
+          "label": "文件状态",
+          "kind": "enum",
+          "mode": "set",
+          "required": true
+        },
+        {
+          "key": "locations",
+          "label": "路径记录",
+          "kind": "long",
+          "mode": "list",
+          "required": true
+        },
+        {
+          "key": "pending",
+          "label": "待处理记录",
+          "kind": "long",
+          "mode": "list",
+          "required": true
+        }
+      ]
+    },
+    {
+      "key": "media",
+      "label": "视频文件",
+      "fields": [
+        {
+          "key": "width",
+          "label": "宽度",
+          "kind": "integer",
+          "mode": "single",
+          "required": true
+        },
+        {
+          "key": "height",
+          "label": "高度",
+          "kind": "integer",
+          "mode": "single",
+          "required": true
+        },
+        {
+          "key": "format",
+          "label": "格式",
+          "kind": "text",
+          "mode": "single",
+          "required": true
+        },
+        {
+          "key": "depth",
+          "label": "位深",
+          "kind": "integer",
+          "mode": "single",
+          "required": true
+        },
+        {
+          "key": "duration",
+          "label": "时长（秒）",
+          "kind": "decimal",
+          "mode": "single",
+          "required": true
+        },
+        {
+          "key": "codec",
+          "label": "视频编码",
+          "kind": "text",
+          "mode": "single",
+          "required": true
+        },
+        {
+          "key": "audio",
+          "label": "音频编码",
+          "kind": "text",
+          "mode": "set",
+          "required": true
+        },
+        {
+          "key": "fps",
+          "label": "帧率",
+          "kind": "decimal",
+          "mode": "single",
+          "required": true
+        },
+        {
+          "key": "bitrate",
+          "label": "码率",
+          "kind": "integer",
+          "mode": "single",
+          "required": true
+        },
+        {
+          "key": "hdr",
+          "label": "动态范围",
+          "kind": "text",
+          "mode": "single",
+          "required": true
+        },
+        {
+          "key": "tracks",
+          "label": "音轨数量",
+          "kind": "integer",
+          "mode": "single",
+          "required": true
+        },
+        {
+          "key": "languages",
+          "label": "字幕语言",
+          "kind": "text",
+          "mode": "set",
+          "required": true
+        },
+        {
+          "key": "source",
+          "label": "元信息版本",
+          "kind": "text",
+          "mode": "single",
+          "required": true
+        }
+      ]
+    }
+  ],
+  "tools": [
+    "ffmpeg.exe",
+    "ffprobe.exe"
+  ],
+  "fileImport": {
+    "kind": "media",
+    "references": [
+      {
+        "name": "视频文件",
+        "mode": "list",
+        "cover": true,
+        "extras": [
+          "版本",
+          "分段",
+          "备注"
+        ]
+      }
+    ]
+  }
+}

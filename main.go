@@ -20,10 +20,15 @@ const marker = "privateIndexCanary9463"
 type connector struct { path, key string }
 func (c connector) Driver() driver.Driver {
     return &sqlite3.SQLiteDriver{ConnectHook: func(db *sqlite3.SQLiteConn) error {
-        if c.key == "" {return nil}
+        if c.key == "" {return configure(db)}
         _,err:=db.Exec("PRAGMA key = '"+hex.EncodeToString([]byte(c.key))+"'",nil)
-        return err
+        if err!=nil{return err}
+        return configure(db)
     }}
+}
+func configure(db *sqlite3.SQLiteConn)error{
+    _,err:=db.Exec("PRAGMA foreign_keys=ON; PRAGMA busy_timeout=3000",nil)
+    return err
 }
 func (c connector) Connect(ctx context.Context)(driver.Conn,error){return c.Driver().Open(c.path)}
 
@@ -51,13 +56,13 @@ func populate(key string) error {
 	fmt.Println("SQLCipher", cipher, "SQLite", sqlite)
 	for _, stmt := range []string{
 		"PRAGMA temp_store=MEMORY",
-		"CREATE TABLE items(id INTEGER PRIMARY KEY, code TEXT UNIQUE, title TEXT NOT NULL)",
-		"CREATE VIRTUAL TABLE search USING fts5(code,title)",
-		"CREATE TRIGGER added AFTER INSERT ON items BEGIN INSERT INTO search(rowid,code,title) VALUES(new.id,new.code,new.title); END",
+		"CREATE TABLE items(id INTEGER PRIMARY KEY, code TEXT UNIQUE, name TEXT NOT NULL)",
+		"CREATE VIRTUAL TABLE search USING fts5(code,name)",
+		"CREATE TRIGGER added AFTER INSERT ON items BEGIN INSERT INTO search(rowid,code,name) VALUES(new.id,new.code,new.name); END",
 	} {
 		if _, err = db.Exec(stmt); err != nil { return err }
 	}
-	_, err = db.Exec("INSERT INTO items(code,title) VALUES(?,?)", "demo013", marker+" 测试資料 サンプル")
+	_, err = db.Exec("INSERT INTO items(code,name) VALUES(?,?)", "demo013", marker+" 测试資料 サンプル")
 	return err
 }
 

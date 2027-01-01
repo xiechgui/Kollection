@@ -31,7 +31,8 @@ func(s *Shelf) loadCatalog()error{
   if err!=nil&&!os.IsNotExist(err){return err}
   recovered:=err==nil&&valid(backup)
   if !recovered{
-   cautious:=e==nil||len(dirs)>0||err==nil
+   _,existing:=os.Stat(filepath.Join(s.root,"public.db"))
+   cautious:=!os.IsNotExist(existing)||e==nil||len(dirs)>0||err==nil
    labels=[]bookLabel{{ID:"public",Name:"普通库",Hidden:cautious,Startup:!cautious}}
    if !cautious{
     b,_:=s.entry(labels[0])
@@ -49,7 +50,7 @@ func(s *Shelf) loadCatalog()error{
   b,_:=s.entry(bookLabel{ID:id,Name:name,Hidden:true})
   if st,err:=os.Lstat(b.file);err==nil&&st.Mode().IsRegular(){labels=append(labels,b.bookLabel);changed=true}
  }
- discover("store","私密库")
+
  for _,d:=range dirs{
   if d.IsDir()&&d.Type()&os.ModeSymlink==0&&bookID.MatchString(d.Name()){
    discover(d.Name(),"找回的库 "+d.Name()[:10])
@@ -59,8 +60,7 @@ func(s *Shelf) loadCatalog()error{
   if x.Archived{x.Hidden=true}
   b,_:=s.entry(x)
   b.Encrypted,err=detectEncryption(b.file)
-  b.paths()
-  b.Unavailable=err!=nil||b.startBackground()!=nil
+  b.Unavailable=err!=nil
   s.books=append(s.books,b)
  }
  if changed{return s.save()}
