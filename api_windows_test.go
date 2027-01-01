@@ -140,10 +140,18 @@ func TestStreamProjectionAndInternalSearch(t *testing.T){
 
 func TestPollDoesNotRenewSession(t *testing.T){
     s,key:=apiTest(t)
-    l:=s.find("public").app
-    before:=l.sessions[key].until
+    book:=s.find("public")
+    book.Hidden=true
+    l:=book.app
+    // Model a protected session with one minute remaining. Back-to-back
+    // httptest requests can have the same timestamp on Windows.
+    sess:=l.sessions[key]
+    before:=time.Now().Add(time.Minute)
+    sess.until=before
+    l.sessions[key]=sess
     for _,p:=range []string{"plugins/status","tasks"}{call(t,s,key,"GET",p,"",200)}
     if !l.sessions[key].until.Equal(before){t.Fatal("passive refresh")}
     call(t,s,key,"POST","activity","{}",200)
-    if !l.sessions[key].until.After(before){t.Fatal("no renewal")}
+    remaining:=time.Until(l.sessions[key].until)
+    if remaining<9*time.Minute||remaining>idle{t.Fatal("unexpected renewal",remaining)}
 }
